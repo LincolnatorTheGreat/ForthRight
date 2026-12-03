@@ -1,0 +1,201 @@
+( stageA.hal -- Forthright stage A: the bootstrap Forth compiler, in HAL.
+
+  After this HAL text, the rest of the input is Forth source, read through I.
+  Stage A knows only:
+    :0 name <decl> words ;0      a colon definition, straight-line only
+    hal0: name <decl> raw ;hal0  a word written in raw HAL, inlined at each use
+    immediate                    mark the newest word immediate
+    <comment>                    a comment in parentheses
+  where <decl> is the declaration, in declaration brackets.
+    numbers                        decimal, $decimal, $hex; a - or + sign goes first
+  Every definition needs its declaration: an open paren and open square
+  bracket, the stack effect, then a close square bracket and close paren.
+  It goes into the emission log through W, so the law checkers see it. A
+  plain comment in parentheses is only a comment.
+  Everything else, including every primitive, is defined in Forth source.
+  For stage B, stage A also publishes its own parts under Forth names:
+    word find number error header decl-text skip-comment compile, interpret
+
+  Variables at $70000 + offset, through v:
+    0 state, 1 while compiling   4 newest dictionary entry   8 token length
+    c heap pointer   10 error seen   14 end of input   18 number ok
+    20 note length   28 number value   2c minus sign   30 number base
+    34 number index   38 in a literal, while replaying raw HAL   3c literal value
+    40 unread: when set, the next word gives back the token already read
+    44 the base of the literal being replayed: 16 for $, 10 for #
+  Buffers: token $70100, declaration note $70200, the text ;hal0 at $70300.
+  Dictionary entry, 4-byte cells:
+    0 link to older entry   4 code address   8 flags: 1 immediate, 2 inline
+    c raw HAL address   10 raw HAL length   14 name length   18 name bytes     )
+
+:vv ([ off -- a ]) $70000 + ;
+:zz ([ a b -- ]) _ _ ;
+:xx ([ a -- ]) _ ;
+:qq ([ -- ]) ;
+
+( start-up values, set first: variables and the text ;hal0 )
+$0 $0 vv !  $0 $4 vv !  $10000 $c vv !  $0 $10 vv !  $0 $40 vv !
+$3b $70300 MB  $68 $70301 MB  $61 $70302 MB  $6c $70303 MB  $30 $70304 MB
+
+( blank: space, tab, newline, return )
+:bb ([ c -- f ]) " $20 = O $9 = L| O $a = L| % $d = L| ;
+
+( read one token into the token buffer; the end of input sets a flag.
+  If unread is set, the token already in the buffer is given back instead )
+B
+:hh ([ c -- c ]) ;
+:ss ([ -- c ]) Ik " bb Uhh _ Jss ;
+:aa ([ c -- ]) $8 vv @ $70100 + MB  $8 vv @ $1 + $8 vv ! ;
+:tt ([ c -- ]) " bb O $ffffffff = L| $0 = Uxx aa Ik Jtt ;
+:yy ([ -- ]) $0 $8 vv !  ss " $ffffffff = $14 vv !  tt ;
+:ww ([ -- ]) $40 vv @ Uyy $0 $40 vv ! ;
+E
+
+( compare n bytes at two addresses: 1 if all equal )
+B
+:hh ([ a1 a2 n -- f ]) zz _ $1 ;
+:jj ([ a1 a2 n -- f ]) zz _ $0 ;
+:mm ([ a1 a2 n -- f ]) " Uhh { O O Mb % Mb = } % Ujj $1 - { $1 + % $1 + % } Jmm ;
+E
+
+( does the token equal this entry's name )
+B
+:hh ([ en -- f ]) _ $0 ;
+:ee ([ en -- f ]) " $14 + @ $8 vv @ = Uhh $18 + $70100 $8 vv @ mm ;
+E
+
+( find the token in the dictionary: the entry, or 0 )
+B
+:hh ([ en -- en ]) ;
+:gg ([ en -- en ]) " Uhh " ee $0 = Uhh @ Jgg ;
+:ff ([ -- en ]) $4 vv @ Jgg ;
+E
+
+( value of a digit character, or 99 if it is not one )
+:dd ([ c -- n ]) " $30 - " $a < { $63 } C?  O $61 - " $6 < { $a + % } C?
+   O $41 - " $6 < { $a + % } C?  Sn ;
+
+( the token as a number: value and ok flag )
+B
+:ll ([ n -- ]) " Uxx $34 vv @ $70100 + Mb dd " $30 vv @ < $18 vv @ L& $18 vv !
+   $28 vv @ $30 vv @ Nm { Nc } L| $0 = $18 vv @ L& $18 vv ! $28 vv !  $34 vv @ $1 + $34 vv !  $1 - Jll ;
+:uu ([ -- n f ]) $0 $34 vv !  $0 $28 vv !  $1 $18 vv !
+   $70100 Mb " $2d = " $2c vv !  % $2b = L|  $34 vv !
+   $34 vv @ $70100 + Mb " $24 = % $23 = O L|  $34 vv @ + $34 vv !  { $10 $a } C? $30 vv !
+   $8 vv @ $34 vv @ - " $0 = $1 L^ $18 vv @ L& $18 vv !  ll
+   $28 vv @ " $0 % - % $2c vv @ C?  $18 vv @ ;
+E
+
+( copy n bytes from s to d )
+B
+:hh ([ s d n -- ]) zz _ ;
+:yy ([ s d n -- ]) " Uhh { O Mb O MB $1 + % $1 + % } $1 - Jyy ;
+E
+
+( print the token, then mark that an error was seen )
+B
+:hh ([ a n -- ]) " Uzz { " Mb Ie $1 + } $1 - Jhh ;
+:V ([ -- ]) $3f Ie $20 Ie $70100 $8 vv @ hh $a Ie  $1 $10 vv ! ;
+E
+
+( make a dictionary entry for the token, with these flags )
+:kk ([ flags -- ]) $4 vv @ $c vv @ !  $c vv @ $8 + !  $0 $c vv @ $4 + !  $0 $c vv @ $c + !
+   $0 $c vv @ $10 + !  $8 vv @ $c vv @ $14 + !  $70100 $c vv @ $18 + $8 vv @ yy
+   $c vv @ $4 vv !  $c vv @ $18 + $8 vv @ + $3 + $3 L~ L& $c vv ! ;
+
+( read a name and make its entry; a name already in use is an error )
+B
+:hh ([ flags -- ]) V Jkk ;
+:H ([ flags -- ]) ww ff $0 = Uhh kk ;
+E
+
+( the declaration: the next token must be the two characters that open one;
+  t reads its text up to the close paren, and drops the bracket just before it )
+B
+:hh ([ -- ]) Ik " $29 = O $ffffffff = L| $0 = Uxx  $20 vv @ $70200 + MB  $20 vv @ $1 + $20 vv ! Jhh ;
+:gg ([ -- ]) $20 vv @ $1 - $20 vv ! ;
+:tt ([ -- ]) $0 $20 vv !  hh  $20 vv @ $1 - $70200 + Mb $5d = $0 = Ugg V ;
+E
+( n: read the declaration and attach it to the definition just started.
+  The token must be the two characters that open a declaration )
+:nn ([ -- ]) ww $8 vv @ $2 = $70100 Mb $28 = L& $70101 Mb $5b = L& UV tt  $70200 $20 vv @ Tw ;
+( \ : read the declaration only, for words that have no definition of their own )
+:\ ([ -- ]) ww $8 vv @ $2 = $70100 Mb $28 = L& $70101 Mb $5b = L& UV tt ;
+
+( skip a comment, up to the close paren )
+:pp ([ -- ]) Ik " $29 = O $ffffffff = L| $0 = Uxx _ Jpp ;
+
+( :0 name, stack comment, words, ;0 )
+:oo ([ -- ]) $0 H  Td $4 vv @ $4 + !  nn  $1 $0 vv ! ;
+:ss ([ -- ]) $3b Th  $0 $0 vv ! ;
+
+( replay raw HAL text into the open definition: $hex and #decimal are
+  literals, and one that doesn't fit 32 bits is an error )
+B
+:5 ([ -- ]) $3c vv @ Tl  $0 $38 vv ! ;
+:1 ([ c -- ]) Th ;
+:2 ([ c -- ]) " bb U1 _ ;
+:4 ([ c -- ]) " $23 = U2 _ $a $44 vv !  $1 $38 vv !  $0 $3c vv ! ;
+:6 ([ c -- ]) " $24 = U4 _ $10 $44 vv !  $1 $38 vv !  $0 $3c vv ! ;
+:3 ([ c hd -- ]) _ 5 J6 ;
+:8 ([ c sum -- ]) $3c vv ! _ ;
+:7 ([ c -- ]) " dd " $44 vv @ < U3 $3c vv @ $44 vv @ Nm { Nc } L| U8 _ _ V ;
+:jj ([ c -- ]) $38 vv @ U6 J7 ;
+:hh ([ a n -- ]) " Uzz { " Mb jj $1 + } $1 - Jhh ;
+:ll ([ a n -- ]) $0 $38 vv !  hh  $38 vv @ Uqq 5 ;
+E
+
+( collect raw HAL tokens up to ;hal0 at the heap, and note where they are )
+B
+:aa ([ -- ]) $70100 $c vv @ $8 vv @ yy  $c vv @ $8 vv @ + " $20 % MB $1 + $c vv ! ;
+:hh ([ -- f ]) $0 ;
+:tt ([ -- f ]) $8 vv @ $5 = Uhh $70100 $70300 $5 mm ;
+:jj ([ -- ]) ww $14 vv @ $0 = Uqq  tt $0 = Uqq  aa Jjj ;
+:gg ([ -- ]) $c vv @ " $4 vv @ $c + !  jj  $c vv @ % - $4 vv @ $10 + !
+   $c vv @ $3 + $3 L~ L& $c vv ! ;
+E
+
+( hal0: name, stack comment, raw HAL, ;hal0  -- inlined, and also callable )
+:cc ([ -- ]) $2 H  Td $4 vv @ $4 + !  nn  gg  $4 vv @ " $c + @ % $10 + @ ll  $3b Th ;
+
+( hal0-inline: the same, but with no definition of its own: inline only.
+  For words like >r that are only meaningful inside another word. )
+:jj ([ -- ]) $6 H  \  gg ;
+
+:ii ([ -- ]) $4 vv @ $8 + " @ $1 L| % ! ;
+
+( name a HAL word in the dictionary: code address and flags, name from input )
+:rr ([ xt flags -- ]) H $4 vv @ $4 + ! ;
+
+( the interpreter: one token at a time until the input ends )
+B
+:0 ([ xt -- ]) _ V ;
+:1 ([ en -- ]) $4 + @ " U0 X ;
+:3 ([ en -- ]) $4 + @ $0 Tr ;
+:2 ([ en -- ]) " $8 + @ $2 L& U3 " $c + @ % $10 + @ ll ;
+'2 $0 rr compile,
+:4 ([ en -- ]) " $8 + @ $1 L& $0 = $0 vv @ L& U1 J2 ;
+:5 ([ n -- ]) _ V ;
+:6 ([ -- ]) uu U5 $0 vv @ Uqq Tl ;
+:7 ([ zero -- ]) _ J6 ;
+:8 ([ -- ]) ff " U7 J4 ;
+:9 ([ -- ]) $8 vv @ $1 = $70100 Mb $28 = L& U8 pp ;
+'9 $0 rr interpret
+:aa ([ -- ]) ww $14 vv @ $0 = Uqq 9 Jaa ;
+E
+
+( start: the built-in words, then Forth )
+'oo $0 rr :0
+'ss $1 rr ;0
+'cc $0 rr hal0:
+'ii $0 rr immediate
+'jj $0 rr hal0-inline:
+( published for stage B: stage A's own parts, under Forth names )
+'ww $0 rr word
+'ff $0 rr find
+'uu $0 rr number
+'V $0 rr error
+'H $0 rr header
+'\ $0 rr decl-text
+'pp $0 rr skip-comment
+aa

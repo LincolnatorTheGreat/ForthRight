@@ -1,0 +1,34 @@
+"""Tests for redteam.py: each tool answers, and the oracle really reports a
+soundness bug when a checker is made to accept something it shouldn't."""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import redteam as rt
+
+def q(**r): return rt.handle(r)
+
+assert q(tool='check', lang='hal', source=':ff ([ n -- n ]) $1 + ;')['accepted']
+assert q(tool='check', lang='hal', source=':ss ([ x u -- y ]) L< ;')['refused_by'] == 'Law 4'
+assert q(tool='run', lang='forthright', word='sq', source=': sq ([ n -- n ]) dup * ;', inputs=[7])['results'] == [49]
+assert q(tool='attack', lang='hal', word='ss', source=':ss ([ x u:..31 -- y ]) L< ;')['verdict'] == 'no finding'
+a = q(tool='attack', lang='hal', word='pp', source=':pp ([ x a:cell -- ]) ! ;')
+assert a['verdict'] == 'no finding' and a['known_gaps_hit'], a        # Law 5's gap, not a finding
+assert q(tool='crosscheck', lang='hal', source=':ff ([ n -- n ]) $1 + ;  :gg ff ff ;') == {'law1': 'agree', 'decl': 'ok'}
+assert q(tool='nope')['error'].startswith('unknown tool')
+
+# plant a bug: Law 4 accepts every word. The oracle must then report the bad shift.
+real = rt.law4
+rt.law4 = lambda prog, decls=None: ({w['key']: {'checked': 'any input'} for w in prog}, [])
+try:
+    a = q(tool='attack', lang='hal', word='ss', source=':ss ([ x u -- y ]) L< ;')
+    assert a['verdict'] == 'FINDING' and 'shift amount' in a['findings'][0]['problems'][0], a
+finally:
+    rt.law4 = real
+# plant another: Law 2 predicts no stack use at all
+real2 = rt.law2
+rt.law2 = lambda prog: {w['key']: (0, 0) for w in prog}
+try:
+    a = q(tool='attack', lang='hal', word='ff', source=':ff ([ n -- n n ]) " ;')
+    assert a['verdict'] == 'FINDING' and 'Law 2' in a['findings'][0]['problems'][0], a
+finally:
+    rt.law2 = real2
+print('redteam: every tool answers; planted checker bugs are reported as findings')

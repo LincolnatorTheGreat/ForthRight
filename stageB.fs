@@ -1,0 +1,474 @@
+( stageB.fs -- Forthright stage B, compiled by stage A.
+
+  Adds the real : and ; with IF ELSE THEN, the two loops FOR NEXT and
+  BEGIN AGAIN, each with any number of WHILE exits, CASE, RECURSE and EXIT. A definition is read whole into a list of items first,
+  then emitted bottom-up, so that every jump goes to a word that already
+  exists: branches and loops become unnamed helper words, emitted first.
+
+  Stage A can only compile straight-line words, so this file is written in
+  tail-call style: J0 name jumps to a word, U0 name jumps to it if the flag
+  is zero. A word may jump only to itself or to an earlier word.
+
+  Item list at $72000, two cells per item: kind, value.
+    kinds: 0 word, value its entry   1 number   2 IF   3 ELSE   4 THEN
+           5 BEGIN   6 AGAIN   7 WHILE   8 NEXT   9 RECURSE   10 EXIT
+           11 end, the closing ;   12 CASE   13 OF   14 ENDOF   15 ENDCASE
+           16 FOR   17 JUMP   18 0JUMP, whose value is the target's entry
+    an IF, BEGIN or FOR item's value becomes the address of its helper word.
+  Variables at $71000:
+    0 item count   4 entry being defined   8 its code address   c error seen
+    18 scan bound   20 to 2c scratch for jm   30 34 38 j m k for the builders
+    3c context: 1 main word, 0 helper, 2 else-helper of a tail IF,
+       3 the pass of a BEGIN loop, 4 the pass of a FOR loop
+    88 the return-stack base of the current level   8c a WHILE was seen
+    40 scratch for the tail scan   48 to 54 the CASE scan
+  CASE arms are noted at $73000, three cells each: test start, OF, ENDOF.     )
+
+( ---- stage A access and bootstrap control ---- )
+:0 state   ([ -- a ]) $70000 ;0
+:0 latest  ([ -- a ]) $70004 ;0
+:0 tok     ([ -- a n ]) $70100 $70008 @ ;0
+:0 note    ([ -- a n ]) $70200 $70020 @ ;0
+:0 eof?    ([ -- f ]) $70014 @ ;0
+hal0: execute    ([ xt -- ]) X ;hal0
+hal0: lit,       ([ n -- ]) Tl ;hal0
+hal0: ref,       ([ xt k -- ]) Tr ;hal0
+hal0: char,      ([ c -- ]) Th ;hal0
+hal0: begin-def  ([ -- xt ]) Td ;hal0
+hal0: decl,      ([ a n -- ]) Tw ;hal0
+:0 ret,  ([ -- ]) 59 char, ;0
+( every helper word is a part of the definition being compiled: its
+  declaration is the tag  part , so checkers treat it as inlined into its
+  parent, the next definition that is not a part. The text is at $70600 )
+32 $70600 c!  124 $70601 c!  32 $70602 c!  112 $70603 c!  97 $70604 c!  114 $70605 c!  116 $70606 c!
+:0 begin-part  ([ -- xt ]) begin-def $70600 7 decl, ;0
+( a loop's helper also carries its witness for Law 3: a FOR pass gets  dec 1 ,
+  the count on top; a BEGIN loop gets  forever  if it has no WHILE, and
+  may-end  if it has one. Texts at $70610 $70620 $70630 )
+32 $70610 c!  124 $70611 c!  32 $70612 c!  112 $70613 c!  97 $70614 c!  114 $70615 c!  116 $70616 c!  32 $70617 c!  100 $70618 c!  101 $70619 c!  99 $7061a c!  32 $7061b c!  49 $7061c c!
+32 $70620 c!  124 $70621 c!  32 $70622 c!  112 $70623 c!  97 $70624 c!  114 $70625 c!  116 $70626 c!  32 $70627 c!  109 $70628 c!  97 $70629 c!  121 $7062a c!  45 $7062b c!  101 $7062c c!  110 $7062d c!  100 $7062e c!
+32 $70630 c!  124 $70631 c!  32 $70632 c!  112 $70633 c!  97 $70634 c!  114 $70635 c!  116 $70636 c!  32 $70637 c!  102 $70638 c!  111 $70639 c!  114 $7063a c!  101 $7063b c!  118 $7063c c!  101 $7063d c!  114 $7063e c!
+:0 '     ([ -- xt ]) word find 4 + @ ;0
+:0 [']   ([ -- ]) ' lit, ;0 immediate
+:0 J0    ([ -- ]) ' 1 ref, ;0 immediate
+:0 U0    ([ -- ]) ' 2 ref, ;0 immediate
+:0 noop  ([ -- ]) ;0
+
+( ---- the control words: immediate, flag 8, kind in the entry's spare cell ---- )
+9 header IF       2 latest @ 12 + !
+9 header ELSE     3 latest @ 12 + !
+9 header THEN     4 latest @ 12 + !
+9 header BEGIN    5 latest @ 12 + !
+9 header AGAIN    6 latest @ 12 + !
+9 header WHILE    7 latest @ 12 + !
+9 header NEXT     8 latest @ 12 + !
+9 header FOR     16 latest @ 12 + !
+9 header ;HLPR   11 latest @ 12 + !
+9 header RECURSE  9 latest @ 12 + !
+9 header EXIT    10 latest @ 12 + !
+9 header ;       11 latest @ 12 + !
+9 header CASE    12 latest @ 12 + !
+9 header OF      13 latest @ 12 + !
+9 header ENDOF   14 latest @ 12 + !
+9 header ENDCASE 15 latest @ 12 + !
+
+( ---- the item list ---- )
+:0 n@     ([ -- n ]) $71000 @ ;0
+:0 endi   ([ -- i ]) $71000 @ 1 - ;0
+:0 item   ([ i -- a ]) 8 * $72000 + ;0
+:0 kind@  ([ i -- k ]) item @ ;0
+:0 val@   ([ i -- v ]) item 4 + @ ;0
+:0 val!   ([ v i -- ]) item 4 + ! ;0
+:0 add    ([ v k -- ]) n@ item !  n@ item 4 + !  n@ 1 + $71000 ! ;0
+:0 cerr   ([ -- ]) 63 emit 99 emit 116 emit 108 emit 10 emit  1 $7100c ! ;0
+
+( ---- reading a definition into items, up to the closing ; ---- )
+:0 flags    ([ en -- n ]) 8 + @ ;0
+:0 h-bad    ([ n -- ]) drop error ;0
+:0 h-num    ([ -- ]) number U0 h-bad 1 add ;0
+:0 h-nf     ([ zero -- ]) drop h-num ;0
+:0 h-plain  ([ en -- ]) 0 add ;0
+:0 h-word   ([ en -- ]) dup $71004 @ = U0 h-plain drop 0 9 add ;0
+:0 h-imm    ([ en -- ]) dup flags 1 and U0 h-word 4 + @ execute ;0
+( FOR and BEGIN may be followed by a loop declaration, the loop's witness:
+  the next token is peeked at, and if it opens a declaration, the hook at
+  $71094 turns the text into the loop helper's declaration and stores it;
+  the item's value is then its address. Until the hook is set, no peek. )
+:0 h-add    ([ kind -- ]) 0 swap add ;0
+:0 decl0?   ([ -- f ]) tok 2 = swap dup c@ 40 = swap 1 + c@ 91 = and and ;0
+:0 ld-none  ([ kind -- ]) 1 $70040 ! h-add ;0
+:0 ld-read  ([ kind -- ]) 1 $70040 ! decl-text  dup $71094 @ execute swap add ;0
+:0 ld-peek  ([ kind -- ]) word decl0? U0 ld-none ld-read ;0
+:0 h-lp     ([ kind -- ]) $71094 @ U0 h-add ld-peek ;0
+:0 h-kind   ([ kind -- ]) dup 5 = over 16 = or U0 h-add h-lp ;0
+:0 h-ctl    ([ en -- ]) dup flags 8 and U0 h-imm 12 + @ h-kind ;0
+:0 h-look   ([ -- ]) find dup U0 h-nf h-ctl ;0
+:0 paren?   ([ -- f ]) tok 1 = swap c@ 40 = and ;0
+:0 handle   ([ -- ]) paren? U0 h-look skip-comment ;0
+:0 done?    ([ -- f ]) n@ 1 - kind@ 11 = ;0
+:0 eof-err  ([ -- ]) error ;0
+:0 parse    ([ -- ]) word eof? 0 = U0 eof-err  handle  done? 0 = U0 noop J0 parse ;0
+
+( ---- matching structure words ---- )
+:0 opener?  ([ kind -- f ]) dup 2 = over 5 = or over 12 = or swap 16 = or ;0
+:0 closer?  ([ kind -- f ]) dup 4 = over 6 = or over 8 = or swap 15 = or ;0
+:0 middle?  ([ kind -- f ]) 3 = ;0
+:0 cl-hit   ([ k d -- k ]) drop ;0
+:0 cl  ([ k d -- j ]) over endi u< 0 = >r  over kind@ closer? over 0 = and r> or
+   0 = U0 cl-hit  over kind@ opener? +  over kind@ closer? -  swap 1 + swap J0 cl ;0
+:0 close  ([ i -- j ]) 1 + 0 cl ;0
+:0 md  ([ k d -- m ]) over $71018 @ = >r  over kind@ middle? over 0 = and r> or
+   0 = U0 cl-hit  over kind@ opener? +  over kind@ closer? -  swap 1 + swap J0 md ;0
+:0 mid    ([ i j -- m ]) $71018 ! 1 + 0 md ;0
+
+( ---- compiling items into the open definition ---- )
+:0 ci-err    ([ k -- next ]) 1 + cerr ;0
+:0 ci-word   ([ k -- next ]) dup val@ compile, 1 + ;0
+:0 ci-num    ([ k -- next ]) dup val@ lit, 1 + ;0
+:0 ci-call   ([ k -- next ]) dup val@ 0 ref,  close 1 + ;0
+:0 tail?     ([ k -- f ]) 1 + kind@ dup 3 = over 4 = or swap 11 = or ;0
+:0 ci-rec    ([ k -- next ]) $7103c @ 1 = U0 ci-err  dup tail? $71008 @ swap ref,  1 + ;0
+( EXIT is a tail jump to the empty word noop, which returns straight to the
+  caller. A HAL ; would also end the definition, so it can't be used mid-word. )
+:0 ci-exit   ([ k -- next ]) $7103c @ dup 1 = swap 2 = or U0 ci-err  ['] noop 1 ref,  1 + ;0
+( FOR's loop word leaves the count, 0 or where a WHILE left, so the caller drops it )
+:0 ci-for    ([ k -- next ]) dup val@ 0 ref,  95 char,  close 1 + ;0
+( WHILE is a conditional exit, compiled into the loop's pass: U to noop, which
+  returns from the loop word. In a FOR pass the count comes off the return
+  stack first, under the flag, and goes back after. Anywhere else it's an error. )
+:0 cw-for    ([ k -- next ]) 125 char, 37 char,  ['] noop 2 ref,  123 char,  1 + ;0
+:0 cw-begin  ([ k -- next ]) ['] noop 2 ref,  1 + ;0
+:0 cw4       ([ k -- next ]) $7103c @ 4 = U0 ci-err cw-for ;0
+:0 ci-while  ([ k -- next ]) $7103c @ 3 = U0 cw4 cw-begin ;0
+( JUMP name and 0JUMP name: HAL's J and U to a word. Allowed only where EXIT
+  is: a jump from a called helper would land back in its parent. The word's
+  own name means the word itself. )
+:0 j-other   ([ en -- xt ]) 4 + @ ;0
+:0 j-xt      ([ en -- xt ]) dup $71004 @ = U0 j-other drop $71008 @ ;0
+:0 ci-jmp    ([ k -- next ]) $7103c @ dup 1 = swap 2 = or U0 ci-err  dup val@ j-xt 1 ref, 1 + ;0
+:0 ci-0jmp   ([ k -- next ]) $7103c @ dup 1 = swap 2 = or U0 ci-err  dup val@ j-xt 2 ref, 1 + ;0
+:0 ci-case   ([ k -- next ]) dup val@  over close 1 + kind@ 11 = $7103c @ 1 = and  ref,  close 1 + ;0
+:0 c10  ([ k kind -- next ]) 10 = U0 ci-err ci-exit ;0
+:0 c9   ([ k kind -- next ]) dup 9 = U0 c10 drop ci-rec ;0
+:0 c12  ([ k kind -- next ]) dup 12 = U0 c9 drop ci-case ;0
+:0 c18  ([ k kind -- next ]) dup 18 = U0 c12 drop ci-0jmp ;0
+:0 c17  ([ k kind -- next ]) dup 17 = U0 c18 drop ci-jmp ;0
+:0 c7   ([ k kind -- next ]) dup 7 = U0 c17 drop ci-while ;0
+:0 c16  ([ k kind -- next ]) dup 16 = U0 c7 drop ci-for ;0
+:0 c5   ([ k kind -- next ]) dup 5 = U0 c16 drop ci-call ;0
+:0 c2   ([ k kind -- next ]) dup 2 = U0 c5 drop ci-call ;0
+:0 c1   ([ k kind -- next ]) dup 1 = U0 c2 drop ci-num ;0
+:0 compile-item  ([ k -- next ]) dup kind@ dup 0 = U0 c1 drop ci-word ;0
+:0 p-exit  ([ a b -- ]) drop drop ;0
+:0 compile-range  ([ a b -- ]) over over u< U0 p-exit  swap compile-item swap  J0 compile-range ;0
+:0 emit-def  ([ a b -- xt ]) begin-part >r compile-range ret, r> ;0
+
+( ---- building the helper words: j m k are in $71030 $71034 $71038 ---- )
+:0 hr-yes   ([ a b -- f ]) drop drop 1 ;0
+:0 hr-no    ([ a b -- f ]) drop drop 0 ;0
+:0 has-rec  ([ a b -- f ]) over over u< U0 hr-no  over kind@ 9 = 0 = U0 hr-yes  swap 1 + swap J0 has-rec ;0
+( a tail IF: one branch stays inline in the main word, the other becomes a helper.
+  Normally the else part is the helper; if it holds RECURSE, the test is turned
+  round and the then part is the helper. The THEN item's value records which. )
+:0 bt-inv     ([ -- ]) 2 $7103c !  $71038 @ 1 + $71034 @ emit-def  $71038 @ val!  1 $71030 @ val! ;0
+:0 bt-plain   ([ -- ]) 2 $7103c !  $71034 @ 1 + $71030 @ emit-def  $71038 @ val!  0 $71030 @ val! ;0
+:0 bi-tail    ([ -- ]) $71034 @ 1 + $71030 @ has-rec U0 bt-plain bt-inv ;0
+:0 bi-normal  ([ -- ]) 0 $7103c !  $71034 @ 1 + $71030 @ emit-def
+   begin-part swap 2 ref,  $71038 @ 1 + $71034 @ compile-range  ret,  $71038 @ val! ;0
+:0 build-if   ([ -- ]) $71030 @ 1 + kind@ 11 = U0 bi-normal bi-tail ;0
+( a loop with a declaration: its stored text, length then bytes, already
+  holds  | part  and for FOR  dec 1 ; a BEGIN loop's  forever  or  may-end
+  is appended here, once it is known whether the pass has a WHILE )
+:0 ld-app     ([ p c -- p ]) over dup @ + 4 + c!  dup @ 1 + over ! ;0
+:0 ld-ever    ([ p -- p ]) 32 ld-app 102 ld-app 111 ld-app 114 ld-app 101 ld-app 118 ld-app 101 ld-app 114 ld-app ;0
+:0 ld-may     ([ p -- p ]) 32 ld-app 109 ld-app 97 ld-app 121 ld-app 45 ld-app 101 ld-app 110 ld-app 100 ld-app ;0
+:0 ld-decl    ([ p -- xt ]) begin-def swap dup 4 + swap @ decl, ;0
+:0 pf-plain   ([ p -- xt ]) drop begin-def $70610 13 decl, ;0
+:0 pm-plain   ([ p -- xt ]) drop begin-def $70620 15 decl, ;0
+:0 pe-plain   ([ p -- xt ]) drop begin-def $70630 15 decl, ;0
+:0 ld-of      ([ -- p ]) $71038 @ val@ ;0
+:0 part-for   ([ -- xt ]) ld-of dup U0 pf-plain ld-decl ;0
+:0 part-may   ([ -- xt ]) ld-of dup U0 pm-plain ld-may ld-decl ;0
+:0 part-ever  ([ -- xt ]) ld-of dup U0 pe-plain ld-ever ld-decl ;0
+( the loops. BEGIN pass AGAIN is one word,  pass J-self ; , and each WHILE
+  in the pass is an exit from it. FOR pass NEXT is one word,
+  " U-noop { pass } $1 - J-self ;  : the count is tested before the pass, so a
+  count of 0 runs none, and it sits on the return stack during the pass. )
+:0 hw-hit   ([ k d -- k d ]) dup 0 = >r over kind@ 7 = r> and U0 noop  1 $7108c ! ;0
+:0 hw-done  ([ k d -- ]) drop drop ;0
+:0 hw  ([ k d -- ]) over $71030 @ = 0 = U0 hw-done  hw-hit
+   over kind@ opener? +  over kind@ closer? -  swap 1 + swap  J0 hw ;0
+:0 bl-body  ([ xt -- ]) dup  $71038 @ 1 + $71030 @ compile-range  1 ref, ret,  $71038 @ val! ;0
+:0 bl-ever  ([ -- ]) part-ever bl-body ;0
+:0 bl-again ([ -- ]) 3 $7103c !  0 $7108c !  $71038 @ 1 + 0 hw  $7108c @ U0 bl-ever  part-may bl-body ;0
+:0 bl-for   ([ -- ]) 4 $7103c !  part-for dup  34 char,  ['] noop 2 ref,  123 char,
+   $71038 @ 1 + $71030 @ compile-range  125 char,  1 lit,  45 char,  1 ref, ret,  $71038 @ val! ;0
+:0 need6    ([ -- ]) $71030 @ kind@ 6 = U0 cerr ;0
+:0 need8    ([ -- ]) $71030 @ kind@ 8 = U0 cerr ;0
+:0 bl-begin ([ -- ]) need6 bl-again ;0
+:0 build-loop ([ -- ]) $71038 @ kind@ 16 = U0 bl-begin  need8 bl-for ;0
+:0 arm      ([ -- a ]) $71048 @ 12 * $73000 + ;0
+:0 arm-i    ([ i -- a ]) 12 * $73000 + ;0
+:0 m-of     ([ k d -- k d ]) dup 0 = >r over kind@ 13 = r> and U0 noop  over $71054 ! ;0
+:0 m-endof  ([ k d -- k d ]) dup 0 = >r over kind@ 14 = r> and U0 noop
+   $71050 @ arm !  $71054 @ arm 4 + !  over arm 8 + !  $71048 @ 1 + $71048 !  over 1 + $71050 ! ;0
+:0 cs-done  ([ k d -- ]) drop drop ;0
+:0 cs  ([ k d -- ]) over $71030 @ = 0 = U0 cs-done  m-of m-endof
+   over kind@ opener? +  over kind@ closer? -  swap 1 + swap  J0 cs ;0
+:0 case-default  ([ -- xt ]) begin-part  $71050 @ $71030 @ compile-range  95 char,  ret, ;0
+:0 case-arm  ([ next i -- xt ]) begin-part >r  34 char,  dup arm-i @ over arm-i 4 + @ compile-range
+   61 char,  swap 2 ref,  95 char,  dup arm-i 4 + @ 1 + over arm-i 8 + @ compile-range  drop ret, r> ;0
+:0 ca-done  ([ next i -- xt ]) drop ;0
+:0 ca  ([ next i -- xt ]) dup U0 ca-done  1 - dup >r case-arm r> J0 ca ;0
+:0 build-case  ([ -- ]) 0 $71048 !  $71038 @ 1 + $71050 !  $71038 @ 1 + 0 cs
+   $71030 @ 1 + kind@ 11 = 2 * $7103c !
+   case-default $71048 @ ca  $71038 @ val! ;0
+:0 bd12   ([ kind -- ]) 12 = U0 noop build-case ;0
+:0 bd16   ([ kind -- ]) dup 16 = U0 bd12 drop build-loop ;0
+:0 bd5    ([ kind -- ]) dup 5 = U0 bd16 drop build-loop ;0
+:0 bd     ([ kind -- ]) dup 2 = U0 bd5 drop build-if ;0
+:0 build  ([ k m j -- j ]) $71030 ! $71034 ! $71038 !  $71038 @ kind@ bd  $71030 @ ;0
+
+( ---- prepare: every helper inside items a..b, innermost first ---- )
+:0 jm  ([ k -- k m j ]) dup $71020 !  dup close $71024 !  dup $71024 @ mid $71028 !
+   dup kind@ opener? $7102c !
+   $71028 @ $71020 @ $7102c @ select  $71024 @ $71020 @ $7102c @ select ;0
+:0 p-next  ([ a b j -- na b ]) 1 + >r nip r> swap ;0
+:0 prepare  ([ a b -- ]) over over u< U0 p-exit  over jm
+   over 1 + over prepare  >r over 1 + over prepare r>  build  p-next  J0 prepare ;0
+
+( ---- the main word: a last top-level IF is inlined, so RECURSE works there ---- )
+:0 ft-done  ([ k -- k ]) ;0
+:0 ft-step  ([ k -- next ]) dup $71040 ! close 1 +  $71040 @ 1 +  $71040 @ kind@ opener? select ;0
+:0 find-tail  ([ k -- t ]) dup endi u< U0 ft-done
+   dup kind@ 2 =  over close 1 + endi =  and 0 = U0 ft-done  ft-step J0 find-tail ;0
+:0 tp-plain   ([ t -- ]) dup val@ 2 ref,  dup dup close mid  swap 1 + swap compile-range  ret, ;0
+:0 tp-inv     ([ t -- ]) 0 lit, 61 char,  dup val@ 2 ref,
+   dup close dup >r over swap mid 1 + r> compile-range  ret, drop ;0
+:0 tail-part  ([ t -- ]) dup close val@ U0 tp-plain tp-inv ;0
+:0 emit-body  ([ -- ]) 0 find-tail dup >r 0 swap compile-range  r> dup endi = U0 tail-part drop ret, ;0
+( the word's own declaration is kept at $73c00, its length at $73bfc, since a
+  loop declaration read later reuses the note buffer )
+:0 nc-done  ([ s d n -- ]) drop drop drop ;0
+:0 nc-loop  ([ s d n -- ]) dup U0 nc-done >r over c@ over c! 1 + swap 1 + swap r> 1 - J0 nc-loop ;0
+:0 save-note ([ -- ]) note dup $73bfc ! $73c00 swap nc-loop ;0
+:0 emit-word  ([ -- ]) 0 endi prepare
+   begin-def dup $71008 ! $71004 @ 4 + !  $73c00 $73bfc @ decl,  1 $7103c !  emit-body ;0
+
+( ---- return-stack balance ----
+  Each branch, CASE arm and loop pass becomes a helper word, and HAL makes
+  every word balance its own { }. So a value saved with >r must be used and
+  taken back inside the same branch, arm or pass; one saved before an IF,
+  CASE or loop can't be seen inside it, only after it. The whole word must
+  take back everything it saved, before its end and before EXIT. A
+  definition that breaks this is refused with ?rstack and left out of the
+  dictionary. A FOR pass starts with one value already on the return stack,
+  the count: r@ may read it, but r> may not take it, so the count is
+  read-only and the pass can't change how many passes there are.
+  Kept in $71060 to $71070: saved here, saved in all, an error seen, nesting
+  depth; $71088 holds the base, the count of values the level starts with,
+  1 in a FOR pass and 0 elsewhere. The outer levels are kept at $73800, two
+  cells each. The entries of >r r> r@ are at $71074 $71078 $7107c.  )
+:0 entry    ([ -- en ]) word find ;0
+entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
+:0 rbad     ([ -- ]) 1 $71068 ! ;0
+:0 rneed    ([ f -- ]) U0 rbad ;0
+:0 rd       ([ -- a ]) $71060 ;0
+:0 rt       ([ -- a ]) $71064 ;0
+:0 r+       ([ n -- ]) dup rd @ + rd !  rt @ + rt ! ;0
+:0 rb       ([ -- a ]) $71088 ;0
+:0 rslot    ([ -- a ]) $71070 @ 8 * $73800 + ;0
+:0 rpush    ([ base -- ]) rd @ rslot !  rb @ rslot 4 + !  $71070 @ 1 + $71070 !  dup rd ! rb ! ;0
+:0 rpop     ([ -- ]) $71070 @ U0 noop  $71070 @ 1 - $71070 !  rslot @ rd !  rslot 4 + @ rb ! ;0
+:0 seg0     ([ -- ]) rd @ rb @ = rneed ;0
+:0 above    ([ -- ]) rb @ rd @ u< rneed ;0
+:0 tot0     ([ -- ]) rt @ 0 = rneed ;0
+:0 held     ([ -- ]) rd @ 0 = 0 = rneed ;0
+:0 rw-fetch ([ en -- ]) $7107c @ = U0 noop held ;0
+:0 rw-from  ([ en -- ]) dup $71078 @ = U0 rw-fetch drop above -1 r+ ;0
+:0 rw       ([ en -- ]) dup $71074 @ = U0 rw-from drop 1 r+ ;0
+:0 rrec     ([ k -- ]) tail? U0 noop tot0 ;0
+:0 rk-none  ([ k kind -- ]) drop drop ;0
+:0 rk-exit  ([ k kind -- ]) dup 10 = over 11 = or over 17 = or over 18 = or U0 rk-none drop drop tot0 ;0
+:0 rk-rec   ([ k kind -- ]) dup 9 = U0 rk-exit drop rrec ;0
+:0 rk-mid   ([ k kind -- ]) dup middle? over 7 = or over 13 = or over 14 = or U0 rk-rec drop drop seg0 ;0
+:0 rk-cl    ([ k kind -- ]) dup closer? U0 rk-mid drop drop seg0 rpop ;0
+:0 rk-op    ([ k kind -- ]) dup opener? U0 rk-cl nip 16 = >r 1 0 r> select rpush ;0
+:0 rk       ([ k kind -- ]) dup 0 = U0 rk-op drop val@ rw ;0
+:0 rs-done  ([ k -- ]) drop ;0
+:0 rs-step  ([ k -- k ]) dup dup kind@ rk 1 + ;0
+:0 rs-loop  ([ k -- ]) dup n@ u< U0 rs-done rs-step J0 rs-loop ;0
+:0 rstack-ok ([ -- f ]) 0 rd ! 0 rt ! 0 rb ! 0 $71068 ! 0 $71070 !  0 rs-loop  $71068 @ 0 = ;0
+:0 rs-err   ([ -- ]) 63 emit 114 emit 115 emit 116 emit 97 emit 99 emit 107 emit 10 emit
+   1 $7100c !  latest @ @ latest ! ;0
+
+( ---- the colon: name, stack comment, body, semicolon ---- )
+( HLPR: words are flagged 32. At the end of a named definition they are
+  unlinked from the dictionary: their names were for that definition only )
+:0 fh-skip  ([ en -- en ]) dup flags 32 and U0 noop @ J0 fh-skip ;0
+:0 free-hlpr ([ -- ]) latest @ @ fh-skip latest @ ! ;0
+:0 :  ([ -- ]) 0 header  latest @ $71004 !  decl-text save-note  0 $71000 !  $74000 $71090 !  parse  rstack-ok U0 rs-err  emit-word free-hlpr ;0
+
+( ---- HAL: name, stack comment, words, ;HAL ----
+  A word built only from inline words -- the primitives, hal0 words, other HAL:
+  words -- and numbers. Their raw HAL is joined into this word's own raw HAL,
+  so it is inlined wherever it is used, like a hal0 word. It is also compiled
+  once as a callable word, which carries its stack comment for the checkers. )
+:0 hp       ([ -- a ]) $7000c ;0
+:0 hp-c,    ([ c -- ]) hp @ c!  hp @ 1 + hp ! ;0
+:0 bytes,   ([ a n -- ]) dup U0 p-exit  over c@ hp-c,  swap 1 + swap 1 -  J0 bytes, ;0
+:0 hexch    ([ d -- c ]) dup 10 u< >r dup 48 + swap 87 + r> select ;0
+:0 hx       ([ n c -- ]) dup U0 p-exit  over over 1 - 4 * rshift 15 and hexch hp-c,  1 -  J0 hx ;0
+:0 num,     ([ n -- ]) 36 hp-c,  8 hx  32 hp-c, ;0
+0 header ;HAL    latest @ $71044 !
+:0 hl-num   ([ -- ]) number U0 h-bad num, ;0
+:0 hl-nf    ([ zero -- ]) drop hl-num ;0
+:0 hl-bad   ([ en -- ]) drop error ;0
+:0 hl-word  ([ en -- ]) dup flags 2 and U0 hl-bad  dup 12 + @ swap 16 + @ bytes,  32 hp-c, ;0
+:0 hl-tok   ([ -- ]) find dup U0 hl-nf hl-word ;0
+:0 hl-step  ([ -- ]) paren? U0 hl-tok skip-comment ;0
+:0 hl-end?  ([ -- f ]) find $71044 @ = ;0
+:0 hl-loop  ([ -- ]) word eof? 0 = U0 eof-err  hl-end? 0 = U0 noop  hl-step  J0 hl-loop ;0
+:0 HAL:  ([ -- ]) 2 header  decl-text  begin-def latest @ 4 + !  note decl,
+   hp @ latest @ 12 + !  hl-loop  hp @ latest @ 12 + @ - latest @ 16 + !
+   hp @ 3 + 3 invert and hp !
+   latest @ compile,  ret, ;0
+
+( ---- CONSTANT VARIABLE BUFFER: ----
+  Each makes an inline word whose raw HAL is one literal, so using it costs
+  nothing: the value or address is compiled straight into the caller. The
+  stack comment, -- n, is written for it. VARIABLE and BUFFER: take their
+  memory from the heap, aligned to whole cells; fresh memory is zero.
+  From here on, stage B's own colon is used. )
+: note-n  ([ -- ]) 32 $70200 c!  45 $70201 c!  45 $70202 c!  32 $70203 c!  110 $70204 c!  5 $70020 ! ;
+: const,  ([ n -- ]) 2 header  note-n  begin-def latest @ 4 + !  note decl,
+   hp @ latest @ 12 + !  num,  hp @ latest @ 12 + @ - latest @ 16 + !
+   hp @ 3 + 3 invert and hp !  latest @ compile,  ret, ;
+: allot     ([ n -- a ]) 3 + 3 invert and  hp @ 3 + 3 invert and  dup >r + hp !  r> ;
+: CONSTANT  ([ n -- ]) const, ;
+: var,      ([ n -- a ]) allot dup const, ;
+
+( ---- memory invariants ----
+  A memory invariant is a rule on every cell of a region: what values the
+  cells may hold. Law 4 checks every store into the region against it and
+  assumes it at every fetch. The base is holds: it records the rule as text,
+  as a program-wide declaration reading  @$addr+$len:rule . The compiler
+  never reads the rule; the checker does, so new kinds of rule need no
+  compiler change. holds-range and holds-cell write the rule from numbers.
+  Memory under a rule must also have a starting value, given with starts: it
+  fills every cell and records  @$addr+$len:=$value . The checker rejects
+  a rule with no starting value, or a start that breaks the rule.
+  VARIABLE takes its starting value from the stack, BUFFER: a fill value and
+  a size, and both take an optional declaration of rules right after the
+  name, such as  1..10  or  cell , in the declaration brackets.  )
+: n-c      ([ c -- ]) $70020 @ $70200 + c!  $70020 @ 1 + $70020 ! ;
+: n-hx     ([ n k -- ]) FOR dup r@ 1 - 4 * rshift 15 and hexch n-c NEXT drop ;
+: n-hex    ([ n -- ]) 36 n-c 8 n-hx ;
+: n-str    ([ a n -- ]) FOR dup c@ n-c 1 + NEXT drop ;
+: inv-start  ([ a n -- ]) 0 $70020 !  32 n-c 64 n-c  swap n-hex 43 n-c n-hex 58 n-c ;
+( with no definition open, decl, records a program-wide declaration )
+: inv-end  ([ -- ]) note decl, ;
+: holds    ([ a n s len -- ]) >r >r inv-start r> r> n-str inv-end ;
+: holds-range  ([ a n lo hi -- ]) >r >r inv-start r> n-hex 46 n-c 46 n-c r> n-hex inv-end ;
+: holds-cell   ([ a n -- ]) inv-start 99 n-c 101 n-c 108 n-c 108 n-c inv-end ;
+: fill-cells  ([ a n v -- ]) >r 3 + 2 rshift r> swap
+   FOR over over swap ! swap 4 + swap NEXT drop drop ;
+: starts   ([ a n v -- ]) >r over over r@ fill-cells  inv-start 61 n-c r> n-hex inv-end ;
+: unread   ([ -- ]) 1 $70040 ! ;
+: close?   ([ -- f ]) tok 2 = swap dup c@ 93 = swap 1 + c@ 41 = and and ;
+: decl?    ([ -- f ]) tok 2 = swap dup c@ 40 = swap 1 + c@ 91 = and and ;
+: rule-list  ([ a n -- | may-end ]) BEGIN word eof? 0 = WHILE close? 0 = WHILE over over tok holds AGAIN
+   drop drop  eof? IF eof-err THEN ;
+: rules    ([ a n -- | may-end ]) word eof? IF drop drop ELSE decl? IF rule-list ELSE drop drop unread THEN THEN ;
+: BUFFER:   ([ v n -- | may-end ]) swap >r dup var, swap  over over r> starts  rules ;
+: VARIABLE  ([ v -- | may-end ]) 4 BUFFER: ;
+
+( ---- declarations and compile-time code ----
+  At top level, a declaration in the declaration brackets is program-wide:
+  the text goes to the log with no definition open. Inside a definition,
+  [ ... ] runs its words now, while compiling, as in standard Forth, and
+  LITERAL compiles the number on the stack into the definition.  )
+: ([       ([ -- ]) unread decl-text note decl, ;
+: ]?       ([ -- f ]) tok 1 = swap c@ 93 = and ;
+: [        ([ -- | may-end ]) BEGIN word eof? 0 = WHILE ]? 0 = WHILE interpret AGAIN ; immediate
+: LITERAL  ([ n -- ]) 1 add ; immediate
+
+( ---- RANGE name, then a declaration of rules ----
+  A named range for declarations, such as  u32  or  i8 . It is recorded as
+  the program-wide declaration  range name rules , which the checker reads
+  and resolves; the compiler only copies the text. Scratch text at $70500,
+  its length at $70480.  )
+: s-c      ([ c -- ]) $70480 @ $70500 + c!  $70480 @ 1 + $70480 ! ;
+: s-str    ([ a n -- ]) FOR dup c@ s-c 1 + NEXT drop ;
+: RANGE    ([ -- ]) 0 $70480 !  114 s-c 97 s-c 110 s-c 103 s-c 101 s-c 32 s-c
+   word tok s-str  32 s-c  decl-text note s-str  $70500 $70480 @ decl, ;
+
+( ---- POSTPONE, for new structure words written as expansions ----
+  Inside a definition, POSTPONE x compiles code that, when this definition
+  runs, adds x to the definition being compiled then: an ordinary word is
+  called there, a structure word such as BEGIN or IF takes its place in the
+  structure, and an immediate word is called there rather than now.
+  POSTPONE: ... ;POSTPONE does the same for every token up to ;POSTPONE, and
+  a number there is compiled as a literal. An immediate word made this way
+  is a new structure word: ?FOR, made of POSTPONE: dup FOR ;POSTPONE and
+  marked immediate, opens a counted loop that keeps its count. The words it adds are
+  compiled and checked like any others.  )
+entry add CONSTANT en-add
+: add-call ([ v k -- ]) swap 1 add  1 add  en-add 0 add ;
+: pp-ctl   ([ en -- ]) 12 + @ dup 11 = IF drop error ELSE 0 swap add-call THEN ;
+: pp-word  ([ en -- ]) dup flags 8 and IF pp-ctl ELSE dup flags 1 and IF 0 add ELSE 0 add-call THEN THEN ;
+: pp-num   ([ -- ]) number IF 1 add-call ELSE drop error THEN ;
+: pp-tok   ([ -- ]) find dup IF pp-word ELSE drop pp-num THEN ;
+: POSTPONE ([ -- ]) word find dup IF pp-word ELSE drop error THEN ; immediate
+0 header ;POSTPONE   latest @ $71084 !
+: pp-more? ([ -- f ]) eof? 0 =  find $71084 @ = 0 =  and ;
+: pp-step  ([ -- ]) paren? IF skip-comment ELSE pp-tok THEN ;
+: POSTPONE: ([ -- | may-end ]) BEGIN word pp-more? WHILE pp-step AGAIN  eof? IF eof-err THEN ; immediate
+
+HAL: 1+ ([ n -- n ]) 1 + ;HAL
+HAL: 1- ([ n -- n ]) 1 - ;HAL
+
+( ---- loop declarations: the witness of a FOR or BEGIN loop ----
+  Written right after FOR or BEGIN, in the usual form, describing one pass as
+  if it were a word: the data stack at the top of the pass, and what the loop
+  leaves. In a FOR pass the count is on the return stack, so it isn't written.
+      0 swap FOR, then the declaration  s:0..100 -- s , then r@ + NEXT
+  The loop helper's declaration is made from it here. For FOR the count is
+  added on both sides, on top, with  dec 1 ; every loop gets  part , and a
+  BEGIN loop  forever  or  may-end  later. The rules are copied, never read.
+  The text is built at $70700, its length at $71098, and kept at $71090. )
+0 VARIABLE ld-for   0 VARIABLE ld-dash   0 VARIABLE ld-bar   0 VARIABLE tk0   0 VARIABLE tkon
+: o-c      ([ c -- ]) $71098 @ $70700 + c!  $71098 @ 1 + $71098 ! ;
+: o-str    ([ a n -- ]) FOR dup c@ o-c 1 + NEXT drop ;
+: o-sp     ([ -- ]) 32 o-c ;
+: o-count  ([ -- ]) ld-for @ ld-dash @ and IF o-sp 99 o-c 111 o-c 117 o-c 110 o-c 116 o-c THEN ;
+: o-tags   ([ -- ]) o-sp 124 o-c o-sp 112 o-c 97 o-c 114 o-c 116 o-c
+   ld-for @ IF o-sp 100 o-c 101 o-c 99 o-c o-sp 49 o-c THEN  1 ld-bar ! ;
+: dd?      ([ a n -- f ]) 2 = IF dup c@ 45 = swap 1 + c@ 45 = and ELSE drop 0 THEN ;
+: bar?     ([ a n -- f ]) 1 = IF c@ 124 = ELSE drop 0 THEN ;
+: o-dash   ([ -- ]) 1 ld-dash ! o-count o-sp 45 o-c 45 o-c ;
+: ld-tok   ([ a n -- ]) over over dd? ld-dash @ 0 = and IF drop drop o-dash ELSE
+   over over bar? ld-bar @ 0 = and IF drop drop o-count o-tags ELSE o-sp o-str THEN THEN ;
+: ld-end   ([ p -- ]) tkon @ IF tk0 @ swap over - ld-tok 0 tkon ! ELSE drop THEN ;
+: ld-byte  ([ p -- ]) dup c@ 33 u< IF ld-end ELSE tkon @ IF drop ELSE tk0 ! 1 tkon ! THEN THEN ;
+: ld-scan  ([ a n -- ]) 0 tkon ! FOR dup ld-byte 1 + NEXT ld-end ;
+: ld-copy  ([ s d n -- ]) FOR over c@ over c! 1 + swap 1 + swap NEXT drop drop ;
+( kept: length, the bytes, and room for the 8 bytes of  forever  or  may-end )
+: ld-keep  ([ -- p ]) $71090 @  $71098 @ over !  $70700 over 4 + $71098 @ ld-copy
+   dup 4 + $71098 @ + 8 + 3 + -4 and $71090 ! ;
+: loop-decl ([ kind -- p ]) 16 = ld-for !  0 ld-dash ! 0 ld-bar ! 0 $71098 !
+   note ld-scan  ld-bar @ 0 = IF o-count o-tags THEN  ld-keep ;
+' loop-decl $71094 !
+
+( ---- HLPR: name, a declaration, words, ;HLPR ----
+  A helper word written by hand: a part of the next named definition, which
+  may call it or jump to it, as may later helpers of the same group. Its name
+  is freed when that definition ends. Its declaration gets the tag  part ,
+  and carries the helper's witnesses. JUMP and 0JUMP make its loops and its
+  exits: its own name means itself. The next definition must be its parent,
+  so no CONSTANT, VARIABLE or HAL: word may come between.  )
+: hl-note  ([ p -- ]) dup @ $73bfc !  4 + $73c00 $73bfc @ ld-copy ;
+: HLPR:    ([ -- ]) 32 header latest @ $71004 !  decl-text  $74000 $71090 !  0 loop-decl hl-note
+   0 $71000 !  $74000 $71090 !  parse  rstack-ok IF emit-word ELSE rs-err THEN ;
+: JUMP     ([ -- ]) word find dup IF 17 add ELSE drop error THEN ; immediate
+: 0JUMP    ([ -- ]) word find dup IF 18 add ELSE drop error THEN ; immediate

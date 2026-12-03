@@ -1,0 +1,169 @@
+( law1.hal -- the Law 1 stack-effect checker, written in HAL. Draft 1.
+
+  Reads the translator's emission log: one 32-bit cell per pass. The top 4 bits
+  of a cell give its kind, the low 28 bits its payload; see emission-log.md.
+  References are definition numbers, so scopes and run-time words need nothing
+  special. Stack comments arrive as NOTE cells and are parsed here as
+  declarations, the same way stack_check.py parses them.
+
+  Run:    addr ncells r      the log copy to check, and its length in cells
+  Output: tables by definition number, 4 bytes per entry:
+            status $20000:  1 ok, 2 never returns, 3 being checked
+            in $21000, out $22000:  its stack effect
+          first error: code at $9024, definition number at $9028
+            1 paths leave different depths   2 loop changes the depth
+            3 self-call without declaration   4 X, which is not checkable yet
+            5 reference to an unknown word    6 declared net differs from body
+            7 declared fewer inputs than the body needs
+
+  Variables at $9000 + offset, through v:
+    0 cell pointer   4 mode   8 height D   c low point M   10 current word
+    14 net change   18 net is set   1c inputs needed   20 dead code
+    24 error   28 error word
+    declaration parser:  30 separator seen   34 previous byte was a dash
+      38 token length   3c last byte of the token   40 items before   44 items after
+      48 note bytes left   4c has declaration   50 declared in   54 declared out
+      58 past a lone bar: the tags, which are not counted
+  Heights D and M are stored plus $10000, so they never go below zero.
+  Modes: 0 next cell is a kind   1 literal value to skip   2 note text      )
+
+:vv ([ off -- addr | @$9000:cell @$9018:0..1 @$9000:=0 @$9018:=0 ]) $9000 + ;
+:mm ([ a b -- max ]) O O % < C? ;
+:zz ([ a b -- ]) _ _ ;
+:qq ([ -- ]) ;
+
+( record an error: only the first one, and never inside dead code )
+:ee ([ f code -- ]) $9020 @ $0 = Uzz % $9024 @ $0 = L& " { $9024 @ % C? $9024 !
+   $9010 @ $9028 @ } C? $9028 ! ;
+
+( apply an effect i -- o to the running height D and low point M )
+:aa ([ i o -- ]) $9020 @ $0 = Uzz % $9008 @ % - " $900c @ O O < C? $900c ! + $9008 ! ;
+
+( an exit: inputs needed is the larger of the two; nets must agree )
+:xx ([ -- ]) $9020 @ $0 = Uqq $10000 $900c @ - $901c @ mm $901c !
+   $9008 @ $10000 - " $9014 @ = $1 L^ $9018 @ L& $1 ee
+   $9014 @ % $9018 @ C? $9014 !  $1 $9018 ! ;
+
+( an exit through a jump into another word: apply its effect, record, undo )
+:yy ([ i o -- ]) $9020 @ $0 = Uzz $9008 @ { $900c @ { aa xx } $900c ! } $9008 ! ;
+
+( a jump back to this word: the height must be back to the entry height )
+:ss ([ -- ]) $9020 @ $0 = Uqq $9008 @ $10000 = $1 L^ $2 ee
+   $10000 $900c @ - $901c @ mm $901c ! ;
+
+( end of a word: never returns, or store the declared or the computed effect )
+B
+:bb ([ -- ]) $2 $9010 @ $4 N* $20000 + ! ;
+:hh ([ -- ]) $901c @ $9010 @ $4 N* $21000 + !  $901c @ $9014 @ + $9010 @ $4 N* $22000 + !
+   $1 $9010 @ $4 N* $20000 + ! ;
+:ii ([ -- ]) $9054 @ $9050 @ - $9014 @ = $1 L^ $6 ee  $9050 @ $901c @ < $7 ee
+   $9050 @ $9010 @ $4 N* $21000 + !  $9054 @ $9010 @ $4 N* $22000 + !
+   $1 $9010 @ $4 N* $20000 + ! ;
+:3 ([ -- ]) $904c @ Uhh Jii ;
+:ff ([ -- ]) $0 $9020 !  $9018 @ Ubb J3 ;
+E
+
+( jump target that is another word, by its status )
+B
+:bb ([ c st -- ]) zz $1 $5 ee ;
+:hh ([ c st -- ]) " $2 = Ubb zz ;
+:ii ([ c st -- ]) " $1 = Uhh _ " $4 N* $21000 + @ % $4 N* $22000 + @ yy ;
+:gg ([ c -- ]) " $4 N* $20000 + @ Jii ;
+E
+
+( a call, by the callee's status; status 3 is this word calling itself )
+B
+:bb ([ c st -- ]) zz $1 $3 ee ;
+:3 ([ c st -- ]) zz $9050 @ $9054 @ aa ;
+:4 ([ c st -- ]) $904c @ Ubb J3 ;
+:hh ([ c st -- ]) " $2 = U4 zz $1 $9020 ! ;
+:ii ([ c st -- ]) " $1 = Uhh _ " $4 N* $21000 + @ % $4 N* $22000 + @ aa ;
+:H ([ c st -- ]) " $0 = Uii zz $1 $5 ee ;
+:uu ([ c -- ]) " $4 N* $20000 + @ JH ;
+E
+
+( one simple operation, by opcode number: its effect from the table, or X, refused )
+B
+:bb ([ op k -- ]) zz $1 $4 ee ;
+:dd ([ op -- ]) " $4 N* $a000 + @ " $1000 L& Ubb % _ " $4 L> $f L& % $f L& aa ;
+E
+
+( a new definition starts )
+:oo ([ pay -- ]) $fffff L& " $9010 ! $3 % $4 N* $20000 + !  $10000 $9008 !  $10000 $900c !
+   $0 $9014 !  $0 $9018 !  $0 $901c !  $0 $9020 !  $0 $904c ! ;
+
+( target of J: jumping back to this word is a loop; dead code after either way )
+B
+:bb ([ c -- ]) gg $1 $9020 ! ;
+:jj ([ c -- ]) " $9010 @ = Ubb _ ss $1 $9020 ! ;
+E
+
+( target of U: the flag was already counted; the fall-through goes on )
+:kk ([ c -- ]) " $9010 @ = Ugg _ ss ;
+
+( declaration parser: items before and after the first two dashes in a row.
+  Every item counts, typed or not. A token that is a lone bar ends the items:
+  what follows it are the word's tags, not counted, and no dashes there count )
+:8 ([ -- ]) $9038 @ $1 = $903c @ $7c = L& {
+   $9038 @ $0 = $1 L^ Sr $0 = L& $9058 @ $0 = L& $9030 @ $4 N* $9040 + % O @ + % !
+   } $9058 @ L| $9058 !  $0 $9038 !  $0 $903c ! ;
+:9 ([ -- ]) 8 $9030 @ $904c !  $9040 @ $9050 !  $9044 @ $9054 !  $0 $9004 ! ;
+:nn ([ len -- ]) " $9048 !  $0 $9030 !  $0 $9034 !  $0 $9038 !  $0 $903c !  $0 $9058 !
+   $0 $9040 !  $0 $9044 !  U9 $2 $9004 ! ;
+B
+:bb ([ b -- ]) _ $9038 @ $1 - $9038 ! 8 $1 $9030 ! $0 $9034 ! ;
+:hh ([ b -- ]) $9038 @ $1 + $9038 ! $903c ! ;
+:ii ([ b -- ]) " $2d = $9030 @ $0 = L& $9058 @ $0 = L& $9034 !
+   " $20 = O $9 = L| O $a = L| O $d = L| Uhh _ 8 ;
+:3 ([ b -- ]) " $2d = $9030 @ $0 = L& $9058 @ $0 = L& $9034 @ L& Uii Jbb ;
+:4 ([ w -- w ]) $8 L> ;
+:H ([ w -- w ]) 9 J4 ;
+:0 ([ w -- w ]) $9048 @ U4 " $ff L& 3 $9048 @ $1 - " $9048 ! UH J4 ;
+:pp ([ w -- ]) 0 0 0 0 _ ;
+E
+
+( a kind cell: dispatch on the top 4 bits )
+B
+:bb ([ p k -- ]) " $9 = Uzz zz $0 $1 aa ;
+:hh ([ p k -- ]) " $8 = Ubb zz $9020 @ $0 = Uff xx Jff ;
+:ii ([ p k -- ]) " $7 = Uhh _ $1 $0 aa Jkk ;
+:3 ([ p k -- ]) " $6 = Uii _ Jjj ;
+:4 ([ p k -- ]) " $5 = U3 _ Juu ;
+:H ([ p k -- ]) " $4 = U4 zz $0 $1 aa $1 $9004 ! ;
+:0 ([ p k -- ]) " $3 = UH _ Jdd ;
+:1 ([ p k -- ]) " $2 = U0 _ Jnn ;
+:2 ([ p k -- ]) " $1 = U1 _ Joo ;
+:cc ([ cell -- ]) " $fffffff L& % $1c L> J2 ;
+E
+
+( one cell: read it, advance, dispatch on the mode )
+B
+:bb ([ w m -- ]) _ Jpp ;
+:hh ([ w m -- ]) " $1 = Ubb zz $0 $9004 ! ;
+:ii ([ w m -- ]) " $0 = Uhh _ Jcc ;
+:tt ([ -- ]) $9000 @ " $4 + $9000 ! @ $9004 @ Jii ;
+E
+
+( the main loop: one pass per cell, so the cell count is the measure )
+B
+:bb ([ n -- ]) _ ;
+:ww ([ n -- | dec 1 ]) " Ubb tt $1 - Jww ;
+E
+
+:rr ([ addr:cell ncells -- ]) % $9000 !  $0 $9004 !  $0 $9024 !  $0 $9028 !  Jww ;
+
+( the effect of every opcode: $1000 + in*16 + out; X, opcode 35, is 9: refused )
+$1012 $a000 !  $1010 $a004 !  $1022 $a008 !  $1023 $a00c !  $1021 $a010 !
+$1010 $a014 !  $1001 $a018 !  $1001 $a01c !  $1021 $a020 !  $1021 $a024 !
+$1021 $a028 !  $1022 $a02c !  $1022 $a030 !  $1022 $a034 !  $1021 $a038 !
+$1021 $a03c !  $1021 $a040 !  $1011 $a044 !  $1021 $a048 !  $1021 $a04c !
+$1021 $a050 !  $1021 $a054 !  $1021 $a058 !  $1021 $a05c !  $1031 $a060 !
+$1011 $a064 !  $1020 $a068 !  $1011 $a06c !  $1020 $a070 !  $1010 $a074 !
+$1001 $a078 !  $1001 $a07c !  $1010 $a080 !  $1001 $a084 !  $1010 $a088 !
+$9 $a08c !  $1010 $a090 !  $1001 $a094 !  $1001 $a098 !  $1010 $a09c !
+$1020 $a0a0 !  $1010 $a0a4 !  $1020 $a0a8 !
+( opcodes 43 to 51: depth um/mod rotl rotr clz w@ w! c@a+ c!a+ )
+$1001 $a0ac !  $1032 $a0b0 !  $1021 $a0b4 !  $1021 $a0b8 !  $1011 $a0bc !
+$1011 $a0c0 !  $1020 $a0c4 !  $1001 $a0c8 !  $1010 $a0cc !
+( opcodes 52 to 54: @a !a a+ )
+$1001 $a0d0 !  $1010 $a0d4 !  $1010 $a0d8 !

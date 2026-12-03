@@ -1,0 +1,590 @@
+"""witness_ranges.py -- Law 4's old inference engine, kept as an untrusted tool.
+
+This is range_check.py as it was before witnesses (2026-11-28): each word
+without an input contract is analysed at every use, on the values it is
+given, and each loop body is repeated until its ranges settle, with widening.
+The trusted range_check.py no longer does either. witness.py runs this engine
+to learn what each word is called with and where each loop settles, and
+proposes those as declarations; range_check.py then verifies them.
+
+It also records, per word: `seen`, the join of the values it was entered
+with over every use, and `heads`, the join of its loop-head states.
+"""
+from stack_check import check as check_effects, DIVERGES
+from term_check import check as check_term
+
+M32 = 0xFFFFFFFF
+
+
+class RangeLawError(Exception):
+    pass
+
+
+# ---- abstract values ------------------------------------------------------
+_ids = [0]
+
+
+class V:
+    """[lo, hi] unsigned, tz low bits known zero, `why` = how a flag was made."""
+    __slots__ = ('lo', 'hi', 'tz', 'why', 'id')
+
+    def __init__(self, lo, hi, tz=0, why=None, id=None):
+        tz = min(tz, 32)
+        if tz:                                   # tighten bounds to the alignment
+            m = (1 << tz) - 1
+            lo = (lo + m) & ~m
+            hi = hi & ~m
+        self.lo, self.hi, self.tz, self.why = lo, hi, tz, why
+        if id is None:
+            _ids[0] += 1; id = _ids[0]
+        self.id = id
+
+    def empty(self): return self.lo > self.hi
+    def const(self): return self.lo == self.hi
+    def __repr__(self):
+        r = '%d' % self.lo if self.const() else '%d..%d' % (self.lo, self.hi)
+        return r + (' cell' if self.tz >= 2 and not self.const() else '')
+
+
+def ctz(c): return 32 if c == 0 else (c & -c).bit_length() - 1
+def K(c): c &= M32; return V(c, c, ctz(c))
+def FULL(tz=0): return V(0, M32, tz)
+def FLAG(why=None): return V(0, 1, 0, why)
+def mask_of(h): return (1 << h.bit_length()) - 1
+
+
+def join(a, b):
+    return V(min(a.lo, b.lo), max(a.hi, b.hi), min(a.tz, b.tz))
+
+
+def binop(k, a, b):
+    if a.const() and b.const():                  # exact constant folding
+        x, y = a.lo, b.lo
+        f = {'add': x + y, 'sub': x - y, 'mul': x * y, 'and': x & y, 'or': x | y,
+             'xor': x ^ y}
+        if k in f: return K(f[k])
+    tz = min(a.tz, b.tz)
+    if k == 'add':
+        return V(a.lo + b.lo, a.hi + b.hi, tz) if a.hi + b.hi <= M32 else FULL(tz)
+    if k == 'sub':
+        return V(a.lo - b.hi, a.hi - b.lo, tz) if a.lo >= b.hi else FULL(tz)
+    if k == 'mul':
+        t = a.tz + b.tz
+        return V(a.lo * b.lo, a.hi * b.hi, t) if a.hi * b.hi <= M32 else FULL(t)
+    if k == 'and': return V(0, min(a.hi, b.hi), max(a.tz, b.tz))
+    if k == 'or':  return V(max(a.lo, b.lo), mask_of(max(a.hi, b.hi)), tz)
+    if k == 'xor': return V(0, mask_of(max(a.hi, b.hi)), tz)
+    raise AssertionError(k)
+
+
+def compare(k, a, b):
+    """= < T : always a flag; decided outright when the ranges allow."""
+    if k == 'slt':                                # signed: same as unsigned if both
+        if a.hi > 0x7FFFFFFF or b.hi > 0x7FFFFFFF:  # are non-negative, else unknown
+            return FLAG()
+        k = 'ult'
+    if k == 'eq':
+        if a.const() and b.const(): return K(int(a.lo == b.lo))
+        if a.hi < b.lo or b.hi < a.lo: return K(0)
+    if k == 'ult':
+        if a.hi < b.lo: return K(1)
+        if a.lo >= b.hi: return K(0)
+    return FLAG((k, a, b))
+
+
+def shift(k, a, u):
+    if not u.const():
+        if k == 'lsh' or (k == 'ash' and a.hi > 0x7FFFFFFF): return FULL(a.tz if k == 'lsh' else 0)
+        return V(a.lo >> min(u.hi, 31), a.hi >> u.lo)
+    c = u.lo
+    if k == 'lsh':
+        return V(a.lo << c, a.hi << c, a.tz + c) if a.hi << c <= M32 else FULL(a.tz + c)
+    if k == 'rsh' or a.hi <= 0x7FFFFFFF:          # ash on a non-negative = rsh
+        return V(a.lo >> c, a.hi >> c, max(0, a.tz - c))
+    return FULL()
+
+
+# ---- refinement by U tests ------------------------------------------------
+def narrow(v, lo=None, hi=None):
+    return V(max(v.lo, lo if lo is not None else 0),
+             min(v.hi, hi if hi is not None else M32), v.tz, v.why, v.id)
+
+
+def facts(f, nonzero):
+    """What does `f != 0` (nonzero=True) or `f == 0` tell us? -> [(value, lo, hi)]"""
+    out = [(f, 1, None) if nonzero else (f, 0, 0)]
+    if not f.why: return out
+    k, a, b = f.why
+    if k == 'eq':
+        if b.const():
+            c = b.lo
+            if nonzero:
+                out.append((a, c, c))
+                if c == 0 and a.why: out += facts(a, False)   # (g == 0) true: g false
+            else:
+                if c == a.lo: out.append((a, c + 1, None))
+                if c == a.hi: out.append((a, None, c - 1))
+                if c == 0 and a.why: out += facts(a, True)    # (g == 0) false: g true
+        if a.const() and nonzero:
+            out.append((b, a.lo, a.lo))
+    if k == 'ult':
+        if nonzero:                                  # a < b
+            out += [(a, None, b.hi - 1), (b, a.lo + 1, None)]
+        else:                                        # a >= b
+            out += [(a, b.lo, None), (b, None, a.hi)]
+    return out
+
+
+def refine(state, f, nonzero):
+    """Apply what a test established to every slot sharing an identity."""
+    st, rs, A = state
+    now = {x.id: x for x in st + rs + [A]}       # current (maybe already narrowed) values
+    new = {}
+    for v, lo, hi in facts(f, nonzero):
+        cur = new.get(v.id, now.get(v.id, v))
+        new[v.id] = narrow(cur, lo, hi)
+    sub = lambda x: new.get(x.id, x) if x is not None else None
+    st2, rs2, A2 = [sub(x) for x in st], [sub(x) for x in rs], sub(A)
+    dead = any(x.empty() for x in new.values())
+    return (st2, rs2, A2), dead
+
+
+# ---- rules: what a value may be ---------------------------------------------
+class Rule:
+    """A set of allowed values: unsigned intervals (a signed range that crosses
+    zero is two of them) plus `tz`, low bits that must be zero (2 = cell)."""
+    def __init__(self, parts=((0, M32),), tz=0, signed=False, text=None):
+        self.parts, self.tz, self.signed = tuple(sorted(parts)), tz, signed
+        self.text = text           # the declaration's own spelling, for messages
+
+    def meets(self, v):
+        return (self.tz == 0 or v.tz >= self.tz) and \
+               any(lo <= v.lo and v.hi <= hi for lo, hi in self.parts)
+
+    def entry(self):
+        """The value to assume: the interval, or everything when it wraps."""
+        if len(self.parts) == 1: return V(self.parts[0][0], self.parts[0][1], self.tz)
+        return FULL(self.tz)
+
+    def is_full(self): return self.parts == ((0, M32),) and self.tz == 0
+
+    def __and__(self, o):
+        parts = [(max(a, c), min(b, d)) for a, b in self.parts for c, d in o.parts
+                 if max(a, c) <= min(b, d)]
+        if not parts: raise RangeLawError('rules with no value in common: %s and %s' % (self, o))
+        return Rule(parts, max(self.tz, o.tz), self.signed or o.signed)
+
+    def __str__(self):
+        if self.text: return self.text
+        def sv(x): return '%+d' % (x - (1 << 32) if x > 0x7FFFFFFF else x)
+        if len(self.parts) == 2 and self.parts[0][0] == 0 and self.parts[1][1] == M32:
+            r = ['%s..%s' % (sv(self.parts[1][0]), sv(self.parts[0][1]))]     # signed, crossing 0
+        elif self.signed:
+            r = ['%s..%s' % (sv(a), sv(b)) for a, b in self.parts]
+        else:
+            r = ['%d..%d' % p for p in self.parts if p != (0, M32)]
+        if self.tz >= 2: r.append('cell')
+        return ' '.join(r) or 'any value'
+    __repr__ = __str__
+
+
+ANY = Rule()
+
+
+def arc_rule(r, text=None):
+    """A rule from the declaration table: lo up to hi, wrapping past
+    $ffffffff when lo > hi, with tz low bits zero."""
+    lo, hi, tz = r
+    parts = ((lo, hi),) if lo <= hi else ((0, hi), (lo, M32))
+    return Rule(parts, tz, text=text)
+
+
+def item_texts(comment):
+    """How each stack item's rule is spelled, in written order (for messages
+    only: a range is shown as written, anything else as resolved)."""
+    from stack_check import split_decl
+    toks = split_decl(comment)[0].split()
+    if '--' in toks: toks.remove('--')
+    out = []
+    for t in toks:
+        sp = t.split(':', 1)[1] if ':' in t else t
+        out.append(sp if '..' in sp else None)
+    return out
+
+
+def rng(st, en):
+    return '%#x' % st if en - st == 4 else '%#x..%#x' % (st, en - 1)
+
+
+# ---- the checker ------------------------------------------------------------
+WIDEN_AFTER = 3        # loop-head rounds before still-moving bounds jump to the limit
+MAX_ROUNDS = 40
+
+
+def same(a, b): return (a.lo, a.hi, a.tz) == (b.lo, b.hi, b.tz)
+
+
+def widen(old, new):
+    """Bounds that are still moving after a few rounds jump straight to the limit."""
+    return V(old.lo if new.lo >= old.lo else 0, old.hi if new.hi <= old.hi else M32,
+             min(old.tz, new.tz))
+
+
+class Checker:
+    def __init__(self, prog, effects, term, tab):
+        """`tab`: the declaration table (decl_table.Decls) of the whole program."""
+        from program import label
+        from decl_table import ANY as ANY_ARC, MEM_RULE, MEM_START
+        self.effects, self.term = effects, term
+        self.words = {w['key']: w for w in prog}
+        self.label = {w['key']: label(w) for w in prog}
+        self.con = {}
+        for w in prog:                     # contracts: the rules on the stack items
+            con, r = {}, tab.words.get(w['key'])
+            if r is not None and r[0] is not None:
+                n_in, n_out, items = r[0], r[1], r[2]
+                texts = item_texts(w['comment'])
+                for k, it in enumerate(items):
+                    if it == ANY_ARC: continue                  # a plain name: any value
+                    pos = ('in', n_in - 1 - k) if k < n_in else ('out', n_in + n_out - 1 - k)
+                    con[pos] = arc_rule(it, texts[k] if k < len(texts) else None)
+            self.con[w['key']] = con
+        self.memo = {}
+        self.regions = []                  # (start, end, Rule, declared in)
+        start = {}                         # cell -> (starting value, declared in)
+        for where, r in tab.records():     # memory rules and starting values, program-wide
+            for key, a, b, x, y, z in r[3]:
+                if key == MEM_START:
+                    for c in range(a, (b or 1 << 32), 4):
+                        if c in start and start[c][0] != x:
+                            raise RangeLawError('%s: memory at %#x is given two starting values, %d and %d'
+                                                % (where, c, start[c][0], x))
+                        start[c] = (x, where)
+                elif key == MEM_RULE:
+                    self.regions.append((a, b or 1 << 32, arc_rule((x, y, z)), where))
+        # a rule needs a stated starting value, and the value must keep the rule
+        for st, en, inv, where in self.regions:
+            for c in range(st, en, 4):
+                if c not in start:
+                    raise RangeLawError('%s: memory at %#x has the rule %s but no starting value'
+                                        % (where, c, inv))
+                v = start[c][0]
+                if not inv.meets(K(v)):
+                    raise RangeLawError('%s: memory at %#x starts at %d, outside its rule %s'
+                                        % (start[c][1], c, v, inv))
+        self.start = {c: v for c, (v, _) in start.items()}
+        self.obligations = set()
+        self.seen, self.heads = {}, {}
+
+    # -- summary of one use: run `key` on entry values `args` (top last), A = A0
+    def use(self, key, args, A0, path):
+        # Arguments keep their identities and how each flag was made, so a test
+        # made by the caller still narrows values inside the callee (stage B's
+        # IF helpers receive the flag their caller computed). The cache key
+        # includes that shape: which arguments are the same value, and what
+        # each flag compares.
+        ids = [v.id for v in args]
+        def ref(x):
+            return ('arg', ids.index(x.id)) if x.id in ids else ('val', x.lo, x.hi, x.tz)
+        def why(v):
+            return None if not v.why else (v.why[0], ref(v.why[1]), ref(v.why[2]))
+        sig = (key, tuple((v.lo, v.hi, v.tz, ids.index(v.id), why(v)) for v in args),
+               (A0.lo, A0.hi, A0.tz))
+        self.note(self.seen, key, args, A0)
+        if sig in self.memo: return self.memo[sig]
+        S, A = [V(v.lo, v.hi, v.tz, v.why, v.id) for v in args], V(A0.lo, A0.hi, A0.tz)
+        for rnd in range(MAX_ROUNDS):
+            res = self.body(key, S, A, path)
+            S2, A2 = S, A
+            for st, a in res['back']:              # loop-backs and self-calls
+                S2 = [join(x, y) for x, y in zip(S2, st)]; A2 = join(A2, a)
+            if all(same(x, y) for x, y in zip(S2, S)) and same(A2, A): break
+            if rnd >= WIDEN_AFTER:
+                S2 = [widen(x, y) for x, y in zip(S, S2)]; A2 = widen(A, A2)
+            S, A = S2, A2
+        else:
+            raise AssertionError('loop head did not settle')   # widening prevents this
+        if res['back']: self.note(self.heads, key, S, A)
+        self.memo[sig] = res
+        return res
+
+    def note(self, where, key, S, A):
+        if key in where:
+            S0, A0 = where[key]
+            where[key] = ([join(x, y) for x, y in zip(S0, S)], join(A0, A))
+        else:
+            where[key] = (list(S), A)
+
+    def fetched(self, a):
+        """A cell fetch from address range a: every region holding every cell
+        it could read gives its invariant; otherwise nothing is known."""
+        rule = ANY
+        for st, en, inv, _ in self.regions:
+            if st <= a.lo and a.hi + 4 <= en: rule = rule & inv
+        return rule.entry()
+
+    def store(self, a, n, size, fail, name):
+        """A store must keep every memory invariant it could touch."""
+        first, last = a.lo, a.hi + size            # bytes that might be written
+        for st, en, inv, where in self.regions:
+            if last <= st or first >= en: continue     # can't touch this region
+            ok = size == 4 and inv.meets(n)
+            if size < 4 and inv.is_full(): ok = True
+            if ok: continue
+            what = {1: 'byte ', 2: '16-bit '}.get(size, '')
+            if st <= first and last <= en:              # it certainly lands here
+                fail('stores %s%r into memory at %s, whose invariant is %s'
+                     % (what, n, rng(st, en), inv))
+            self.obligations.add('%s: %sstore to %r must not hit %s (invariant %s from %s;'
+                                 ' needs Law 5, memory)'
+                                 % (name.split(' -> ')[-1], what, a, rng(st, en), inv, where))
+
+    def contract_entry(self, key):
+        n = self.effects[key][0] if self.effects[key] != DIVERGES else 0
+        con = self.con[key]
+        return [con.get(('in', i), ANY).entry() for i in range(n - 1, -1, -1)]
+
+    # -- one pass over the body from a given entry state
+    def body(self, key, st, A, path):
+        name = ' -> '.join(path)
+        def fail(msg): raise RangeLawError('%s: %s' % (name, msg))
+        con, effects = self.con[key], self.effects
+        st, rs = list(st), []
+        exits, back = [], []                   # exits: (stack, A or None if unknown)
+
+        def need(v, ok, what):
+            if not ok: fail('%s, but it may be %r' % (what, v))
+
+        def into(tgt, stack, how):
+            """Stack handed to tgt must meet its input contract, and rec:N."""
+            for (side, i), rule in self.con[tgt].items():
+                if side == 'in' and not rule.meets(stack[-1 - i]):
+                    fail('%s %s with argument %d = %r, but it needs %s'
+                         % (how, self.label[tgt], i + 1, stack[-1 - i], rule))
+            nd = self.term[tgt].get('needs')
+            if nd and tgt != key:
+                p, limit = nd
+                if stack[-1 - p].hi > limit:
+                    fail('passes argument %d = %r to %s, but its rec N allows at most %d'
+                         % (p + 1, stack[-1 - p], self.label[tgt], limit))
+
+        def after(tgt, stack, A):
+            """Replace tgt's inputs by its outputs; return the new A."""
+            i, o = effects[tgt]
+            args = stack[len(stack) - i:]
+            del stack[len(stack) - i:]
+            if tgt == key:                         # recursion: contract or nothing
+                stack += [con.get(('out', j), ANY).entry() for j in range(o - 1, -1, -1)]
+                return FULL()
+            r = self.use(tgt, args, A, path + [self.label[tgt]])
+            stack += [V(v.lo, v.hi, v.tz) for v in reversed(r['outs'])]
+            return r['A']
+
+        for op in self.words[key]['ops']:
+            k = op[0]
+            pop = st.pop
+            if k == 'lit': st.append(K(op[1]))
+            elif k == 'dup': a = pop(); st += [a, a]
+            elif k == 'drop': pop()
+            elif k == 'swap': b = pop(); a = pop(); st += [b, a]
+            elif k == 'over': b = pop(); a = pop(); st += [a, b, a]
+            elif k == 'nip': b = pop(); pop(); st.append(b)
+            elif k == 'tor': rs.append(pop())
+            elif k == 'fromr': st.append(rs.pop())
+            elif k == 'rfetch': st.append(rs[-1])
+            elif k in ('add', 'sub', 'mul', 'and', 'or', 'xor'):
+                b = pop(); a = pop(); st.append(binop(k, a, b))
+            elif k in ('eq', 'ult', 'slt'):
+                b = pop(); a = pop(); st.append(compare(k, a, b))
+            elif k in ('lsh', 'rsh', 'ash'):
+                u = pop(); a = pop()
+                need(u, u.hi <= 31, 'shift amount must be <= 31')
+                st.append(shift(k, a, u))
+            elif k == 'inv':
+                a = pop(); st.append(V(M32 - a.hi, M32 - a.lo))
+            elif k in ('rotl', 'rotr'):                     # any amount: taken mod 32
+                u = pop(); a = pop()
+                if a.const() and u.const():
+                    x, r = a.lo, u.lo & 31
+                    if k == 'rotr': r = (32 - r) & 31
+                    st.append(K(x << r | x >> (32 - r)))
+                else: st.append(FULL())
+            elif k == 'clz':
+                a = pop()
+                st.append(V(32 - a.hi.bit_length(), 32 - a.lo.bit_length()))
+            elif k == 'depth': st.append(V(0, 0x10000))
+            elif k == 'umdivmod':
+                d = pop(); hi = pop(); lo = pop()
+                need(d, d.lo >= 1, 'divisor must not be 0')
+                need(hi, hi.hi < d.lo, 'um/mod needs the high cell below the divisor, '
+                     'so the quotient fits')
+                st.append(V(0, d.hi - 1)); st.append(FULL())
+            elif k == 'select':
+                f = pop(); b = pop(); a = pop()
+                need(f, f.hi <= 1, 'select flag must be 0 or 1')
+                st.append(a if f.lo == 1 else b if f.hi == 0 else join(a, b))
+            elif k == 'umstar':
+                b = pop(); a = pop()
+                lo_p, hi_p = a.lo * b.lo, a.hi * b.hi
+                st.append(V(lo_p, hi_p, a.tz + b.tz) if hi_p <= M32 else FULL(a.tz + b.tz))
+                st.append(V(lo_p >> 32, hi_p >> 32))
+            elif k == 'umplus':
+                b = pop(); a = pop()
+                s_hi, t = a.hi + b.hi, min(a.tz, b.tz)
+                st.append(V(a.lo + b.lo, s_hi, t) if s_hi <= M32 else FULL(t))
+                st.append(K(0) if s_hi <= M32 else K(1) if a.lo + b.lo > M32 else FLAG())
+            elif k == 'umod':
+                b = pop(); a = pop()
+                need(b, b.lo >= 1, 'divisor must not be 0')
+                st.append(V(0, min(a.hi, b.hi - 1)))
+                st.append(V(a.lo // b.hi, a.hi // b.lo))
+            elif k == 'fetch':
+                a = pop(); need(a, a.tz >= 2, '@ address must be a multiple of 4')
+                st.append(self.fetched(a))
+            elif k == 'store':
+                a = pop(); n = pop(); need(a, a.tz >= 2, '! address must be a multiple of 4')
+                self.store(a, n, 4, fail, name)
+            elif k == 'cfetch': pop(); st.append(V(0, 255))
+            elif k == 'wfetch':
+                a = pop(); need(a, a.tz >= 1, '16-bit fetch address must be even')
+                st.append(V(0, 0xFFFF))
+            elif k == 'wstore':
+                a = pop(); n = pop(); need(a, a.tz >= 1, '16-bit store address must be even')
+                self.store(a, n, 2, fail, name)
+            elif k == 'cfetcha':
+                st.append(V(0, 255)); A = binop('add', A, K(1))
+            elif k == 'cstorea':
+                self.store(A, pop(), 1, fail, name); A = binop('add', A, K(1))
+            elif k == 'cstore':
+                a = pop(); n = pop(); self.store(a, n, 1, fail, name)
+            elif k == 'toa': A = pop()
+            elif k == 'froma': st.append(A)
+            elif k == 'fetcha':
+                need(A, A.tz >= 2, 'F needs A to be a multiple of 4')
+                st.append(self.fetched(A)); A = binop('add', A, K(4))
+            elif k == 'fetchat':
+                need(A, A.tz >= 2, '@a needs A to be a multiple of 4')
+                st.append(self.fetched(A))
+            elif k == 'storeat':
+                need(A, A.tz >= 2, '!a needs A to be a multiple of 4')
+                self.store(A, pop(), 4, fail, name)
+            elif k == 'adda':
+                A = binop('add', A, pop())
+            elif k == 'storea':
+                need(A, A.tz >= 2, 'Q needs A to be a multiple of 4')
+                self.store(A, pop(), 4, fail, name); A = binop('add', A, K(4))
+            elif k in ('compref', 'note'): pop(); pop()
+            elif k in ('emitc', 'comma', 'complit', 'compchar'): pop()
+            elif k in ('key', 'sysvars', 'defn', 'addr'): st.append(FULL())
+            elif k == 'ret':
+                exits.append((list(st), A)); break
+            elif k in ('call', 'tj', 'tjz'):
+                tgt = op[1]
+                if k == 'tjz':
+                    f = pop()
+                    (jst, _, jA), jdead = refine((st, rs, A), f, False)
+                    if not jdead:                            # the jump side
+                        into(tgt, jst, 'jumps to')
+                        if tgt == key: back.append((list(jst), jA))
+                        elif effects[tgt] != DIVERGES:
+                            jst = list(jst); a2 = after(tgt, jst, jA); exits.append((jst, a2))
+                    (st, rs, A), dead = refine((st, rs, A), f, True)
+                    if dead: break                          # can't fall through
+                    continue
+                into(tgt, st, 'calls' if k == 'call' else 'jumps to')
+                if tgt == key: back.append((list(st), A))
+                if k == 'tj':
+                    if tgt != key and effects[tgt] != DIVERGES:
+                        A = after(tgt, st, A); exits.append((list(st), A))
+                    break
+                if effects[tgt] == DIVERGES: break
+                A = after(tgt, st, A)
+            elif k == 'exec':
+                fail("'X' can't be checked yet (needs Law 6)")
+            else:
+                fail('unknown op %r' % (k,))
+
+        for ex, _ in exits:                                  # output contract
+            for (side, j), rule in con.items():
+                if side == 'out' and not rule.meets(ex[-1 - j]):
+                    fail('output %d may be %r, but the contract says %s'
+                         % (j + 1, ex[-1 - j], rule))
+        o = effects[key][1] if effects[key] != DIVERGES else 0
+        outs = []
+        for j in range(o):
+            vs = [ex[-1 - j] for ex, _ in exits]
+            if not vs: outs.append(FULL()); continue
+            v = vs[0]
+            for x in vs[1:]: v = join(v, x)
+            outs.append(v)
+        Aout = exits[0][1] if exits else FULL()
+        for _, a in exits[1:]: Aout = join(Aout, a)
+        return {'outs': outs, 'A': Aout, 'back': back}
+
+
+def check(h, roots=None, decls=None):
+    """Law 4 over a whole program.
+
+    Helpers the compiler marked as parts are analysed only inline, inside
+    their parent (group_parts). A word with an input contract is checked once
+    on its own, from its contract. A word without one is checked at each use, on the values it is
+    actually given (its loop invariants are inferred there). Words nobody calls
+    are entry points, checked on their own. `roots` adds more entry points.
+    Memory invariants are program-wide: they're read from `decls` (normally
+    the whole emission log, compile-time words included) or else from the
+    words being checked.
+    Returns ({key: {'name', 'checked': 'contract'|'at use'|'entry', 'outs'}},
+             obligations for Law 5)."""
+    from stack_check import program
+    from decl_table import decls_for
+    prog = program(h)
+    tab = decls_for(decls if decls is not None else prog, RangeLawError)   # declarations first
+    effects = check_effects(prog, tab)               # Law 1
+    from term_check import measure_rules, K
+    def search(passes):                              # witness.py's measure search, inline
+        return next((p for p in range(K) if measure_rules(p, passes) is not None), None)
+    term, _obl = check_term(prog, tab, propose=search)   # Law 3; its rec:N obligations
+    c = Checker(prog, effects, term, tab)            #   are discharged here
+    called = {op[1] for w in prog for op in w['ops']
+              if op[0] in ('call', 'tj', 'tjz', 'addr') and op[1] != w['key']}
+    parts = group_parts(prog, tab, c)
+    roots = set(roots or ())
+    info = {}
+    for w in prog:
+        k = w['key']
+        if k in parts:                  # analysed only inline, where its group uses it
+            info[k] = {'name': c.label[k], 'checked': 'part of ' + c.label[parts[k]], 'outs': None}
+            continue
+        has_in = any(side == 'in' for side, _ in c.con[k])
+        how = 'contract' if has_in else 'entry' if (k not in called or k in roots) else 'at use'
+        r = None
+        if how != 'at use':
+            r = c.use(k, c.contract_entry(k), FULL(), [c.label[k]])
+        info[k] = {'name': c.label[k], 'checked': how, 'outs': r and r['outs']}
+    check.last = c
+    return info, sorted(c.obligations)
+
+
+def group_parts(prog, tab, c):
+    """Helpers tagged  part  belong to their parent (parts.py): -> {part: parent}."""
+    import parts
+    try: parent = parts.of_program(prog, tab)
+    except parts.PartsError as e:
+        L = c.label
+        if e.code == 1: raise RangeLawError('%s: a part with no parent after it' % L[e.at])
+        if e.code == 2: raise RangeLawError('%s: uses %s, which is a part of %s'
+                                            % (L[e.at], L[e.target], L[e.parent]))
+        raise RangeLawError('%s: takes the address of %s, a part of %s' % (L[e.at], L[e.target], L[e.parent]))
+    return {k: p for k, p in parent.items() if k != p}
+
+
+def check_source(src, roots=None):
+    from hal_model import run
+    h = run(src)
+    info, obl = check(h, roots)
+    return h, info, obl
+
+
+def info_of(src, ch):
+    h, info, _ = check_source(src)
+    return info[h.table[ch]]

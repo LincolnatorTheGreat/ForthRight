@@ -1,0 +1,116 @@
+"""Cross-check: decl.fs (Forthright, run in the HAL model) against
+decl_table.py (the reference), cell for cell, on random declarations that
+are mostly well formed and partly broken, and on the real programs."""
+import os as _os
+_HERE = _os.path.dirname(_os.path.abspath(__file__))
+import random
+import sys
+import decl_table as d
+from decl_table import DeclError
+from decl_forth_harness import forth_table, LOG, INDEX, RECS, PW, RNG, B
+from hal_model import run, TranslateError
+
+
+def compare(h, what):
+    try:
+        t = d.Table(d.log_cells(h)); want = (0, None)
+    except DeclError as e:
+        t, want = None, (e.code, e.at)
+    got, s = forth_table(h)
+    assert got == want, (what, 'forth', got, 'reference', want)
+    if t is None: return 'error %d' % want[0]
+    img = t.image(LOG, INDEX, RECS, PW, RNG)
+    bad = [(hex(a), v, s.ld32(a)) for a, v in sorted(img.items()) if s.ld32(a) != v]
+    assert not bad, (what, bad[:5])
+    return 'ok'
+
+
+# pieces of declarations: good ones, and ones that break each rule
+NUMS = ['0', '9', '31', '#31', '$1f', '$ffffffff', '4294967295', '4294967296', '$100000000', '1f',
+        '#1f', '$', '#', '-1', '+5', '-$80', '+$7fffffff', '-$80000000', '+$80000000', '$a0']
+GOOD_NUMS = ['0', '9', '31', '#31', '$1f', '$ffffffff', '4294967295', '-1', '+5', '-$80', '+$7fffffff',
+             '-$80000000', '$a0']
+CLEAN = [False]          # a clean program uses only well-formed pieces
+def pick(r, good, bad): return r.choice(good if CLEAN[0] else good + bad)
+def num(r): return r.choice(GOOD_NUMS if CLEAN[0] else NUMS)
+def rng_tok(r):
+    a = r.choice(['', num(r)]); b = r.choice(['', num(r)])
+    return a + '..' + b
+def rule(r):
+    if CLEAN[0]: return r.choice(['cell', 'u8', 'sh', '0..31', '..$ff', '1..', '-5..+5', '+0..', '..-1'])
+    return r.choice(['cell', rng_tok(r), rng_tok(r), 'u8', 'sh', 'i8', 'nope', ''])
+def item(r):
+    k = r.random()
+    if k < .35: return r.choice(['a', 'b', 'x', 'n', 'cell', 'y2'])
+    if k < .7: return r.choice(['a', 'n', 'p']) + ':' + rule(r)
+    if k < .9: return r.choice([rng_tok(r), 'u8', 'sh', 'i8'])
+    return pick(r, ['z'], ['a--b', '--x', 'q:'])
+def mem(r):
+    a = pick(r, ['$2000', '8192', '$9000', '$fffffff0'], ['$2002', '', '-4', '$fffffffc'])
+    n = pick(r, ['', '', '+$10', '+8', '+$5'], ['+0', '+'])
+    sp = pick(r, ['=0', '=-1', '=$ff', rule(r), rule(r)], ['='])
+    return '@' + a + n + pick(r, [':'], ['']) + sp
+def tag(r):
+    k = r.random()
+    if k < .25: return r.choice(['rec', 'dec']) + ' ' + pick(r, ['3', '#13', '$d'], ['x', '-1'])
+    if k < .5: return r.choice(['forever', 'a:keep', 'part', 'may-end'])
+    if k < .6: return 'A:' + pick(r, ['cell', rule(r), 'u8'], ['', 'zz'])
+    if k < .9: return mem(r)
+    return pick(r, ['@$3000:=7'], ['nope', '|', 'rec'])
+def declaration(r):
+    k = r.random()
+    ins = [item(r) for _ in range(r.randint(0, 3))]
+    outs = [item(r) for _ in range(r.randint(0, 2))]
+    tags = [tag(r) for _ in range(r.randint(0, 3))]
+    if k < .7: toks = ins + ['--'] + outs + (['|'] + tags if tags else [])
+    elif k < .8: toks = ['|'] + tags
+    elif k < .9 and not CLEAN[0]: toks = ins + ['--'] + outs + ['--'] + ['|'] + tags
+    else: toks = tags
+    sep = r.choice([' ', ' ', '  ', '\t', ' \n '])
+    return sep + sep.join(toks) + sep
+def range_decl(r):
+    name = r.choice(['u8', 'sh', 'i8', 'w'])
+    rules = [rule(r) for _ in range(r.randint(0, 3))]
+    if CLEAN[0]: return ' range %s %s ' % (name, rule(r))
+    return ' range %s %s ' % (name, ' '.join(rules)) if r.random() < .9 else ' range '
+
+
+def program(r):
+    parts = ['([ range u8 0..255 ])'] if r.random() < .8 else []
+    for k in range(r.randint(1, 5)):
+        c = r.random()
+        if c < .2: parts.append('([%s])' % range_decl(r))
+        elif c < .35: parts.append('([ %s ])' % ' '.join(mem(r) for _ in range(r.randint(1, 3))))
+        else: parts.append(':w%s ([%s]) ;' % ('abcdefghijklmnop'[k], declaration(r)))
+    if r.random() < .3: parts.append(':zz ;')
+    return ' '.join(parts)
+
+
+if __name__ == '__main__':
+    seed = int(sys.argv[1]) if len(sys.argv) > 1 else 2026
+    n = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 300
+    r = random.Random(seed)
+    tally = {}
+    for _ in range(n):
+        CLEAN[0] = r.random() < .5
+        src = program(r)
+        try: h = run(src)
+        except TranslateError: tally['not HAL'] = tally.get('not HAL', 0) + 1; continue
+        res = compare(h, src)
+        tally[res] = tally.get(res, 0) + 1
+    print('seed %d: %s' % (seed, dict(sorted(tally.items()))))
+    # one program for each error code, so every code is compared at least once
+    EACH = {1: ':aa ([ x:..1f -- ]) ;', 2: ':aa ([ x:..$100000000 -- ]) ;', 3: ':aa ([ x:5..2 -- ]) ;',
+            4: ':aa ([ x:nope -- ]) ;', 5: '([ range r 0..3 5..9 ])', 6: '([ range r -10..+10 5..$fffffffa ])',
+            7: ':aa ([ -- | nope ]) ;', 8: ':aa ([ -- | rec ]) ;', 9: ':aa ([ -- | part part ]) ;',
+            10: '([ @$2000 ])', 11: '([ @$2002:=0 ])', 12: '([ @$2000+0:=0 ])',
+            14: ':aa ([ a--b ]) ;', 15: ':aa ([ a -- b -- c ]) ;', 16: '([ range r 0..3 ]) ([ range r 0..4 ])',
+            17: '([ range r ])', 18: ':aa ([ a -- @$2000:..9 ]) ;'}
+    for code, src in EACH.items():
+        assert compare(run(src), src) == 'error %d' % code, (code, src)
+    print('every error code agrees: %s' % sorted(EACH))
+    if '--quick' not in sys.argv:
+        from forth_harness import forth_on
+        print('law1.hal:', compare(run(open(_HERE + '/law1.hal').read()), 'law1.hal'))
+        print('stage B + law2.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()), 'law2'))
+        print('stage B + decl.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read()), 'decl'))

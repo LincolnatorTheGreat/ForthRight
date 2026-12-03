@@ -1,0 +1,134 @@
+( law1.hal -- the Law 1 stack-effect checker, written in HAL. Draft 0.
+
+  Input:  HAL source text in data memory at #10000, its length passed to r.
+  Output: for every user character c, in tables of 4-byte cells at c*4 offsets:
+            status #a200:  1 = ok, 2 = never returns, 3 = being defined
+            in     #a400,  out #a600:  its stack effect, in -- out
+          first error found: code at #9024, word at #9028
+            1 = paths leave different depths   2 = loop changes the depth
+            3 = self-call without declaration  4 = unsupported character
+            5 = undefined character
+  Same rules as stack_check.py. Not yet supported: stack comments as
+  declarations, scopes B E, run-time compilation D C Z backtick, tick, brackets.
+
+  Variables, at #9000 + offset, reached through v:
+    0 text pointer   4 mode   8 height D   c low point M   10 current word
+    14 net change    18 net is set   1c inputs needed   20 dead code   24 error
+    28 error word
+  Heights D and M are stored plus #10000, so they never go below zero.
+  Modes: 0 normal  1 literal  2 comment  3 name after colon
+         4 target after J  5 target after U                                  )
+
+:v ( off -- addr ) #9000 + ;
+:m ( a b -- max ) V V % < ? ;
+:z ( a b -- ) _ _ ;
+:q ( -- ) ;
+
+( record an error: only the first one, and never inside dead code )
+:e ( f code -- ) #20 v @ #0 = Uz % #24 v @ #0 = & " { #24 v @ % ? #24 v !
+   #10 v @ #28 v @ } ? #28 v ! ;
+
+( apply an effect i -- o to the running height D and low point M )
+:a ( i o -- ) #20 v @ #0 = Uz % #8 v @ % - " #c v @ V V < ? #c v ! + #8 v ! ;
+
+( an exit: needs is the larger of needs and #10000 minus M; nets must agree )
+:x ( -- ) #20 v @ #0 = Uq #10000 #c v @ - #1c v @ m #1c v !
+   #8 v @ #10000 - " #14 v @ = #1 ^ #18 v @ & #1 e
+   #14 v @ % #18 v @ ? #14 v !  #1 #18 v ! ;
+
+( an exit through a jump into another word: apply its effect, record, undo )
+:y ( i o -- ) #20 v @ #0 = Uz #8 v @ { #c v @ { a x } #c v ! } #8 v ! ;
+
+( a jump back to this word: the height must be back to the entry height )
+:s ( -- ) #20 v @ #0 = Uq #8 v @ #10000 = #1 ^ #2 e
+   #10000 #c v @ - #1c v @ m #1c v ! ;
+
+( end of a word: store its effect and status )
+:f ( -- ) #1c v @ #10 v @ #4 * #a400 + !  #1c v @ #14 v @ + #10 v @ #4 * #a600 + !
+   #1 #2 #18 v @ ? #10 v @ #4 * #a200 + !  #0 #4 v ! ;
+
+( jump target that is another word, by its status )
+B
+:b ( c st -- ) z #1 #5 e ;
+:h ( c st -- ) " #2 = Ub z ;
+:i ( c st -- ) " #1 = Uh _ " #4 * #a400 + @ % #4 * #a600 + @ y ;
+:g ( c -- ) " #4 * #a200 + @ Ji ;
+E
+
+( a call to a user word, by its status )
+B
+:b ( c st -- ) z #1 #3 e ;
+:h ( c st -- ) " #2 = Ub z #1 #20 v ! ;
+:i ( c st -- ) " #1 = Uh _ " #4 * #a400 + @ % #4 * #a600 + @ a ;
+:p ( c st -- ) " #0 = Ui z #1 #5 e ;
+:u ( c k -- ) _ " #4 * #a200 + @ Jp ;
+E
+
+( normal mode: dispatch on the character's kind )
+B
+:b ( c k -- ) " #9 = Uu z #1 #4 e ;
+:h ( c k -- ) " #8 = Ub z #2 #4 v ! ;
+:i ( c k -- ) " #7 = Uh z #1 #0 a #5 #4 v ! ;
+:p ( c k -- ) " #6 = Ui z #4 #4 v ! ;
+:. ( c k -- ) " #5 = Up z #20 v @ #0 = Uf x Jf ;
+:> ( c k -- ) " #4 = U. z #3 #4 v ! ;
+:H ( c k -- ) " #3 = U> z #0 #1 a #1 #4 v ! ;
+:T ( c k -- ) " #2 = UH z ;
+:n ( c k -- ) " #1000 & UT % _ " #4 \ #f & % #f & a ;
+E
+:d ( c -- ) " #4 * #a000 + @ Jn ;
+
+( literal mode: hex digits are part of the literal; anything else ends it )
+B
+:b ( c -- ) #0 #4 v ! Jd ;
+:l ( c -- ) " #30 - #a < V #61 - #6 < | Ub _ ;
+E
+
+( comment mode: a close paren ends it )
+:c ( c -- ) #29 = { #0 #2 } ? #4 v ! ;
+
+( name after a colon: start a new word )
+:o ( c -- ) " #10 v ! #3 % #4 * #a200 + !  #10000 #8 v !  #10000 #c v !
+   #0 #14 v !  #0 #18 v !  #0 #1c v !  #0 #20 v !  #0 #4 v ! ;
+
+( target after J: jumping back to this word is a loop; either way, dead after )
+B
+:b ( c -- ) g #1 #20 v ! ;
+:j ( c -- ) #0 #4 v ! " #10 v @ = Ub _ s #1 #20 v ! ;
+E
+
+( target after U: the flag was already counted; the fall-through goes on )
+:k ( c -- ) #0 #4 v ! " #10 v @ = Ug _ s ;
+
+( one character: read it, advance, dispatch on the mode )
+B
+:b ( c m -- ) _ Jk ;
+:h ( c m -- ) " #4 = Ub _ Jj ;
+:i ( c m -- ) " #3 = Uh _ Jo ;
+:p ( c m -- ) " #2 = Ui _ Jc ;
+:. ( c m -- ) " #1 = Up _ Jl ;
+:> ( c m -- ) " #0 = U. _ Jd ;
+:t ( -- ) #0 v @ " #1 + #0 v ! G #4 v @ J> ;
+E
+
+( the main loop: one pass per character, so the count is the measure )
+B
+:b ( n -- ) _ ;
+:w ( n -- ) " Ub t #1 - Jw ;
+E
+
+:r ( len -- ) #10000 #0 v !  #0 #4 v !  #0 #24 v !  #0 #28 v !  Jw ;
+
+( the kind of every kernel character: #1000 + in*16 + out for simple ones,
+  2 blank, 3 literal, 4 colon, 5 semicolon, 6 J, 7 U, 8 comment, 9 unsupported )
+#1020 #a084 !  #1012 #a088 !  #1001 #a090 !  #1022 #a094 !  #1021 #a098 !
+#1021 #a0a8 !  #1021 #a0ac !  #1010 #a0b0 !  #1021 #a0b4 !  #1022 #a0bc !
+#1021 #a0f0 !  #1021 #a0f4 !  #1031 #a0fc !  #1011 #a100 !  #1010 #a104 !
+#1001 #a118 !  #1011 #a11c !  #1001 #a124 !  #1022 #a12c !  #1021 #a130 !
+#1022 #a134 !  #1021 #a138 !  #1010 #a13c !  #1020 #a140 !  #1010 #a144 !
+#1001 #a148 !  #1021 #a14c !  #1023 #a158 !  #1001 #a164 !  #1021 #a170 !
+#1021 #a178 !  #1010 #a17c !  #1010 #a1ec !  #1021 #a1f0 !  #1001 #a1f4 !
+#1011 #a1f8 !  #2 #a080 !  #2 #a024 !  #2 #a034 !  #2 #a028 !  #3 #a08c !
+#4 #a0e8 !  #5 #a0ec !  #6 #a128 !  #7 #a154 !  #8 #a0a0 !  #9 #a160 !
+#9 #a110 !  #9 #a10c !  #9 #a168 !  #9 #a180 !  #9 #a09c !  #9 #a16c !
+#9 #a174 !  #9 #a108 !  #9 #a114 !

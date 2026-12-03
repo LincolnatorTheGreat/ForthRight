@@ -1,0 +1,285 @@
+( decl.fs -- the declaration table, in Forthright. See decl-table.md.
+
+  Reads every declaration in an emission log once, and writes fixed-size
+  records that every checker reads in place of the text. decl_table.py is
+  the reference; crosscheck_decl.py compares the two cell for cell.
+
+  Inputs:   dt-log dt-n      the log copy, and its length in cells
+            dt-index         one cell per definition: its record, or 0
+            dt-recs          where records are written
+            dt-pw            count, then the address of each program-wide record
+            dt-rng           count, then 5 cells per RANGE: name address,
+                             name length, lo, hi, tz
+  Outputs:  the four tables, and dt-err dt-at: the first error's code and
+            the log cell of its declaration, or 0.
+
+  A record: n-in, which is -1 when there is no --, then n-out, n-tags, then
+  3 cells per item, lo hi tz, in written order, then 6 cells per tag: its
+  key and 5 arguments.
+
+  Every loop counts a value on the stack down to zero, so Law 3 can see it
+  end. Text is read one byte at a time: each finished token goes to the
+  handler for the current mode, as law2.fs reads its tags.                 )
+
+( ---- inputs and outputs ---- )
+0 VARIABLE dt-log ([ cell ])   0 VARIABLE dt-n   0 VARIABLE dt-index ([ cell ])
+0 VARIABLE dt-recs ([ cell ])  0 VARIABLE dt-pw ([ cell ])   0 VARIABLE dt-rng ([ cell ])
+0 VARIABLE dt-err   0 VARIABLE dt-at   0 VARIABLE dt-here ([ cell ])
+
+: +!    ([ n a:cell -- ]) swap over @ + swap ! ;
+: umax  ([ a b -- m ]) over over u< IF swap THEN drop ;
+
+( the first error wins, with the log cell of its declaration )
+0 VARIABLE cur-at
+: fail  ([ code -- ]) dt-err @ IF drop ELSE dt-err ! cur-at @ dt-at ! THEN ;
+
+( ---- bytes ---- )
+: cmove   ([ s d n -- ]) FOR over c@ over c! 1 + swap 1 + swap NEXT drop drop ;
+0 VARIABLE same
+: same-c  ([ a b -- ]) c@ swap c@ = same @ and same ! ;
+: bytes=  ([ a b n -- f ]) 1 same ! FOR over over same-c 1 + swap 1 + swap NEXT
+   drop drop same @ ;
+: str=    ([ a n b m -- f ]) >r swap r> over = IF bytes= ELSE drop drop drop 0 THEN ;
+
+( a counted text: its length, then its bytes. CTEXT name text makes one )
+: count   ([ a:cell -- a n ]) dup 4 + swap @ ;
+: CTEXT   ([ -- ]) 36 allot dup const, >r word tok dup 32 u< 0 = IF drop 32 THEN
+   dup r@ ! r> 4 + swap cmove ;
+CTEXT range$ range   CTEXT cell$ cell
+
+( ---- finding a character, or two of one in a row: every byte is looked at,
+  and the first hit is kept. Not found gives the length ---- )
+0 VARIABLE fb   0 VARIABLE fl   0 VARIABLE fk   0 VARIABLE fc
+: unfound? ([ -- f ]) fk @ fl @ = ;
+: one-hit  ([ p -- ]) dup c@ fc @ = unfound? and IF fb @ - fk ! ELSE drop THEN ;
+: two-hit  ([ p -- ]) dup c@ fc @ = over 1 + c@ fc @ = and unfound? and IF fb @ - fk ! ELSE drop THEN ;
+: ones     ([ p r -- ]) FOR dup one-hit 1 + NEXT drop ;
+: twos     ([ p r -- ]) FOR dup two-hit 1 + NEXT drop ;
+: find-set ([ a n c -- a ]) fc ! dup fl ! fk ! dup fb ! ;
+: index    ([ a n c -- k ]) over >r find-set r> ones fk @ ;
+: pair     ([ a n c -- k ]) over >r find-set r> dup IF 1 - twos ELSE drop drop THEN fk @ ;
+: found?   ([ n k -- n k f ]) over over swap u< ;
+: after    ([ a n k -- a2 n2 ]) 1 + swap over - >r + r> ;
+: has-dots? ([ a n -- f ]) dup >r 46 pair r> u< ;
+: has-dd?  ([ a n -- f ]) dup >r 45 pair r> u< ;
+: is-dd?   ([ a n -- f ]) 2 = IF dup c@ 45 = swap 1 + c@ 45 = and ELSE drop 0 THEN ;
+: is-bar?  ([ a n -- f ]) 1 = IF c@ 124 = ELSE drop 0 THEN ;
+
+( ---- numbers: $hex, #decimal or decimal, after an optional + or - ----
+  Every digit is read, so a bad digit is reported before an overflow, as in
+  the reference. Status: 0 fine, 1 cannot read it, 2 outside 32 bits )
+0 VARIABLE nv   0 VARIABLE nbad   0 VARIABLE nover   0 VARIABLE nbase
+: digit     ([ c -- d ]) dup 48 - dup 10 u< IF nip ELSE drop 97 - dup 6 u< IF 10 + ELSE drop 99 THEN THEN ;
+: acc-digit ([ d -- ]) dup nbase @ u< IF nv @ nbase @ um* IF 1 nover ! THEN um+ IF 1 nover ! THEN nv !
+   ELSE drop 1 nbad ! THEN ;
+: digits    ([ a n -- ]) FOR dup c@ digit acc-digit 1 + NEXT drop ;
+: skip1     ([ a n f -- a n ]) IF 1 - swap 1 + swap THEN ;
+: sign-of   ([ a n -- a n s ]) dup IF over c@ dup 43 = swap 45 = 2 * + ELSE 0 THEN ;
+: base-of   ([ a n -- a n ]) dup IF over c@ dup 36 = IF drop 1 skip1 16 ELSE 35 = skip1 10 THEN
+   ELSE 10 THEN nbase ! ;
+: num       ([ a n -- v s st ]) 0 nv ! 0 nbad ! 0 nover ! sign-of dup >r skip1 base-of
+   dup 0 = IF 1 nbad ! THEN digits  nv @ r> nbad @ IF 1 ELSE nover @ 2 * THEN ;
+: read-number   ([ a n -- v s ]) num dup IF fail ELSE drop THEN ;
+: read-unsigned ([ a n -- v ]) num dup IF fail ELSE drop THEN IF 1 fail THEN ;
+0 VARIABLE ucode
+: unsigned-as   ([ a n code -- v ]) ucode ! num or IF ucode @ fail THEN ;
+
+( ---- rules: lo hi tz, 3 cells ---- )
+0 12 BUFFER: rt   0 12 BUFFER: rs
+: rule-set  ([ lo hi tz r:cell -- ]) >r r@ 8 + ! r@ 4 + ! r> ! ;
+: rule-any  ([ r:cell -- ]) >r 0 -1 0 r> rule-set ;
+: rule-cell ([ r:cell -- ]) >r 0 -1 2 r> rule-set ;
+
+( one end of a range; signed bounds must fit -$80000000..+$7fffffff )
+: sbound  ([ v s -- v ]) 2 = IF dup $80000000 swap u< IF 2 fail THEN 0 swap -
+   ELSE dup $7fffffff swap u< IF 2 fail THEN THEN ;
+: bound   ([ a n sg -- v ]) >r read-number r> IF sbound ELSE drop THEN ;
+
+( lo..hi, either end left out; a bound written with + or - makes it signed )
+0 VARIABLE ar ([ cell ])   0 VARIABLE ra   0 VARIABLE ran   0 VARIABLE rb   0 VARIABLE rbn   0 VARIABLE rsg
+: signed?  ([ a n -- f ]) sign-of nip nip 0 = 0 = ;
+: lo-of    ([ -- lo ]) ran @ IF ra @ ran @ rsg @ bound ELSE rsg @ IF $80000000 ELSE 0 THEN THEN ;
+: hi-of    ([ -- hi ]) rbn @ IF rb @ rbn @ rsg @ bound ELSE rsg @ IF $7fffffff ELSE -1 THEN THEN ;
+: below?   ([ hi lo -- f ]) rsg @ IF < ELSE u< THEN ;
+: a-range  ([ a n r:cell -- ]) ar !  over over 46 pair dup ran ! >r over ra ! r> 1 + after rbn ! rb !
+   ra @ ran @ signed?  rb @ rbn @ signed? or rsg !
+   lo-of hi-of over over swap below? IF 3 fail THEN 0 ar @ rule-set ;
+
+( the values both rules allow. Each rule is an arc on the circle of 2**32
+  values, from lo up to hi; the overlap must be one arc )
+0 VARIABLE mr ([ cell ])   0 VARIABLE ms ([ cell ])
+: len       ([ r:cell -- l ]) dup 4 + @ swap @ - ;
+: lr        ([ -- l ]) mr @ len ;
+: ls        ([ -- l ]) ms @ len ;
+: o-s       ([ -- o ]) ms @ @ mr @ @ - ;
+: o-r       ([ -- o ]) mr @ @ ms @ @ - ;
+: le        ([ a b -- f ]) swap u< 0 = ;
+: fits      ([ o l lim -- f ]) >r um+ 0 = swap r> le and ;
+: s-in-r?   ([ -- f ]) o-s lr le ;
+: r-in-s?   ([ -- f ]) o-r ls le ;
+: s-inside? ([ -- f ]) o-s ls lr fits ;
+: r-inside? ([ -- f ]) o-r lr ls fits ;
+: m-s       ([ -- ]) ms @ @ mr @ !  ms @ 4 + @ mr @ 4 + ! ;
+: m-from-s  ([ -- ]) ms @ @ mr @ ! ;
+: m-to-s    ([ -- ]) ms @ 4 + @ mr @ 4 + ! ;
+: m-one     ([ -- ]) s-in-r? IF m-from-s ELSE r-in-s? IF m-to-s ELSE 5 fail THEN THEN ;
+: m-two     ([ -- ]) s-in-r? r-in-s? and IF 6 fail ELSE m-one THEN ;
+: m-arcs    ([ -- ]) s-in-r? s-inside? and IF m-s ELSE r-in-s? r-inside? and 0 = IF m-two THEN THEN ;
+: m-tz      ([ -- ]) mr @ 8 + @ ms @ 8 + @ umax mr @ 8 + ! ;
+: meet      ([ r:cell s:cell -- ]) ms ! mr ! m-tz lr -1 = IF m-s ELSE ls -1 = 0 = IF m-arcs THEN THEN ;
+
+( ---- RANGE names, and tag keywords: look-ups that see every entry ---- )
+0 VARIABLE fa   0 VARIABLE fn   0 VARIABLE fe ([ cell ])
+: e-match?  ([ e:cell -- f ]) dup @ swap 4 + @ fa @ fn @ str= ;
+: rf-step   ([ e:cell -- ]) dup e-match? fe @ 0 = and IF fe ! ELSE drop THEN ;
+: rf-loop   ([ e:cell k -- ]) FOR ([ x1:cell -- y1 ]) dup rf-step 20 + NEXT drop ;
+: rng-find  ([ a n -- e ]) fn ! fa ! 0 fe ! dt-rng @ dup 4 + swap @ rf-loop fe @ ;
+
+( keywords: 44 bytes each: key, takes a number, length, 32 bytes of text.
+  KEYWORD adds one, so a new law's tag is one line. Keys are 1..31 )
+0 444 BUFFER: kw-tab
+: kw-match? ([ e:cell -- f ]) dup 12 + swap 8 + @ fa @ fn @ str= ;
+: kf-step   ([ e:cell -- ]) dup kw-match? fe @ 0 = and IF fe ! ELSE drop THEN ;
+: kf-loop   ([ e:cell k -- ]) FOR ([ x1:cell -- y1 ]) dup kf-step 44 + NEXT drop ;
+: kw-find   ([ a n -- e ]) fn ! fa ! 0 fe ! kw-tab 4 + kw-tab @ kf-loop fe @ ;
+: KEYWORD   ([ key takes -- ]) kw-tab @ 44 * kw-tab + 4 + dup >r 4 + ! r@ !
+   word tok dup 32 u< 0 = IF drop 32 THEN dup r@ 8 + ! r> 12 + swap cmove  1 kw-tab +! ;
+1 1 KEYWORD rec   2 1 KEYWORD dec   3 0 KEYWORD forever   4 0 KEYWORD a:keep   5 0 KEYWORD part
+8 0 KEYWORD may-end
+
+( ---- one rule, and one stack item ---- )
+0 VARIABLE sr ([ cell ])   0 VARIABLE ir ([ cell ])
+: rule3     ([ a n -- ]) rng-find dup IF 8 + sr @ 12 cmove ELSE drop 4 fail sr @ rule-any THEN ;
+: rule2     ([ a n -- ]) over over has-dots? IF sr @ a-range ELSE rule3 THEN ;
+: read-rule ([ a n r:cell -- ]) sr ! over over cell$ count str= IF drop drop sr @ rule-cell ELSE rule2 THEN ;
+: item2     ([ a n -- ]) over over has-dots? IF ir @ read-rule ELSE over over rng-find
+   IF ir @ read-rule ELSE drop drop ir @ rule-any THEN THEN ;
+: read-item ([ a n r:cell -- ]) ir ! over c@ 64 = IF 18 fail THEN
+   over over 58 index found? IF after ir @ read-rule ELSE drop item2 THEN ;
+
+( ---- writing records ---- )
+: r,        ([ v -- ]) dt-here @ ! 4 dt-here +! ;
+: rule,     ([ r:cell -- ]) dup @ r, dup 4 + @ r, 8 + @ r, ;
+: zeros,    ([ n -- ]) FOR 0 r, NEXT ;
+
+( ---- tags ---- )
+0 VARIABLE ntg   0 VARIABLE seen   0 VARIABLE pend
+: seen-check ([ key -- ]) 31 and 1 swap lshift dup seen @ and IF 9 fail THEN seen @ or seen ! ;
+: kw-hit    ([ e:cell -- ]) dup @ dup seen-check r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
+: kw-tag    ([ a n -- ]) kw-find dup IF kw-hit ELSE drop 7 fail THEN ;
+: tag-num   ([ a n -- ]) 8 unsigned-as r, 4 zeros, 0 pend ! ;
+
+( memory tags: @addr:rule  @addr+len:rule  @addr:=v  @addr+len:=v )
+0 VARIABLE wa   0 VARIABLE wn   0 VARIABLE sa   0 VARIABLE sn   0 VARIABLE pa   0 VARIABLE pn
+0 VARIABLE has-n   0 VARIABLE ma   0 VARIABLE msz   0 VARIABLE mend
+: m-split   ([ a n k -- ]) >r over 1 + wa ! r@ 1 - wn ! r> after sn ! sa ! ;
+: m-where   ([ -- ]) wa @ wn @ over over 43 index found? IF dup >r after pn ! pa ! r> wn ! 1 has-n !
+   ELSE drop drop drop 0 has-n ! THEN ;
+: m-bad?    ([ -- f ]) wn @ 0 = sn @ 0 = or ;
+: m-size    ([ -- n ]) has-n @ IF pa @ pn @ read-unsigned ELSE 4 THEN ;
+( the end, exclusive, after rounding the length up to whole cells; above 2**32 is an error )
+: big?      ([ sum high -- sum f ]) dup 1 swap u< swap 1 = >r over 0 = 0 = r> and or ;
+: m-end     ([ start size -- end ]) 3 um+ >r -4 and um+ r> + big? IF 2 fail THEN ;
+: m-head    ([ -- ]) wa @ wn @ read-unsigned ma !  m-size msz !  ma @ 3 and IF 11 fail THEN
+   msz @ 0 = IF 12 fail THEN  ma @ msz @ m-end mend ! ;
+: m-start   ([ -- ]) 7 r, ma @ r, mend @ r, sa @ 1 + sn @ 1 - read-number 2 = IF 0 swap - THEN r, 0 r, 0 r, ;
+: m-rule    ([ -- ]) 6 r, ma @ r, mend @ r, sa @ sn @ rt read-rule rt rule, ;
+: m-body    ([ -- ]) m-where m-bad? IF 10 fail ELSE m-head sa @ c@ 61 = IF m-start ELSE m-rule THEN
+   1 ntg +! THEN ;
+: mem-tag   ([ a n -- ]) over over 58 index found? IF m-split m-body ELSE drop drop drop 10 fail THEN ;
+( A:rule, the rule on the A register: key 9, the rule in its first 3 arguments )
+: a-tag?    ([ a n -- f ]) 2 u< IF drop 0 ELSE dup c@ 65 = swap 1 + c@ 58 = and THEN ;
+: a-tag     ([ a n -- ]) 9 seen-check 9 r, 2 - swap 2 + swap rt read-rule rt rule, 2 zeros, 1 ntg +! ;
+: tag-kind  ([ a n -- ]) over c@ 64 = IF mem-tag ELSE over over a-tag? IF a-tag ELSE kw-tag THEN THEN ;
+: read-tag  ([ a n -- ]) pend @ IF tag-num ELSE tag-kind THEN ;
+
+( ---- the token handlers, one per mode. A value kept with >r can't be read
+  inside IF: stage B makes each branch its own word, so variables hold it ---- )
+0 VARIABLE tk-mode   0 VARIABLE tk-i   0 VARIABLE tk-open   0 VARIABLE tk-start
+0 VARIABLE ts   0 VARIABLE te   0 VARIABLE is-r   0 VARIABLE nm-a   0 VARIABLE nm-n
+0 VARIABLE ndash   0 VARIABLE dash-at   0 VARIABLE bar-at   0 VARIABLE bar-end
+0 VARIABLE nin   0 VARIABLE nout   0 VARIABLE tk-a
+
+( mode 1: is the first token  range ? )
+: t-first   ([ a n -- ]) tk-i @ IF drop drop ELSE range$ count str= is-r ! THEN ;
+( mode 3: before reading items: -- written apart, the first lone bar, and
+  the -- before it )
+: pre-dash  ([ a n -- ]) over tk-a ! is-dd? bar-at @ te @ = and IF ndash @ 0 = IF tk-a @ dash-at ! THEN
+   1 ndash +! THEN ;
+: pre-tok   ([ a n -- ]) over over has-dd? >r over over is-dd? 0 = r> and IF 14 fail THEN
+   over over is-bar? bar-at @ te @ = and IF drop dup bar-at ! 1 + bar-end ! ELSE pre-dash THEN ;
+( mode 4: range NAME rules... )
+: t-range   ([ a n -- ]) tk-i @ dup 1 = IF drop nm-n ! nm-a ! ELSE IF rs read-rule rt rs meet
+   ELSE drop drop THEN THEN ;
+( mode 5: a declaration: items before and after --, then tags after the bar;
+  with no --, every token but the first lone bar is a tag )
+: t-item    ([ a n -- ]) rt read-item rt rule, ;
+: t-outs    ([ a n -- ]) over bar-at @ u< IF t-item 1 nout +! ELSE over bar-at @ = IF drop drop
+   ELSE read-tag THEN THEN ;
+: t-typed   ([ a n -- ]) over dash-at @ u< IF t-item 1 nin +! ELSE over dash-at @ = IF drop drop
+   ELSE t-outs THEN THEN ;
+: t-untyped ([ a n -- ]) over bar-at @ = IF drop drop ELSE read-tag THEN ;
+: t-decl    ([ a n -- ]) ndash @ IF t-typed ELSE t-untyped THEN ;
+: on-token  ([ a n -- ]) tk-mode @ CASE 1 OF t-first ENDOF 2 OF drop drop ENDOF 3 OF pre-tok ENDOF
+   4 OF t-range ENDOF 5 OF t-decl ENDOF >r drop drop r> ENDCASE  1 tk-i +! ;
+
+( ---- reading the text ts..te one byte at a time ---- )
+: blank?    ([ c -- f ]) dup 32 = over 9 = or over 10 = or swap 13 = or ;
+: tk-end    ([ a -- ]) tk-open @ IF tk-start @ swap over - on-token 0 tk-open ! ELSE drop THEN ;
+: tk-byte   ([ a -- ]) dup c@ blank? IF tk-end ELSE tk-open @ IF drop ELSE tk-start ! 1 tk-open ! THEN THEN ;
+: scan      ([ mode -- ]) tk-mode ! 0 tk-open ! 0 tk-i !  ts @ te @ over -
+   FOR dup tk-byte 1 + NEXT tk-end ;
+
+( ---- one declaration ---- )
+0 VARIABLE cur   0 VARIABLE hd ([ cell ])
+: rule=     ([ r s -- f ]) 12 bytes= ;
+: rng-add   ([ -- ]) dt-rng @ dup @ 20 * + 4 + >r nm-a @ r@ ! nm-n @ r@ 4 + ! rt r> 8 + 12 cmove
+   1 dt-rng @ +! ;
+: rng-def   ([ -- ]) nm-a @ nm-n @ rng-find dup IF 8 + rt rule= 0 = IF 16 fail THEN ELSE drop rng-add THEN ;
+: range-decl ([ -- ]) 2 scan tk-i @ 3 u< IF 17 fail ELSE rt rule-any 4 scan rng-def THEN ;
+: pw-add    ([ r0 -- ]) dt-pw @ dup @ 1 + over ! dup @ 4 * + ! ;
+: owned?    ([ -- f ]) cur @ -1 = 0 = ;
+: slot      ([ -- a ]) dt-index @ cur @ 4 * + ;
+: reg       ([ r0 -- ]) owned? IF slot ! ELSE pw-add THEN ;
+: decl      ([ -- ]) owned? IF slot @ IF 13 fail THEN THEN
+   dt-here @ dup hd ! reg  12 dt-here +!
+   0 ntg ! 0 seen ! 0 pend ! 0 nin ! 0 nout !
+   te @ bar-at ! te @ bar-end ! 0 ndash !  3 scan  1 ndash @ u< IF 15 fail THEN
+   5 scan  pend @ IF 8 fail 4 zeros, THEN
+   ndash @ IF nin @ nout @ ELSE -1 0 THEN hd @ 4 + ! hd @ !  ntg @ hd @ 8 + ! ;
+
+( ---- the log, one cell at a time ---- )
+0 VARIABLE pass   0 VARIABLE ndef   0 VARIABLE skip
+: text!     ([ a n -- ]) swap 4 + dup ts ! + te ! ;
+: is-range? ([ -- f ]) 0 is-r ! 1 scan is-r @ ;
+: note1     ([ -- ]) owned? 0 = IF is-range? IF range-decl THEN THEN ;
+: note2     ([ -- ]) owned? IF decl ELSE is-range? 0 = IF decl THEN THEN ;
+: note-at   ([ a n -- ]) over dt-log @ - 2 rshift cur-at !  dup 3 + 2 rshift skip !  text!
+   pass @ 1 = IF note1 ELSE pass @ 2 = IF note2 THEN THEN ;
+: k-def     ([ c -- ]) $fffff and dup cur ! 1 + dup ndef @ u< IF drop ELSE ndef ! THEN ;
+: k-cell    ([ a c -- ]) dup 28 rshift CASE 1 OF nip k-def ENDOF 8 OF drop drop -1 cur ! ENDOF
+   4 OF drop drop 1 skip ! ENDOF 2 OF $fffffff and note-at ENDOF >r drop drop r> ENDCASE ;
+: walk-cell ([ a:cell -- ]) skip @ IF drop -1 skip +! ELSE dup @ k-cell THEN ;
+: walk      ([ p -- ]) pass ! -1 cur ! 0 skip ! dt-log @ dt-n @
+   FOR ([ x1:cell -- y1 ]) dup walk-cell 4 + NEXT drop ;
+: zero-index ([ -- ]) dt-index @ ndef @ FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop ;
+
+( pass 0 counts definitions, pass 1 reads RANGE names, pass 2 the rest )
+: decl-table ([ -- ]) 0 dt-err ! 0 dt-at ! 0 ndef ! dt-recs @ dt-here !
+   0 walk zero-index  0 dt-pw @ !  0 dt-rng @ !  1 walk 2 walk ;
+
+( ---- reading the table: for the checkers ----
+  record gives definition k's record, or 0 if it has no declaration. A record
+  address that isn't a multiple of 4 means the table is malformed: dt-bad is
+  set and 0 is given. On the other path the low bits are already 0; clearing
+  them changes nothing, and lets Law 4 see the address is aligned. find-tag
+  gives the first argument of the record's first tag with this key, and
+  whether there was one )
+0 VARIABLE dt-bad
+: record    ([ k -- r ]) 4 * dt-index @ + @ dup 3 and IF drop 1 dt-bad ! 0 ELSE -4 and THEN ;
+: tags      ([ r:cell -- t n ]) dup @ dup -1 = IF drop 0 THEN over 4 + @ + 12 * over + 12 + swap 8 + @ ;
+0 VARIABLE tg-key   0 VARIABLE tg-hit   0 VARIABLE tg-arg
+: tag-step  ([ t:cell -- ]) dup @ tg-key @ = tg-hit @ 0 = and IF 4 + @ tg-arg ! 1 tg-hit ! ELSE drop THEN ;
+: tag-loop  ([ t:cell n -- ]) FOR ([ x1:cell -- y1 ]) dup tag-step 24 + NEXT drop ;
+: find-tag  ([ r:cell key -- a f ]) tg-key ! 0 tg-hit ! 0 tg-arg ! dup IF tags tag-loop ELSE drop THEN
+   tg-arg @ tg-hit @ ;

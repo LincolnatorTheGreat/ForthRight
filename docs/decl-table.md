@@ -1,0 +1,194 @@
+# The Declaration Table (approved 2026-11-24)
+
+Step 2 of the foundation review (R3). **One Forthright library reads every declaration in the emission log once and writes a table of fixed-size records into data memory.** Every checker on the system reads the table, never the text. The translator and compiler still copy declaration text without reading it.
+
+All fields are 32-bit cells, little-endian, as everywhere else.
+
+---
+
+## 1. Where things are
+
+| Table | What it holds |
+|---|---|
+| **word index** | one cell per definition number: the address of that word's record, or 0 if the word has no declaration |
+| **word records** | one per declared word (§2) |
+| **program-wide records** | the same format, one per declaration outside any definition, in log order |
+| **range names** | one entry per `range` declaration: the name's address and length in the log, then its rule (§3) |
+
+The library takes the log's address and a free region of data memory, and returns the four tables' addresses. Nothing else is shared between it and the checkers.
+
+## 2. A record
+
+```
++0   n-in     items left of --       (-1: no -- at all, e.g. a program-wide declaration)
++4   n-out    items right of --
++8   n-tags   entries after the |
++12  items:   (n-in + n-out) rules, 3 cells each, in written order
+     tags:    n-tags entries, 6 cells each
+```
+
+- **Items are in written order,** left to right, as the text reads. So the top of the stack at entry is input item `n-in - 1`. Checkers convert to "index from the top" themselves; the table doesn't pick a convention the text doesn't have.
+- **Names are not stored.** They're for the reader, and the text is still in the log.
+- **A plain name is stored as the rule "any value",** so every item has a rule and checkers have no special case.
+
+## 3. A rule: 3 cells
+
+```
++0  lo
++4  hi
++8  tz     low bits that must be zero (2 = a cell address)
+```
+
+- **The allowed values run from lo up to hi, counting upward and wrapping past $ffffffff to 0 if lo > hi.**
+  - `0..31` → lo 0, hi 31.
+  - `-128..+127` → lo $ffffff80, hi $7f. It wraps, so it holds $ffffff80..$ffffffff and 0..$7f: exactly the 256 signed values.
+  - Any value → lo 0, hi $ffffffff, tz 0.
+- **One interval per rule, wrapping or not.** This replaces the Python prototype's list of parts. A test is still a couple of unsigned compares: no wrap, `lo <= v <= hi`; wrap, `v >= lo or v <= hi`.
+- **Signed or unsigned is gone from the table.** It only ever mattered for reading the bounds, and the parser has done that. Messages that print a rule print the declaration's own text.
+- **A RANGE name is resolved by the parser** into its 3 cells. The checker no longer resolves names.
+- **Rules joined in one RANGE** (`0..$ffffffff cell`) are intersected. **If the overlap of two wrapping intervals would be two separate pieces, it's an error.** It needs two wrapping signed ranges that overlap at both ends, which nobody writes on purpose.
+
+## 4. A tag: 6 cells
+
+```
++0  key    which tag (table below)
++4  a  +8 b  +12 c  +16 d  +20 e      arguments; unused ones are 0
+```
+
+| key | Tag | Arguments |
+|---|---|---|
+| 1 | `rec N` | a = N |
+| 2 | `dec N` | a = N (1 = top of the stack at entry) |
+| 3 | `forever` | — |
+| 4 | `a:keep` | — |
+| 5 | `part` | — |
+| 6 | memory rule `@addr+len:rule` | a = start, b = end (exclusive, rounded up to whole cells), c d e = the rule |
+| 7 | starting value `@addr+len:=v` | a = start, b = end, c = v |
+
+- **6 cells is the size of the largest tag,** the memory rule. A fixed size means every checker walks the tags with one add.
+- **An unknown keyword is an error,** not skipped. A tag nobody checks is a promise nobody keeps.
+- **New tags are added by extending the library, not by editing it** (the base-plus-comfort rule): the keyword list is a Forthright table, and `KEYWORD` adds an entry: its key (1–31), whether it takes a number, and its text. `1 1 KEYWORD rec`. Law 7's secrecy tag would be one line.
+  - **The entry says what kind of argument the tag takes, not which word reads it.** Calling a reader through a stored address needs `X`, which Law 4 can't check until Law 6. A new kind of argument is a new arm in the library.
+
+## 5. Order of work
+
+1. **Pass 1:** read every program-wide `range` declaration, in log order, into the range-name table. A RANGE may use names defined before it; a name defined twice differently is an error.
+2. **Pass 2:** read every other declaration, word and program-wide, into records. Any RANGE name can be used, wherever it's defined.
+3. **On the first error, stop,** with the definition number and an error code. No partial table is handed to a checker.
+
+## 6. Trust
+
+The parser becomes part of every law's trusted base, so:
+
+- **It's written in Forthright and passes Laws 1–4 itself.**
+- **It has a Python reference** that builds the same table, cell for cell. The two are cross-checked on fuzzed declarations, the way law1.hal and law2.fs already are.
+- **That cross-check breaks the circle:** the parser's own declarations are read by the parser, so a parser bug could make the laws pass the parser. The Python reference reads them independently.
+
+## 7. Decided
+
+1. **One number syntax everywhere: `$` hex, `#` decimal, no prefix decimal, and a sign first** (`-$80`, `+#127`). HAL's hex literal is now `$1f`, and `#` is reserved in HAL code, so it never means hex anywhere. Memory rules follow the same syntax: `@$2000+$10:..9`.
+2. **law1.hal keeps its own counter.** It only counts items on each side of `--` and stops at a lone `|`; it never reads ranges or tags. That lets Law 1 check the parser library before anything depends on it. Its counts are cross-checked against the table's.
+3. **Grouping parts is a separate small library,** next to the parser, not part of it. It writes one parent cell per definition and checks that only a part's own group references it. The parser stays purely about declaration text. Both get a Python reference and a cross-check.
+
+## 8. How it's written
+
+**Small words, composed.** Each piece is one short word with one job: read a number, read a bound, read a range, intersect two rules, read an item, count a side, read one tag, write one record. Each is checked by the laws on its own. The parser is those words put together, not one large word with options. The tag readers are registered in a table, so a new law adds a keyword and its reader without changing the others.
+
+## 9. Built (2026-11-24)
+
+| File | What it is |
+|---|---|
+| `decl.fs` | the library, in Forthright: about 130 small words. Entry point `decl-table`. |
+| `decl_table.py` | the reference, in Python, one function per step |
+| `test_decl_table.py` | the reference's own tests, plus agreement with the parsers the checkers use today |
+| `decl_forth_harness.py` | runs `decl.fs` inside the HAL model on any program's log |
+| `crosscheck_decl.py` | Forthright vs reference, cell for cell: 300 random programs, one per error code, and the real programs |
+| `test_decl_forth.py` | `decl.fs` passes Laws 1–4 itself, plus spot checks |
+
+**Inputs and outputs** are variables the caller sets: `dt-log dt-n` (the log copy and its length in cells), `dt-index dt-recs dt-pw dt-rng` (where the four tables go). Results: the tables, and `dt-err dt-at`, the first error's code and the log cell of its declaration.
+
+**Error codes:**
+
+| Code | Meaning | Code | Meaning |
+|---|---|---|---|
+| 1 | a number can't be read | 10 | a memory rule needs `@address:rule` |
+| 2 | a number is outside 32-bit values | 11 | a memory address that isn't a multiple of 4 |
+| 3 | low bound above high bound | 12 | an empty memory region |
+| 4 | not a range, `cell`, or a RANGE name | 13 | a second declaration for one word (the translator already prevents it) |
+| 5 | rules with no value in common | 14 | `--` written inside another token |
+| 6 | an overlap in two separate pieces | 15 | a second `--` |
+| 7 | unknown tag | 16 | a RANGE defined twice, differently |
+| 8 | the tag needs a number after it | 17 | a RANGE needs a name and at least one rule |
+| 9 | a tag given twice | 18 | a memory rule among the stack items: it belongs after the bar |
+
+**How it's written:**
+- **Every loop counts a stack value down to zero,** tested with `dup WHILE`, because that's the shape Law 3 can prove finishes. Searches look at every entry and keep the first hit, instead of stopping early.
+- **Text is read one byte at a time.** Each finished token goes to the handler for the current mode, as law2.fs reads its tags. A declaration is read in three passes: check `--` spelling and find the bar, then items and tags.
+- **The log is read one cell at a time,** with a count of text cells still to skip.
+- **A value saved with `>r` can't be read inside an `IF`,** because stage B makes each branch its own word (stageB.md §2a). Variables hold such values.
+- **The overlap of two rules** uses the arc form directly: a value v is in a rule when `v - lo <= hi - lo`, unsigned. The reference's version is checked against brute-force sets on every pair of arcs of a 16-value circle.
+
+**Results:**
+- **The Forthright and Python tables agree, cell for cell,** on 300 random programs (94 valid, the rest covering 15 error codes), on one program per error code, and on law1.hal, stage B + law2.fs (3,662 cells), and stage B + decl.fs itself.
+- **decl.fs passes Laws 1–4** from `decl-table` down: 284 words, at most 11 data-stack and 42 return-stack cells. That leaves 182 stores to computed addresses for Law 5.
+- **The reference agrees with the parsers the checkers use today** (Law 1's counts, Law 4's rules) on law1.hal, stage B + law2.fs, and 400 random declarations.
+- **Speed:** 36 million HAL steps for the 417 declarations of stage B + law2.fs, in the model.
+
+
+## 10. Part grouping, built (2026-11-24)
+
+The small library beside the parser (§7.3). It reads the table, not the text, so a part is whatever the table says has the tag `part` (key 5).
+
+| File | What it is |
+|---|---|
+| `parts.fs` | Forthright, about 20 words. Entry point `part-table`; run `decl-table` first. |
+| `parts.py` | the reference |
+| `test_parts.py` | reference tests, and agreement with Law 4's current grouping (`range_check.check_parts`) on 400 random programs |
+| `crosscheck_parts.py` | Forthright vs reference, cell for cell: 300 random programs, plus stage B + law2.fs and stage B + decl.fs |
+
+**Output:** `pt-parent`, one cell per definition: its parent's number, or its own when it isn't a part. A part's parent is the next definition in the log that isn't a part.
+
+**Errors** (`pt-err`, and `pt-at`, the definition it's in):
+
+| Code | Meaning |
+|---|---|
+| 1 | a part with no parent after it |
+| 2 | a part used from outside its group (its parent and the parent's other parts) |
+| 3 | a part's address taken, even inside its group, since `X` could then run it from anywhere |
+| 4 | the declaration table is malformed: a record address that isn't a multiple of 4. decl.fs never writes one, so it means a bug or corrupted memory. |
+
+**Error 4 is a run-time check that also tells Law 4 something.** A record address fetched from the index can't be shown to be aligned, because nothing about memory written at run time is known statically. So parts.fs tests it, reports error 4 if it fails, and on the other path clears the low two bits. That changes nothing there, since they're already 0, but it lets Law 4 see the address is a cell.
+
+**Results:**
+- Forthright and reference agree on every parent cell, or on the error and its definition: on 300 random programs (all three real error codes), stage B + law2.fs (73 parts) and stage B + decl.fs (170 parts).
+- The reference agrees with Law 4's grouping on 400 random programs.
+- **decl.fs and parts.fs together pass Laws 1–4:** 328 words. `part-table` needs at most 7 data-stack and 9 return-stack cells. That leaves 210 stores to computed addresses for Law 5.
+
+
+## 11. The checkers read the table (2026-11-25)
+
+Step 2 is complete: no checker parses declaration text any more, except law1.hal's own small counter.
+
+| Checker | Reads |
+|---|---|
+| Python Law 1 (`stack_check`) | each word's item counts |
+| Python Law 2 (`depth_check`) | `rec N` |
+| Python Law 3 (`term_check`) | `forever`, `dec N`, `rec N` |
+| Python Law 4 (`range_check`) | the rules on items, memory rules and starting values, RANGE names; part grouping from `parts.py` |
+| `merkle.py` | the same, for Laws 1–3 |
+| law2.fs | `rec N`, through decl.fs's reader words, with `decl-table` run first |
+| law1.hal | its own lenient counter (by decision); cross-checked against the table |
+
+**How the Python checkers get it.** `decl_table.Decls(prog)` parses a program view (its words and its program-wide declarations) with the same functions as the log-based table. Each law builds it once, or takes one passed in (Law 4 passes the whole program's to Laws 1 and 3). A malformed declaration is reported as the error of whichever law runs first, naming the word.
+
+**Reader words for Forthright checkers** are now in decl.fs: `record ( k -- r )`, `tags ( r -- t n )`, `find-tag ( r key -- arg found )`. parts.fs and law2.fs use them. A record address that isn't a multiple of 4 sets `dt-bad`, which a checker reports as a malformed table (parts.fs error 4, law2.fs error 4).
+
+**Changes in behaviour, all stricter:**
+- Every law now refuses a malformed declaration. Before, Law 1 only counted items, so a RANGE name nobody defined, or `a--b`, passed it.
+- A memory rule written among the stack items is error 18. Before, only Law 4 noticed.
+- An item whose rule allows any value (such as a RANGE covering all 32 bits) is the same as a plain name: it is not an input contract.
+- law2.fs and decl.fs are one program now: law2.fs loads after decl.fs, so it drops its own `+!` and `umax`, and its variable `cur` is `this`.
+
+**Removed:** Law 4's own parsers (`parse_contract`, `parse_ranges`, `parse_cells`, `check_parts`), and `tag_value` and `has_tag` from `stack_check`. `parse_comment` stays, only as the Python mirror of law1.hal's counter.
+
+**Results:** every unit test passes. law1.hal agrees with the table on every count wherever the table accepts a declaration. law1.hal and law2.fs still pass Law 4; law2.fs has 1 store site left for Law 5, now with 14 regions it must not hit, since decl.fs's variables are part of the program.

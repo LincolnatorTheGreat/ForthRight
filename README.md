@@ -1,0 +1,44 @@
+# Forthright
+
+A small Forth built to be checked: a minimal hardware layer (the **HAL**, a one-character-per-operation translator per CPU), a Forth compiler written on top of it, and **law checkers** that prove properties of every compiled word before it runs.
+
+The goal is Bend's promise with a trusted surface small enough to verify exhaustively: you write **laws**, statements about program state far simpler than the program, and code that could break one is refused. The trusted part is only the HAL spec, each CPU's emitters, and the checkers. The compiler is untrusted: the laws are checked on what it emits.
+
+## Status
+
+Everything runs on an executable Python model of the HAL. There's no native code emitter yet.
+
+| Law | Proves | Status |
+|---|---|---|
+| 1 | every word has one stack effect; no stack underflow | built |
+| 2 | each stack's peak is bounded | built |
+| 3 | every word ends (or says `may-end` / `forever`); recursion depth bounded | built |
+| 4 | value preconditions hold (shifts, divisors, select flags, alignment); declared rules and memory rules hold | built |
+| 5 | memory safety, with per-word footprints | planned |
+| — | interference (interrupts, devices), user `law` words, proof kernel | planned |
+
+The checkers only verify witnesses written in the source and never search; `witness.py` (untrusted) proposes witnesses.
+
+## Layout
+
+- `hal_model.py`: the HAL as an executable model, and its translator.
+- `stageA.hal`, `prims.fs`, `stageB.fs`: the Forth compiler, bootstrapped in HAL.
+- `stack_check.py`, `depth_check.py`, `term_check.py`, `range_check.py`: Laws 1–4 (reference checkers, Python).
+- `law1.hal`, `law2.fs`, `decl.fs`, `parts.fs`: checkers and the declaration table written in HAL and Forthright themselves, cross-checked against the Python references.
+- `merkle.py`: content hashes (SHA-256) and certificates.
+- `witness.py`, `witness_ranges.py`: the untrusted witness tool.
+- `redteam.py`: the entry point for adversarial testing (see `docs/redteam-sandbox-brief.md`).
+- `docs/`: design documents and decision log (`docs/design-decisions.md`).
+
+## Running the tests
+
+Python 3.12 or newer, standard library only.
+
+```
+python3 run_tests.py          # quick, about 10 minutes
+python3 run_tests.py full     # also cross-checks and soundness fuzzers
+```
+
+## Reporting a soundness bug
+
+Open an issue with the **soundness** label. Include the `redteam.py` request (the JSON, with `lang`, `source` and `word`), the response, and which law's claim it breaks. The smallest program that shows it is best.
