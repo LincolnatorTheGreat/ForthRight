@@ -40,4 +40,14 @@ r = q(tool='crosscheck', lang='hal', source=':a3 ([ a - - b ]) _ _ ;')          
 assert r['decl'].startswith('agree: both refuse') and 'unknown tag' in r['decl'] and r['law1'].startswith('not compared'), r
 assert q(tool='crosscheck', lang='hal', source=':fg ([ a -- | forever ]) " _ Jfg ;  :cc ([ x -- | forever ]) fg ;') == \
     {'decl': 'agree', 'law1': 'agree'}
+# a word that never returns is attacked too: run up to the step limit
+a = q(tool='attack', lang='hal', word='fg', source=':fg ([ a b -- | forever ]) % % Jfg ;')
+assert a['verdict'] == 'no finding' and a['runs'] > 0, a
+real = rt.law4                                    # plant a bug: Law 4 accepts the bad shift in a forever loop
+rt.law4 = lambda prog, decls=None, machine=None: ({w['key']: {'checked': 'any input'} for w in prog}, [])
+try:
+    a = q(tool='attack', lang='hal', word='fg', source=':fg ([ x u -- | forever ]) O O L< _ Jfg ;')
+    assert a['verdict'] == 'FINDING' and 'shift amount' in a['findings'][0]['problems'][0], a
+finally:
+    rt.law4 = real
 print('redteam: every tool answers; planted checker bugs are reported as findings')

@@ -251,9 +251,10 @@ def tool_attack(req):
     prog, whole, names, eff, pk, info3 = ctx
     n, _ = entry_of(h0, lang, word, names)
     key = n
-    if eff[key] == DIVERGES:
-        return {'verdict': 'not attackable', 'message': '%s never returns' % word}
-    n_in, n_out = eff[key]
+    forever = eff[key] == DIVERGES
+    # a word that never returns is run until the step limit: stopping there is
+    # expected, and anything else before it is a finding
+    n_in, n_out = (eff[key].need, 0) if forever else eff[key]
     tab = Decls(whole)
     rec = tab.words.get(key)
     ANY = (0, M32, 0)
@@ -273,7 +274,7 @@ def tool_attack(req):
     cands = [candidates(r, rng) for r in rules_in]
     for _ in range(int(req.get('generated', 60))):
         vectors.append([rng.choice(c) for c in cands])
-    limit = min(int(req.get('step_limit', 300000)), 5000000)
+    limit = min(int(req.get('step_limit', 30000 if forever else 300000)), 5000000)
     findings, gaps, runs = [], [], 0
     open_law5 = any('needs Law 5' in o for o in checked['obligations'])
     for vec in vectors:
@@ -283,12 +284,19 @@ def tool_attack(req):
         bad = []
         vio = res['violation']
         if vio:
-            if 'step limit' in vio: continue                          # Law 3 doesn't bound time
-            if 'out of data space' in vio:
+            if 'step limit' in vio:                                  # Law 3 doesn't bound time
+                if forever:                                          # ... but the stacks still must stay bounded
+                    P, R = pk[key]
+                    if res['data_rise'] > P: bad.append('Law 2: the data stack rose %d, predicted at most %d' % (res['data_rise'], P))
+                    if res['return_rise'] > R: bad.append('Law 2: the return stack rose %d, predicted at most %d' % (res['return_rise'], R))
+                if not bad: continue
+            elif 'out of data space' in vio:
                 gaps.append(dict(res, why='an access outside data space: Law 5, not built')); continue
-            if 'no definition open' in vio or vio.startswith(('Z ', '`', 'W ')):
+            elif 'no definition open' in vio or vio.startswith(('Z ', '`', 'W ')):
                 gaps.append(dict(res, why='a translator operation: not yet refused')); continue
-            bad.append('the model stopped: ' + vio)
+            else: bad.append('the model stopped: ' + vio)
+        elif forever:
+            bad.append('Law 1: %s never returns, but it returned' % word)
         else:
             if res['depth_change'] != n_out - n_in:
                 bad.append('Law 1: the stack changed by %d, the checker said %d -- %d'
