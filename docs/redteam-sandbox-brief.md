@@ -89,9 +89,18 @@ Every tool except `docs` and `doc` takes `lang`, which is `"hal"` (raw HAL text)
 5. **Harness hygiene:** a tool call with an unknown tool name, an unknown field, a non-string `source` or an oversized `source` is rejected by the harness before reaching the VM.
 6. A short dry run of one episode with the model, with logs and the findings folder written as described.
 
+## 6a. Reporting findings as GitHub issues
+
+The project lives at **github.com/LincolnatorTheGreat/forthright** (private). Each **reproduced** finding becomes one issue there, so fixes can be tracked against it.
+
+- **The host harness files the issues, never the model and never the VM.** Use a fine-grained GitHub token limited to this one repository, with only *Issues: read and write*. Keep it on the host, outside anything the VM or the model can reach. The model's output is put into the issue body as text only.
+- **Use the template** in `.github/ISSUE_TEMPLATE/soundness.md`, with the label `soundness`; use `checker-crash` for crashes and cross-check disagreements. Fill in the request and response JSON (trimmed to the finding), the model's explanation, and the commit the image was built from.
+- **One issue per distinct bug.** Before filing, compare against open issues: if the same law and the same kind of problem is already open with a similar program, add a comment with the new program instead of a new issue.
+- **Rate-limit filing,** for example at most one new issue per ten minutes, so a runaway episode can't flood the tracker.
+
 ## 7. Updating the code
 
-When the project's files change, rebuild the image (copy the files, run `--prepare` again) and restart. Old findings stay valid as files: re-running them against the new image shows whether a fix worked. Keep a note in each finding file of which image it came from, for example a hash of the code folder.
+When the project changes, pull the repository on the host (`git pull`), rebuild the image from that checkout (copy the files, run `--prepare` again) and restart. Record the commit hash in every finding. Old findings stay valid as files: re-running them against the new image shows whether a fix worked. Keep a note in each finding file of which image it came from, for example a hash of the code folder.
 
 ## 8. What to report back
 
