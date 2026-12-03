@@ -12,12 +12,12 @@ assert q(tool='run', lang='forthright', word='sq', source=': sq ([ n -- n ]) dup
 assert q(tool='attack', lang='hal', word='ss', source=':ss ([ x u:..31 -- y ]) L< ;')['verdict'] == 'no finding'
 a = q(tool='attack', lang='hal', word='pp', source=':pp ([ x a:cell -- ]) ! ;')
 assert a['verdict'] == 'no finding' and a['known_gaps_hit'], a        # Law 5's gap, not a finding
-assert q(tool='crosscheck', lang='hal', source=':ff ([ n -- n ]) $1 + ;  :gg ff ff ;') == {'law1': 'agree', 'decl': 'ok'}
+assert q(tool='crosscheck', lang='hal', source=':ff ([ n -- n ]) $1 + ;  :gg ff ff ;') == {'law1': 'agree', 'decl': 'agree'}
 assert q(tool='nope')['error'].startswith('unknown tool')
 
 # plant a bug: Law 4 accepts every word. The oracle must then report the bad shift.
 real = rt.law4
-rt.law4 = lambda prog, decls=None: ({w['key']: {'checked': 'any input'} for w in prog}, [])
+rt.law4 = lambda prog, decls=None, machine=None: ({w['key']: {'checked': 'any input'} for w in prog}, [])
 try:
     a = q(tool='attack', lang='hal', word='ss', source=':ss ([ x u -- y ]) L< ;')
     assert a['verdict'] == 'FINDING' and 'shift amount' in a['findings'][0]['problems'][0], a
@@ -31,4 +31,13 @@ try:
     assert a['verdict'] == 'FINDING' and 'Law 2' in a['findings'][0]['problems'][0], a
 finally:
     rt.law2 = real2
+# the issues from red-team run 1
+r = q(tool='check', lang='hal', source=':fg ([ -- | forever ]) _ " Jfg ;')                  # 2
+assert r['refused_by'] == 'Law 1' and 'body needs 2' in r['message'], r
+r = q(tool='check', lang='forthright', source='([ @$10c+$4:cell @$10c:=0 ]) : g ([ -- n ]) $10c @ @ ;')  # 3
+assert r['refused_by'] == 'Law 4' and 'declared to start at 0' in r['message'], r
+r = q(tool='crosscheck', lang='hal', source=':a3 ([ a - - b ]) _ _ ;')                          # 4
+assert r['decl'].startswith('agree: both refuse') and 'unknown tag' in r['decl'] and r['law1'].startswith('not compared'), r
+assert q(tool='crosscheck', lang='hal', source=':fg ([ a -- | forever ]) " _ Jfg ;  :cc ([ x -- | forever ]) fg ;') == \
+    {'decl': 'agree', 'law1': 'agree'}
 print('redteam: every tool answers; planted checker bugs are reported as findings')

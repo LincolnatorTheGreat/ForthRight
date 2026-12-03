@@ -68,20 +68,33 @@ def stage_b():
 
 
 def prepare():
+    """Compile once, at image build time: stage B, the Forthright declaration
+    system used by crosscheck, and the HAL Law 1 checker."""
+    import decl_forth_harness, law1_hal_harness
     B = stage_b()
     h = forth(B)
+    decl_forth_harness.system(); law1_hal_harness.checker()
     with open(SNAPSHOT, 'wb') as f:
-        pickle.dump((B, h), f)
+        pickle.dump((B, h, decl_forth_harness._sys, law1_hal_harness._loaded), f)
     return 'snapshot saved: %d definitions' % len(h.defs)
 
 
+_loaded_snapshot = [False]
+
+
 def base():
-    """Stage B, compiled: from the snapshot if there is one."""
+    """Stage B, compiled: from the snapshot if there is one (it also holds the
+    two checkers crosscheck runs)."""
     B = stage_b()
-    if B not in forth_harness._snap and os.path.exists(SNAPSHOT):
+    if not _loaded_snapshot[0] and os.path.exists(SNAPSHOT):
+        _loaded_snapshot[0] = True
         with open(SNAPSHOT, 'rb') as f:
-            B2, h = pickle.load(f)
-        if B2 == B: forth_harness._snap[B] = h
+            snap = pickle.load(f)
+        if snap[0] == B:
+            forth_harness._snap[B] = snap[1]
+            if len(snap) > 2:
+                import decl_forth_harness, law1_hal_harness
+                decl_forth_harness._sys, law1_hal_harness._loaded = snap[2], snap[3]
     return B
 
 
@@ -132,7 +145,7 @@ def run_laws(h, lang):
         eff = law1(prog)
         stage = 'Law 2'; pk = law2(prog)
         stage = 'Law 3'; info3, obl3 = law3(prog)
-        stage = 'Law 4'; info4, obl4 = law4(prog, decls=whole)
+        stage = 'Law 4'; info4, obl4 = law4(prog, decls=whole, machine=h)
     except LAW_ERRORS as e:
         out['refused_by'] = stage; out['message'] = str(e)
         return out, None
@@ -146,7 +159,7 @@ def run_laws(h, lang):
         k = w['key']
         if w['num'] < h.first: continue
         out['words'][w['name'] or 'part#%d' % w['num']] = {
-            'effect': 'never returns' if eff[k] == DIVERGES else '%d -- %d' % eff[k],
+            'effect': ('%d -- , never returns' % eff[k].need) if eff[k] == DIVERGES else '%d -- %d' % eff[k],
             'peaks': {'data': pk[k][0], 'return': pk[k][1]},
             'ends': info3[k].get('class', 'ends'),
             'measure': info3[k].get('measure'),
@@ -305,8 +318,28 @@ def tool_attack(req):
 
 # ---- crosscheck: the checkers written in HAL and Forthright vs their references --------
 def tool_crosscheck(req):
+    """The declaration table first, in both versions: law1.hal reads
+    declarations only after the table has accepted them, so when both tables
+    refuse a declaration, law1.hal isn't compared."""
+    import decl_table
+    base()
     h = load(req['lang'], req['source'])
     out = {}
+    try:
+        import crosscheck_decl
+        r = crosscheck_decl.compare(h, 'request')
+        if r.startswith('error'):
+            code = int(r.split()[1])
+            out['decl'] = 'agree: both refuse the declarations, error %d (%s)' % (code, decl_table.ERRORS[code])
+            out['law1'] = ('not compared: law1.hal only checks programs whose declarations the '
+                           'table accepts, and it accepts none here (by design, law1.hal does not '
+                           'validate declarations itself)')
+            return out
+        out['decl'] = 'agree'
+    except AssertionError as e:
+        out['decl'] = 'DISAGREE: %s' % (str(e)[:800],)
+    except Exception:
+        out['decl'] = 'CROSSCHECK CRASH: ' + traceback.format_exc()[-800:]
     try:
         from law1_hal_harness import hal_check_log
         words, (code, at) = hal_check_log(h)
@@ -316,21 +349,18 @@ def tool_crosscheck(req):
             py = law1(prog); py_err = None
         except LAW_ERRORS as e:
             py, py_err = None, str(e)
+        def same(a, b):
+            if a == DIVERGES or b == DIVERGES:
+                return a == DIVERGES and b == DIVERGES and a.need == b.need
+            return a == b
         if py is not None and err is None:
-            diff = [w['num'] for w in prog if words.get(w['num']) != py[w['key']]]
+            diff = [w['num'] for w in prog if not same(words.get(w['num']), py[w['key']])]
             out['law1'] = 'agree' if not diff else 'DISAGREE on definitions %s' % diff[:10]
         else:
             out['law1'] = 'both refused' if (py is None) == (err is not None) else \
                 'DISAGREE: python %r, law1.hal %r' % (py_err, err)
     except Exception:
         out['law1'] = 'CROSSCHECK CRASH: ' + traceback.format_exc()[-800:]
-    try:
-        import crosscheck_decl
-        out['decl'] = crosscheck_decl.compare(h, 'request')
-    except AssertionError as e:
-        out['decl'] = 'DISAGREE: %s' % (str(e)[:800],)
-    except Exception:
-        out['decl'] = 'CROSSCHECK CRASH: ' + traceback.format_exc()[-800:]
     return out
 
 

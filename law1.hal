@@ -9,7 +9,8 @@
   Run:    addr ncells r      the log copy to check, and its length in cells
   Output: tables by definition number, 4 bytes per entry:
             status $20000:  1 ok, 2 never returns, 3 being checked
-            in $21000, out $22000:  its stack effect
+            in $21000, out $22000:  its stack effect; for a word that never
+              returns, in is the inputs it takes, and callers must supply them
           first error: code at $9024, definition number at $9028
             1 paths leave different depths   2 loop changes the depth
             3 self-call without declaration   4 X, which is not checkable yet
@@ -47,13 +48,22 @@
 ( an exit through a jump into another word: apply its effect, record, undo )
 :yy ([ i o -- ]) $9020 @ $0 = Uzz $9008 @ { $900c @ { aa xx } $900c ! } $9008 ! ;
 
+( entering a word that never returns: it takes its inputs from this stack.
+  rq records the inputs needed so far; dz applies n -- 0, records, and undoes )
+:rq ([ -- ]) $9020 @ $0 = Uqq $10000 $900c @ - $901c @ mm $901c ! ;
+:dz ([ n -- ]) $9008 @ { $900c @ { $0 aa rq } $900c ! } $9008 ! ;
+
 ( a jump back to this word: the height must be back to the entry height )
 :ss ([ -- ]) $9020 @ $0 = Uqq $9008 @ $10000 = $1 L^ $2 ee
    $10000 $900c @ - $901c @ mm $901c ! ;
 
 ( end of a word: never returns, or store the declared or the computed effect )
 B
-:bb ([ -- ]) $2 $9010 @ $4 N* $20000 + ! ;
+( never returns: its inputs are the larger of what it needs and what it
+  declares, and it may not declare fewer than it needs )
+:bb ([ -- ]) $904c @ $0 = $1 L^ $9050 @ $901c @ < L& $7 ee
+   $9050 @ $0 $904c @ $0 = $1 L^ C? $901c @ mm $9010 @ $4 N* $21000 + !
+   $2 $9010 @ $4 N* $20000 + ! ;
 :hh ([ -- ]) $901c @ $9010 @ $4 N* $21000 + !  $901c @ $9014 @ + $9010 @ $4 N* $22000 + !
    $1 $9010 @ $4 N* $20000 + ! ;
 :ii ([ -- ]) $9054 @ $9050 @ - $9014 @ = $1 L^ $6 ee  $9050 @ $901c @ < $7 ee
@@ -66,7 +76,7 @@ E
 ( jump target that is another word, by its status )
 B
 :bb ([ c st -- ]) zz $1 $5 ee ;
-:hh ([ c st -- ]) " $2 = Ubb zz ;
+:hh ([ c st -- ]) " $2 = Ubb _ $4 N* $21000 + @ dz ;
 :ii ([ c st -- ]) " $1 = Uhh _ " $4 N* $21000 + @ % $4 N* $22000 + @ yy ;
 :gg ([ c -- ]) " $4 N* $20000 + @ Jii ;
 E
@@ -76,7 +86,7 @@ B
 :bb ([ c st -- ]) zz $1 $3 ee ;
 :3 ([ c st -- ]) zz $9050 @ $9054 @ aa ;
 :4 ([ c st -- ]) $904c @ Ubb J3 ;
-:hh ([ c st -- ]) " $2 = U4 zz $1 $9020 ! ;
+:hh ([ c st -- ]) " $2 = U4 _ $4 N* $21000 + @ dz $1 $9020 ! ;
 :ii ([ c st -- ]) " $1 = Uhh _ " $4 N* $21000 + @ % $4 N* $22000 + @ aa ;
 :H ([ c st -- ]) " $0 = Uii zz $1 $5 ee ;
 :uu ([ c -- ]) " $4 N* $20000 + @ JH ;

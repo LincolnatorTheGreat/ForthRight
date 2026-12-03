@@ -118,7 +118,9 @@ Following the project rule of a minimal base with comfort built on it:
 
 **The compiler is untrusted here too.** The compiler only fills in addresses. A wrong address puts the rule on the wrong memory, which gives a false error, never a false pass.
 
-**The boot obligation (each port).** At start-up, data space must be zero except for the declared starting values. In the model this holds by construction. On hardware it's start-up code, or the image loader for a flashed image, and the image hash covers it.
+**A starting value is a claim, checked when the machine is at hand (2026-12-03, red-team issue #3).** `@addr:=v` says memory holds v when the program begins. When the checker is given the machine (a translated model, or `machine=` for a program view), it reads every declared start from memory and refuses one that isn't true: *memory at 0x10c is declared to start at 0, but it holds 413*. Before this, a declaration could claim a start on memory the compiler was using, and Law 4 trusted it. `VARIABLE`, `BUFFER:` and `starts` write the value and then declare it, so their claims are true by construction.
+
+**The boot obligation (each port).** On hardware, start-up code or the image loader for a flashed image writes the declared starting values, and the image hash covers it. Where the checker can't read the machine's memory, the claim stays this loader's duty.
 
 **Merkle (to do when Law 4 joins `merkle.py`).** A word that reads a variable compiles only its address, so its content hash doesn't cover the rule it relied on. Each Law 4 certificate must therefore record the memory invariants it used, and a changed invariant invalidates exactly those certificates.
 

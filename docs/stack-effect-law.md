@@ -60,12 +60,18 @@ The word only touches the top item: it doubles it. That corrected my own test, w
 | `Uc` | pop the flag. The jump side records an exit as `Jc` does; the fall-through side continues. |
 | `Jw` / `Uw` to itself (a loop) | **the stack height must be back to exactly the entry height (d = 0).** Then each pass leaves the stack as it found it. The lowest point reached before the jump adds to the word's input count. |
 | non-tail self-call (true recursion) | **needs a declared effect** (§4). The checker uses the declaration at the call, then checks that the body matches it. |
-| calling or jumping to a word that never returns | that path ends there |
+| calling or jumping to a word that never returns | that path ends there, but the callee's inputs must be on the stack (see below) |
 | `X` (execute an address taken from the stack) | **rejected for now**. The target isn't known statically (§6). |
 
 **All exits must agree.** Every exit must change the depth by the same net amount (`out − in`). The word's input count is the largest any path needs. A path that uses fewer items leaves the extra ones untouched, so taking the maximum is safe.
 
 **Words that never return** (every exit is a self-loop, as in a main loop) get the effect *diverges*, rather than an error. Their loop must still keep d = 0 on each pass.
+
+**A word that never returns still takes inputs (fixed 2026-12-03, red-team issue #2).** Its effect is *diverges with n inputs*: n is the most its body takes from the stack, at its loop backs and wherever it enters another word that never returns. Two checks follow:
+- **A declared input count must cover n:** `:fg ([ -- | forever ]) _ " Jfg ;` takes two items and is refused (*declared ( 0 -- 0 ) but body needs 2 input(s)*).
+- **Every caller must supply n:** calling, tail-jumping or `U`-jumping to such a word counts its n inputs against the stack at that point, like any callee's inputs.
+
+Before this fix, both were skipped: a word that never returns could pop an empty stack and still pass, and Law 4 then crashed trusting it. law1.hal does the same, recording n in its input table.
 
 ## 4. Declared effects: the declaration's items
 

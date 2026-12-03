@@ -369,7 +369,7 @@ class Checker:
                                  % (name.split(' -> ')[-1], what, a, rng(st, en), inv, where))
 
     def contract_entry(self, key):
-        n = self.effects[key][0] if self.effects[key] != DIVERGES else 0
+        n = self.effects[key][0] if self.effects[key] != DIVERGES else self.effects[key].need
         con = self.con[key]
         return [con.get(('in', i), ANY).entry() for i in range(n - 1, -1, -1)]
 
@@ -564,7 +564,7 @@ class Checker:
         return {'outs': outs, 'A': Aout, 'back': back, 'keepsA': keepsA}
 
 
-def check(h, roots=None, decls=None):
+def check(h, roots=None, decls=None, machine=None):
     """Law 4 over a whole program.
 
     IF and CASE parts (parts with no loop) are analysed only inline, inside
@@ -575,14 +575,26 @@ def check(h, roots=None, decls=None):
     Memory invariants are program-wide: they're read from `decls` (normally
     the whole emission log, compile-time words included) or else from the
     words being checked.
+    A starting value (@addr:=v) is a claim that memory holds v when the
+    program begins. When the machine is at hand -- `machine`, or `h` itself
+    when it is a translated model -- every claim is read from memory and must
+    be true; otherwise it stays the loader's duty (range-law.md §4).
     Returns ({key: {'name', 'checked', 'outs'}}, obligations for Law 5)."""
     from stack_check import program
     from decl_table import decls_for
     prog = program(h)
     tab = decls_for(decls if decls is not None else prog, RangeLawError)   # declarations first
     effects = check_effects(prog, tab)               # Law 1
-    term, _obl = check_term(prog, tab)               # Law 3; its rec:N obligations
-    c = Checker(prog, effects, term, tab)            #   are discharged here
+    term, _obl = check_term(prog, tab)               # Law 3; its rec:N obligations are discharged here
+    c = Checker(prog, effects, term, tab)
+    if machine is None and not isinstance(h, list): machine = h
+    if machine is not None:
+        for cell, v in sorted(c.start.items()):
+            got = machine.ld32(cell) if 0 <= cell and cell + 4 <= len(machine.mem) else None
+            if got != v:
+                raise RangeLawError('memory at %#x is declared to start at %d, but it holds %s: a starting '
+                                    'value is a claim about memory, and must be true when the program begins'
+                                    % (cell, v, 'nothing (outside memory)' if got is None else '%d' % got))
     parts = group_parts(prog, tab, c)
     def loops(w): return any(op[0] in ('call', 'tj', 'tjz') and op[1] == w['key'] for op in w['ops'])
     c.inline = {w['key'] for w in prog if w['key'] in parts and not loops(w)}

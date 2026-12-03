@@ -3,6 +3,7 @@ on the emission log of a program, and read back its results."""
 import os as _os
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 from hal_model import HAL, run, LOG_LO, SYSVARS
+from stack_check import Diverges
 
 CHECKER = open(_HERE + '/law1.hal').read()
 BUF, ST, IN, OUT = 0x40000, 0x20000, 0x21000, 0x22000
@@ -33,7 +34,7 @@ def hal_check_log(prog_model):
     for n in range(ndefs):
         st = rd(h, ST + 4 * n)
         words[n] = (rd(h, IN + 4 * n), rd(h, OUT + 4 * n)) if st == 1 else \
-                   'diverges' if st == 2 else None
+                   Diverges(rd(h, IN + 4 * n)) if st == 2 else None
     err = rd(h, 0x9024)
     return words, (err, rd(h, 0x9028) if err else None)
 

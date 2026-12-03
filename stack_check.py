@@ -36,7 +36,18 @@ OP = {
 for b in 'add sub mul and or xor eq ult slt lsh rsh ash'.split():
     OP[b] = (2, 1)
 
-DIVERGES = 'diverges'        # a word with no way out (e.g. an endless main loop)
+class Diverges(str):
+    """The effect of a word with no way out (e.g. an endless main loop). It
+    still takes inputs: `need` is how many it needs on the stack when it's
+    entered, and every caller must supply them. Compares equal to DIVERGES
+    whatever its need, so `eff == DIVERGES` asks only "does it return?"."""
+    def __new__(cls, need=0):
+        s = str.__new__(cls, 'diverges'); s.need = need; return s
+    def __reduce__(self): return (Diverges, (self.need,))
+    def __repr__(self): return 'Diverges(%d)' % self.need
+
+
+DIVERGES = Diverges(0)
 
 
 class StackLawError(Exception):
@@ -138,6 +149,7 @@ def check_word(ops, name, entry, declared, effects):
                 fail('loop changes the stack depth by %+d each pass' % st[0])
             super().append(st)
     exits = Exits()     # effects of each way out of the word
+    stops = []          # inputs needed where a path enters a word that never returns
     self_jumps = Loops()  # states at each jump back to this word's own start
     self_calls = False
     state = (0, 0)
@@ -164,6 +176,8 @@ def check_word(ops, name, entry, declared, effects):
                 eff = effects.get(tgt)
                 if eff is None: fail('reference to unchecked address %#x' % tgt)
                 if eff == DIVERGES:
+                    # it never comes back, but it takes its inputs from this stack
+                    stops.append(-apply(state, (eff.need, 0))[1])
                     if k == 'tjz': continue        # only the fall-through goes on
                     break                          # call/jump never comes back
                 after = apply(state, eff)
@@ -183,9 +197,14 @@ def check_word(ops, name, entry, declared, effects):
     if not exits:                                  # no way out: an endless loop
         for d, m in self_jumps:
             if d != 0: fail('loop changes the stack depth by %+d each pass' % d)
-        return DIVERGES
+        need = max([0] + stops + [-m for d, m in self_jumps])
+        if declared is not None:
+            if declared[0] < need:
+                fail('declared ( %d -- %d ) but body needs %d input(s)' % (declared + (need,)))
+            need = declared[0]
+        return Diverges(need)
     net = nets.pop()
-    need = max(i for i, o in exits)
+    need = max([i for i, o in exits] + stops)
 
     # ---- loops: each pass must leave the stack exactly as it found it ----
     for d, m in self_jumps:

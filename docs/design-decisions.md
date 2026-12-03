@@ -354,6 +354,12 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Required base laws:** Law 5 with per-word footprints, an interference law (memory shared with interrupt handlers or devices is declared; every read of it is fresh), and refusing `X` and the translator operations in checked code. A user law is only as strong as the weakest way around it. Law 6 leaves the base.
 - **Order:** step 4, Law 5 with footprints, the interference law, refusing unchecked code, user laws, then the proof kernel for what's left.
 
+### Red-team run 1: three bugs fixed (2026-12-03, issues #2–#4)
+- **Law 1: a word that never returns still takes inputs (#2).** Its effect records how many, its declaration must cover them, and every caller must supply them. Both Law 1 checkers fixed; this was a real hole, which Law 4 exposed by crashing.
+- **Law 4: starting values are claims (#3).** With the machine at hand, every declared start is read from memory and must be true. A declaration could claim a start on compiler memory, and Law 4 believed it.
+- **Cross-check reporting (#4):** no checker bug. Both declaration tables refused the program (error 7, unknown tag); law1.hal deliberately doesn't validate declarations, since the table runs first. The tool now says so, and is about 400 times faster (its checkers are in the snapshot).
+- **The red-team setup earned its keep:** two genuine soundness holes in Laws 1 and 4, found in the first three episodes.
+
 ### Future: unsafe words, marked as their own trust surface (noted, not designed)
 - **Idea, like `unsafe` in Rust:** a marked kind of word that the laws don't prove, such as code that uses `X`, raw hardware access, or anything a law can't decide yet.
 - **Kept distinct, never mixed in silently:** each one is a new trust surface. It's marked in its declaration and in its certificate, and it's listed wherever it's used. A word that calls one is no longer fully proven, and its certificate says so.

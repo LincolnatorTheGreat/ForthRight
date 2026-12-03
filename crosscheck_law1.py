@@ -22,7 +22,7 @@ def python_view(h):
             code = next(c for k, c in CODE if k in str(ex))
             return words, (code, w['num'])
         effects[w['key']] = e
-        words[w['num']] = 'diverges' if e == DIVERGES else e
+        words[w['num']] = ('diverges', e.need) if e == DIVERGES else e
     return words, (0, None)
 
 from hal_model import NAME2CHAR
@@ -85,6 +85,7 @@ if __name__ == '__main__':
         hw, herr = hal_check_log(h)
         assert herr == perr, ('different first error', src, perr, herr)
         n = perr[1] if perr[0] else len(hw)
+        hw = {k: ('diverges', v.need) if v == DIVERGES else v for k, v in hw.items()}
         assert {k: v for k, v in hw.items() if k < n} == pw, ('effects differ', src, pw, hw)
         stats['agree, error %d' % perr[0] if perr[0] else 'agree, all ok'] += 1
         # law1.hal keeps its own lenient counter; wherever the declaration table

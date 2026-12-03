@@ -340,7 +340,7 @@ class Checker:
                                  % (name.split(' -> ')[-1], what, a, rng(st, en), inv, where))
 
     def contract_entry(self, key):
-        n = self.effects[key][0] if self.effects[key] != DIVERGES else 0
+        n = self.effects[key][0] if self.effects[key] != DIVERGES else self.effects[key].need
         con = self.con[key]
         return [con.get(('in', i), ANY).entry() for i in range(n - 1, -1, -1)]
 

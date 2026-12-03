@@ -106,8 +106,14 @@ h, info, obl = ok(C + ':pp ([ x a:cell -- ]) ! ;')
 assert obl and 'needs Law 5' in obl[0] and '0x2000' in obl[0], obl
 bad(':vv ([ -- | @$2000:1.. ]) ;', 'no starting value')          # a rule needs a start
 bad(':vv ([ -- | @$2000:1.. @$2000:=0 ]) ;', 'starts at 0, outside')   # ... that keeps the rule
-ok(':vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :qq ([ a -- r q ]) $2000 @ N/ ;')  # never 0: a safe divisor
-bad(':vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :pp ([ -- ]) $0 $2000 ! ;', 'stores 0')
+ok('$5 $2000 ! :vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :qq ([ a -- r q ]) $2000 @ N/ ;')  # never 0: a safe divisor
+bad('$5 $2000 ! :vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :pp ([ -- ]) $0 $2000 ! ;', 'stores 0')
+# a starting value is a claim about memory: it must be true when the program begins
+bad(':vv ([ -- | @$2000:1.. @$2000:=5 ]) ;', 'declared to start at 5, but it holds 0')
+# red-team issue #3: a start declared on memory the compiler uses, which holds something else
+import redteam as _rt
+_r3 = _rt.handle({'tool': 'check', 'lang': 'forthright', 'source': '([ @$10c+$4:cell @$10c:=0 ]) : g ([ -- n ]) $10c @ @ ;'})
+assert _r3.get('refused_by') == 'Law 4' and 'declared to start at 0' in _r3['message'], _r3
 bad(':vv ([ -- | @$2000:..9 @$2000+$8:=0 @$2004:=1 @$2004:=2 ]) ;', 'two starting values')
 # regions: a rule on every cell of a buffer
 Bf = ':vv ([ -- | @$3000+$10:..9 @$3000+$10:=0 ]) ; '
@@ -195,12 +201,12 @@ ok(':ff ([ cell -- n ]) $3 L& ;')
 bad(':ff ([ a -- n ]) @ ;', 'multiple of 4'); ok(':ff ([ a:cell -- n ]) @ ;')
 ok('([ range ptr 0..$ffffffff cell ]) :ff ([ a:ptr -- n ]) @ ;')  # alignment inside a RANGE
 # RANGE names work in memory rules too
-ok(U + '([ @$2000:sh @$2000:=3 ]) :ss ([ x -- y ]) $2000 @ L< ;')
+ok(U + '$3 $2000 ! ([ @$2000:sh @$2000:=3 ]) :ss ([ x -- y ]) $2000 @ L< ;')
 # one number syntax: $hex, #decimal, plain decimal, a sign first
 ok(':ss ([ x u:#0..#31 -- y ]) L< ;'); ok(':ss ([ x u:..$1f -- y ]) L< ;')
 bad(':ss ([ x u:..$20 -- y ]) L< ;', 'shift amount')
 ok(':nn ([ -- y:-$80..+#127 ]) $ffffff80 ;')
-ok('([ @$2000:..9 @8192:=3 ]) :ss ([ x -- y ]) $2000 @ L< ;')   # $2000 and 8192 are one cell
+ok('$3 $2000 ! ([ @$2000:..9 @8192:=3 ]) :ss ([ x -- y ]) $2000 @ L< ;')   # $2000 and 8192 are one cell
 bad(':ff ([ a:..1f -- ]) _ ;', 'cannot read the number')
 # mistakes are reported
 for src, frag in [(':ff ([ a:nope -- ]) _ ;', 'not a range, cell, or a RANGE name'),
