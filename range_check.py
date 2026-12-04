@@ -587,6 +587,20 @@ def check(h, roots=None, decls=None, machine=None):
     effects = check_effects(prog, tab)               # Law 1
     term, _obl = check_term(prog, tab)               # Law 3; its rec:N obligations are discharged here
     c = Checker(prog, effects, term, tab)
+    # rec N bounds recursion only for small enough inputs (Law 3's `needs`).
+    # Every word is safe from any input its declaration allows, so that bound
+    # must be in the declaration's own input rule; then every caller, the
+    # prompt included, is checked against it (red-team issue #5).
+    for w in prog:
+        nd = term[w['key']].get('needs')
+        if not nd: continue
+        p, limit = nd
+        rule = c.con[w['key']].get(('in', p))
+        if rule is None or rule.entry().hi > limit:
+            raise RangeLawError('%s: rec %d holds only if input %d is at most %d, but its declaration allows '
+                                '%s: put the bound on that input, e.g. n:..%d'
+                                % (c.label[w['key']], term[w['key']]['rec'], p + 1, limit,
+                                   rule if rule is not None else 'any value', limit))
     if machine is None and not isinstance(h, list): machine = h
     if machine is not None:
         for cell, v in sorted(c.start.items()):

@@ -50,4 +50,10 @@ try:
     assert a['verdict'] == 'FINDING' and 'shift amount' in a['findings'][0]['problems'][0], a
 finally:
     rt.law4 = real
+# issue #5: rec N's bound must be on the input, so attack can't reach past it
+src5 = ':oo ([ a -- a ]) _ #1 ;\n:aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #1 - aa N* ;\n'
+r = q(tool='check', lang='hal', source=src5)
+assert r['refused_by'] == 'Law 4' and 'rec 5 holds only if input 1 is at most 4' in r['message'], r
+a = q(tool='attack', lang='hal', word='aa', source=src5.replace('n -- n!', 'n:..4 -- n!'), inputs=[[4], [0]])
+assert a['verdict'] == 'no finding', a
 print('redteam: every tool answers; planted checker bugs are reported as findings')

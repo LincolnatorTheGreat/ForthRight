@@ -14,7 +14,7 @@
 Three further things must hold:
 - every call meets its callee's **input contract**;
 - every exit meets the word's own **output contract**;
-- every call into a recursive word meets Law 3's `rec:N` bound. This discharges the obligations Law 3 left open (`argument 1 must be <= 12 (needs Law 4)`).
+- every call into a recursive word meets Law 3's `rec:N` bound. This discharges the obligations Law 3 left open (`argument 1 must be <= 12 (needs Law 4)`). **The bound must be on the recursive word's own input rule** (2026-12-04, red-team issue #5), so it holds for callers outside the program too, the prompt included.
 
 The executable version is `range_check.py`, with tests in `test_range_check.py` and a soundness fuzz against the HAL model in `fuzz_range_check.py`. It runs Laws 1 and 3 first.
 

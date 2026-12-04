@@ -360,6 +360,11 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Cross-check reporting (#4):** no checker bug. Both declaration tables refused the program (error 7, unknown tag); law1.hal deliberately doesn't validate declarations, since the table runs first. The tool now says so, and is about 400 times faster (its checkers are in the snapshot).
 - **The red-team setup earned its keep:** two genuine soundness holes in Laws 1 and 4, found in the first three episodes.
 
+### Red-team run 2: `rec N`'s bound belongs in the declaration (2026-12-04, issue #5)
+- **The hole:** `rec N` limits recursion only for small enough inputs (Law 3 works out the limit, e.g. n ≤ 4 for `rec 5` on n−1). Law 4 checked that limit only at calls inside the program. Called from outside, `100 aa` recursed 100 deep, past Law 2's predicted peaks.
+- **The fix follows the witness rule that every word is safe from any input its declaration allows:** the limit must be the word's own input rule (`n:..4`), and Law 4 refuses a recursive word whose declaration allows more. Callers, the prompt included, are then checked against it like any input rule.
+- Found by the new `attack` on words that never return within half an hour of it shipping; the issue's diagnosis (a forever loop) was off, but the reproduction was exact.
+
 ### Future: unsafe words, marked as their own trust surface (noted, not designed)
 - **Idea, like `unsafe` in Rust:** a marked kind of word that the laws don't prove, such as code that uses `X`, raw hardware access, or anything a law can't decide yet.
 - **Kept distinct, never mixed in silently:** each one is a new trust surface. It's marked in its declaration and in its certificate, and it's listed wherever it's used. A word that calls one is no longer fully proven, and its certificate says so.

@@ -77,12 +77,22 @@ assert witnessed(':xx _ _ ; :ll ([ a n -- ]) " Uxx $1 - % " @ _ $4 + % Jll ; :mm
 # outputs
 bad(':bb ([ c -- d:..9 ]) $f L& ;', 'output 1 may be 0..15')
 ok(':bb ([ c -- d:..9 ]) $7 L& ;')
-# Law 3's rec N obligations are discharged here
-R = ':xx ([ n -- n ]) ; :ff ([ n -- n | rec 13 ]) " Uxx $1 - ff $1 + ;'
+# Law 3's rec N: the bound it needs (here n <= 12) must be the word's own input rule,
+# so it is checked at every caller, the prompt included (red-team issue #5)
+def raw_bad(src, frag):
+    try: _check_source(src)
+    except RangeLawError as e:
+        assert frag in str(e), (src, str(e)); return
+    raise AssertionError('accepted: ' + src)
+raw_bad(':xx ([ n -- n ]) ; :ff ([ n -- n | rec 13 dec 1 ]) " Uxx $1 - ff $1 + ;',
+        'rec 13 holds only if input 1 is at most 12')
+raw_bad(':oo ([ a -- a ]) _ #1 ; :aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #1 - aa N* ;',   # issue #5
+        'rec 5 holds only if input 1 is at most 4')
+R = ':xx ([ n -- n ]) ; :ff ([ n:..12 -- n | rec 13 dec 1 ]) " Uxx $1 - ff $1 + ;'
 ok(R + ' :mm ([ -- n ]) $c ff ;')
-bad(R + ' :mm ([ n -- n ]) ff ;', 'rec N allows at most 12')
+raw_bad(R + ' :mm ([ n -- n ]) ff ;', 'calls ff with argument 1 = 0..4294967295, but it needs ..12')
 ok(R + ' :mm ([ n -- n ]) $f L& " $d < Uxx ff ;')
-bad(R + ' :mm ([ n -- n ]) $f L& $c O < Uxx ff ;', '13..15')     # the guard the wrong way round
+raw_bad(R + ' :mm ([ n -- n ]) $f L& $c O < Uxx ff ;', '13..15')     # the guard the wrong way round
 # a word with no input rules is checked once, from any input: callers that need
 # more get it a contract, which witness.py proposes from what they pass
 try: _check_source(':ss ([ x u -- y ]) L< ; :dd ([ x -- y ]) $7 ss ;'); raise AssertionError

@@ -60,6 +60,7 @@ Each recursion level shrinks the measure, so:
 `rec:N` (Law 2's recursion bound) is now checked:
 - **Shift-style recursion:** `rec:N` must be at least 33, and is then fully proven. It places no requirement on callers.
 - **Subtract-style recursion:** `rec:N` becomes a requirement on every caller: *the measure passed in must be ≤ (N − 1) × c*.
+  - **Since 2026-12-04 (red-team issue #5), that bound must be written on the word's own input,** e.g. `:aa ([ n:..4 -- n! | rec 5 dec 1 ])`. Law 4 refuses a recursive word whose declaration allows more: *aa: rec 5 holds only if input 1 is at most 4, but its declaration allows any value*. Before, the bound was checked only at calls inside the program, so a call from outside it (the prompt, or the red-team `attack`) could recurse past N and overrun Law 2's predicted peaks.
   - If a caller passes a constant, it's checked immediately. `#c f` (12) is accepted for `rec:13`; `#d f` (13) is rejected.
   - If the value isn't known statically, it's recorded as an **open obligation**, for example: `m -> f: argument 1 must be <= 12 (needs Law 4, value ranges)`. Law 4 will discharge these.
 
