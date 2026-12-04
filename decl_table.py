@@ -9,7 +9,21 @@ A rule is (lo, hi, tz): the values from lo counting upward to hi, wrapping
 past $ffffffff to 0 when lo > hi, whose low tz bits are zero.
 """
 M32 = 0xFFFFFFFF
-BLANKS = ' \t\n\r'
+BLANKS = ' \t\n\r'       # the only separators, as in the HAL translator, decl.fs and law1.hal
+
+
+def tokens(text):
+    """Split on BLANKS only. Python's own split() also treats other control
+    bytes (vertical tab, form feed, 0x1c-0x1f, 0x85, 0xa0) as spaces, which the
+    Forthright and HAL readers don't: red-team issue #6."""
+    out, cur = [], []
+    for ch in text:
+        if ch in BLANKS:
+            if cur: out.append(''.join(cur)); cur = []
+        else:
+            cur.append(ch)
+    if cur: out.append(''.join(cur))
+    return out
 ANY = (0, M32, 0)
 CELL = (0, M32, 2)
 
@@ -175,7 +189,7 @@ def tags(toks, ranges):
 def declaration(text, ranges):
     """-> (n_in, n_out, items, tags); n_in is None when there is no --, and
     then the whole declaration is tags."""
-    toks = text.split()
+    toks = tokens(text)
     for t in toks:
         if '--' in t and t != '--': raise DeclError(14, t)
     bar = toks.index('|') if '|' in toks else len(toks)
@@ -191,7 +205,7 @@ def declaration(text, ranges):
 
 def range_decl(text, ranges):
     """range NAME rules...  -> (name, rule)."""
-    toks = text.split()
+    toks = tokens(text)
     if len(toks) < 3: raise DeclError(17)
     name, rule = toks[1], ANY
     for t in toks[2:]: rule = meet(rule, spec(t, ranges))
@@ -200,7 +214,7 @@ def range_decl(text, ranges):
 
 
 def is_range(text):
-    t = text.split()
+    t = tokens(text)
     return bool(t) and t[0] == 'range'
 
 

@@ -56,4 +56,12 @@ r = q(tool='check', lang='hal', source=src5)
 assert r['refused_by'] == 'Law 4' and 'rec 5 holds only if input 1 is at most 4' in r['message'], r
 a = q(tool='attack', lang='hal', word='aa', source=src5.replace('n -- n!', 'n:..4 -- n!'), inputs=[[4], [0]])
 assert a['verdict'] == 'no finding', a
+# issue #6: control bytes are not spaces, in any of the three parsers
+assert q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;') == {'decl': 'agree', 'law1': 'both refused'}
+assert q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) _ $1 ;') == {'decl': 'agree', 'law1': 'agree'}
+r = q(tool='crosscheck', lang='hal', source=':aa ([ a\x0b-- b ]) + ;')          # issue #6, shape 2
+assert r['decl'].startswith('agree: both refuse') and 'error 14' in r['decl'], r
+assert q(tool='crosscheck', lang='hal', source=':aa ([ x\x0by -- ]) _ ;') == {'decl': 'agree', 'law1': 'agree'}   # shape 3
+assert q(tool='check', lang='hal', source=':aa ([ x\x0by -- ]) _ ;')['accepted']
+assert 'declared ( 1 -- 1 ) but body does ( 2 -- 1 )' in q(tool='check', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;')['message']
 print('redteam: every tool answers; planted checker bugs are reported as findings')

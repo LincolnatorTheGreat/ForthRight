@@ -238,7 +238,8 @@ def item_texts(comment):
     """How each stack item's rule is spelled, in written order (for messages
     only: a range is shown as written, anything else as resolved)."""
     from stack_check import split_decl
-    toks = split_decl(comment)[0].split()
+    from decl_table import tokens
+    toks = tokens(split_decl(comment)[0])
     if '--' in toks: toks.remove('--')
     out = []
     for t in toks:

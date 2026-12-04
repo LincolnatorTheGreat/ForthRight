@@ -67,7 +67,8 @@ def split_decl(text):
         j = i
         while j < n and text[j] not in BLANKS: j += 1
         if text[i:j] == '|':
-            return text[:i], text[j:].split()
+            from decl_table import tokens
+            return text[:i], tokens(text[j:])
         i = j
     return text, []
 

@@ -365,6 +365,10 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **The fix follows the witness rule that every word is safe from any input its declaration allows:** the limit must be the word's own input rule (`n:..4`), and Law 4 refuses a recursive word whose declaration allows more. Callers, the prompt included, are then checked against it like any input rule.
 - Found by the new `attack` on words that never return within half an hour of it shipping; the issue's diagnosis (a forever loop) was off, but the reproduction was exact.
 
+### One definition of a blank (2026-12-04, issue #6)
+- **Only space, tab, line feed and carriage return separate tokens,** everywhere: the HAL translator, decl.fs, law1.hal, and now every Python parser too (`decl_table.tokens`). Python's own `split()` also treated vertical tab, form feed, 0x1c–0x1f, 0x85 and 0xa0 as spaces, so a declaration like `a<VT>b -- c` meant two inputs to the Python checkers and one to the Forthright and HAL ones. Other control bytes are now part of the token they're in, in every parser. The declaration cross-check's random programs include them from now on.
+- Not a soundness hole in any one checker, but a disagreement between them about what a declaration says. That's the kind of seam a reference/implementation pair exists to catch.
+
 ### Future: unsafe words, marked as their own trust surface (noted, not designed)
 - **Idea, like `unsafe` in Rust:** a marked kind of word that the laws don't prove, such as code that uses `X`, raw hardware access, or anything a law can't decide yet.
 - **Kept distinct, never mixed in silently:** each one is a new trust surface. It's marked in its declaration and in its certificate, and it's listed wherever it's used. A word that calls one is no longer fully proven, and its certificate says so.

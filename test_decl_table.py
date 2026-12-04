@@ -55,6 +55,12 @@ assert d.meet((0, M32, 0), CELL) == CELL and d.meet((0, 31, 0), (16, M32, 2)) ==
 err(d.meet, 5, (0, 3, 0), (5, 9, 0))
 err(d.meet, 6, d.a_range('-10..+10'), (5, 0xfffffffa, 0))        # overlaps at both ends
 
+# only space, tab, LF and CR separate tokens, as in decl.fs, law1.hal and the
+# HAL translator; other control bytes are part of a token (red-team issue #6)
+assert d.tokens(' a\tb\nc\r d ') == ['a', 'b', 'c', 'd']
+assert d.tokens('a\x0bb \x0c\x85\xa0') == ['a\x0bb', '\x0c\x85\xa0']
+assert d.declaration(' a\x0bb -- c ', {})[:2] == (1, 1)
+
 # items
 R = {'u8': (0, 255, 0), 'sh': (0, 31, 0)}
 assert d.item('x', R) == ANY and d.item('cell', R) == ANY          # a bare cell is a name

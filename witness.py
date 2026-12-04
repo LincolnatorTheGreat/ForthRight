@@ -56,7 +56,8 @@ def propose_measures(h, tab=None):
 def add_tag(text, tag):
     """A declaration's text with one more tag. Tags go after a lone |; a
     declaration with no -- is all tags already."""
-    toks = text.split()
+    from decl_table import tokens
+    toks = tokens(text)
     if '|' in toks or '--' not in toks:
         return text.rstrip() + ' ' + tag + ' '
     return text.rstrip() + ' | ' + tag + ' '
@@ -203,7 +204,8 @@ def at_level(p, level, ranges):
 def with_rules(text, effect, ins, a_rule):
     """A declaration's text with rules added to plain input items, and A:rule.
     With no -- in it, items are written from the stack effect."""
-    toks = text.split() if text else []
+    from decl_table import tokens
+    toks = tokens(text) if text else []
     bar = toks.index('|') if '|' in toks else len(toks)
     left, tags = toks[:bar], toks[bar + 1:]
     if '--' in left:

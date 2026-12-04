@@ -66,7 +66,9 @@ def declaration(r):
     elif k < .8: toks = ['|'] + tags
     elif k < .9 and not CLEAN[0]: toks = ins + ['--'] + outs + ['--'] + ['|'] + tags
     else: toks = tags
-    sep = r.choice([' ', ' ', '  ', '\t', ' \n '])
+    sep = r.choice([' ', ' ', '  ', '\t', ' \n ', ' \r '])
+    if not CLEAN[0] and r.random() < .15:              # bytes Python alone once took for spaces (issue #6)
+        sep = r.choice(['\x0b', '\x0c', '\x1c', '\x85', '\xa0', ' \x0b '])
     return sep + sep.join(toks) + sep
 def range_decl(r):
     name = r.choice(['u8', 'sh', 'i8', 'w'])
