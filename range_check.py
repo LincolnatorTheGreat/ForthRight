@@ -279,28 +279,37 @@ class Checker:
             self.con[w['key']] = con
         self.memo, self.sums, self.inline = {}, {}, set()
         self.regions = []                  # (start, end, Rule, declared in)
-        start = {}                         # cell -> (starting value, declared in)
+        # Starting values stay as spans, never one entry per cell: a declared span
+        # can be billions of cells long (issue #8), so every check below works on
+        # whole spans. A span from a covers a, a+4, ... below its end.
+        starts = []                        # (from, end, starting value, declared in)
         for where, r in tab.records():     # memory rules and starting values, program-wide
             for key, a, b, x, y, z in r[3]:
                 if key == MEM_START:
-                    for c in range(a, (b or 1 << 32), 4):
-                        if c in start and start[c][0] != x:
+                    st, en = a, b or 1 << 32
+                    for o_st, o_en, o_x, _ in starts:
+                        c = max(st, o_st)          # same alignment, so c is a cell of both
+                        if o_x != x and (st - o_st) % 4 == 0 and c < min(en, o_en):
                             raise RangeLawError('%s: memory at %#x is given two starting values, %d and %d'
-                                                % (where, c, start[c][0], x))
-                        start[c] = (x, where)
+                                                % (where, c, o_x, x))
+                    starts.append((st, en, x, where))
                 elif key == MEM_RULE:
                     self.regions.append((a, b or 1 << 32, arc_rule((x, y, z)), where))
         # a rule needs a stated starting value, and the value must keep the rule
         for st, en, inv, where in self.regions:
-            for c in range(st, en, 4):
-                if c not in start:
-                    raise RangeLawError('%s: memory at %#x has the rule %s but no starting value'
-                                        % (where, c, inv))
-                v = start[c][0]
+            cover = sorted(s for s in starts if (s[0] - st) % 4 == 0 and s[0] < en and s[1] > st)
+            c = st                                 # lowest cell not yet shown covered
+            for s_st, s_en, v, s_where in cover:
+                if s_st > c: break                 # a gap at c
                 if not inv.meets(K(v)):
                     raise RangeLawError('%s: memory at %#x starts at %d, outside its rule %s'
-                                        % (start[c][1], c, v, inv))
-        self.start = {c: v for c, (v, _) in start.items()}
+                                        % (s_where, max(s_st, st), v, inv))
+                c = max(c, s_st + -(-(s_en - s_st) // 4) * 4)   # one past its last cell
+                if c >= en: break
+            if c < en:
+                raise RangeLawError('%s: memory at %#x has the rule %s but no starting value'
+                                    % (where, c, inv))
+        self.starts = starts
         self.obligations = set()
 
     # -- what a call to `key` gives: an IF or CASE part is run inline on the
@@ -604,12 +613,22 @@ def check(h, roots=None, decls=None, machine=None):
                                    rule if rule is not None else 'any value', limit))
     if machine is None and not isinstance(h, list): machine = h
     if machine is not None:
-        for cell, v in sorted(c.start.items()):
-            got = machine.ld32(cell) if 0 <= cell and cell + 4 <= len(machine.mem) else None
-            if got != v:
-                raise RangeLawError('memory at %#x is declared to start at %d, but it holds %s: a starting '
-                                    'value is a claim about memory, and must be true when the program begins'
-                                    % (cell, v, 'nothing (outside memory)' if got is None else '%d' % got))
+        bad = None                         # the lowest cell whose claim is false
+        for st, en, v, _ in c.starts:      # cells past the end of memory: only the first matters
+            for cell in range(st, min(en, len(machine.mem) - 3 if st >= 0 else st), 4):
+                got = machine.ld32(cell)
+                if got != v:
+                    if bad is None or cell < bad[0]: bad = (cell, v, '%d' % got)
+                    break
+            else:
+                end_cells = st + -(-(en - st) // 4) * 4
+                first_out = max(st, st + -(-(len(machine.mem) - 3 - st) // 4) * 4)
+                if first_out < end_cells and (bad is None or first_out < bad[0]):
+                    bad = (first_out, v, 'nothing (outside memory)')
+        if bad is not None:
+            raise RangeLawError('memory at %#x is declared to start at %d, but it holds %s: a starting '
+                                'value is a claim about memory, and must be true when the program begins'
+                                % bad)
     parts = group_parts(prog, tab, c)
     def loops(w): return any(op[0] in ('call', 'tj', 'tjz') and op[1] == w['key'] for op in w['ops'])
     c.inline = {w['key'] for w in prog if w['key'] in parts and not loops(w)}

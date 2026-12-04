@@ -64,4 +64,21 @@ assert r['decl'].startswith('agree: both refuse') and 'error 14' in r['decl'], r
 assert q(tool='crosscheck', lang='hal', source=':aa ([ x\x0by -- ]) _ ;') == {'decl': 'agree', 'law1': 'agree'}   # shape 3
 assert q(tool='check', lang='hal', source=':aa ([ x\x0by -- ]) _ ;')['accepted']
 assert 'declared ( 1 -- 1 ) but body does ( 2 -- 1 )' in q(tool='check', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;')['message']
+# issue #7: may-end and forever excuse loops, not recursion; rec N is proven for every class
+for src7 in [':ff ([ -- | forever rec 2 ]) ff ff Jff ;\n',
+             ':ff ([ n -- | forever rec 3 ]) " ff $1 - Jff ;\n',
+             ':ex ([ n -- ]) _ ; :mn ([ n -- | may-end rec 3 ]) " Uex #1 - mn ;',
+             ':mn ([ n -- | may-end rec 1 ]) " mn #1 - mn ;']:
+    r = q(tool='check', lang='hal', source=src7)
+    assert r['refused_by'] == 'Law 3' and 'recursion' in r['message'], (src7, r)
+ok7 = ':ex ([ n -- ]) _ ; :mn ([ n:..2 -- | may-end rec 3 dec 1 ]) " Uex #1 - mn ;'
+assert q(tool='check', lang='hal', source=ok7)['accepted']
+assert q(tool='attack', lang='hal', word='mn', source=ok7, generated=10, step_limit=20000)['verdict'] == 'no finding'
+assert q(tool='check', lang='hal', source=':lp ([ -- | forever ]) Jlp ;')['accepted']   # a plain loop still may run forever
+# issue #8: a span of billions of cells is checked as a span, never cell by cell
+for src8, want in [('([ @$7ffc+$fff00004:0..0 @$7ffc+$fff00004:=0 ])\n:s ([ -- ]) 1 $7ffc ! ;\n', 'declared to start at 0'),
+                   ('([ @$7ffc+$fff00004:0..0 ])\n:s ([ -- ]) ;\n', 'no starting value'),
+                   ('([ @$7ffc+$fff00004:=0 @$7ffc+$8:=1 ])\n:s ([ -- ]) ;\n', 'two starting values')]:
+    r = q(tool='check', lang='forthright', source=src8)
+    assert r['refused_by'] == 'Law 4' and want in r['message'], (src8, r)
 print('redteam: every tool answers; planted checker bugs are reported as findings')

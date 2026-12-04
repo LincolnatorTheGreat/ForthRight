@@ -228,6 +228,18 @@ def check_word(ops, name, entry, tags, effects, info, obligations, propose=None)
                      'on something outside, or `forever` if it never returns' % where)
             fail('cannot show %s ends: no input gets provably smaller on every pass' % where)
         if rules is not None: found = (p, rules)
+        if recs and (p is None or measure_rules(p, recs) is None):
+            # may-end and forever excuse a loop (a jump back), never recursion: each
+            # level holds a return address, so its depth must be proven for any class,
+            # or rec N would be believed rather than checked
+            if p is None:
+                fail('its recursion needs a witness: `dec N`, the input that gets smaller '
+                     'on every recursive call; may-end and forever excuse loops, not '
+                     'recursion (witness.py can propose one)')
+            fail('cannot show its recursion ends: input %d does not get provably smaller '
+                 'on every recursive call' % (p + 1))
+        if found is None and recs:
+            found = (p, measure_rules(p, recs))
     if (loops or recs) and found is None:
         result['finishes'] = False
     elif loops or recs:

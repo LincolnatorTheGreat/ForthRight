@@ -383,3 +383,8 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Opcode numbers exist only in the emission log and the hashes,** so that spellings could change while the HAL was still being designed.
 - **When the vocabulary is frozen,** the log and hashes will record the spelling itself (one or two character codes) instead of an opcode number. Then the translator, log readers and hashes all use the same table.
 - **Until then, opcodes stay,** so the remaining spelling changes don't change any hash.
+
+### Red-team run 3: recursion is never excused, spans stay spans (2026-12-04, issues #7, #8)
+- **`may-end` and `forever` excuse a loop, not recursion.** A loop runs in fixed return-stack space; each recursive call takes another level. So recursion needs a proven measure (`dec N`) in every class, and `rec N` is then proven, never believed. Before this, `rec N` on an open-ended word was trusted by Law 2 and the program overflowed the return stack.
+- **Law 4 keeps declared memory as spans.** A starting value or rule over billions of cells crashed the checker with MemoryError when it listed each cell. Clashes, coverage and the memory check now work on whole spans, and the memory check stops at the end of memory.
+- **Not changed:** the untrusted witness tool (`witness_ranges.py`) still lists cells one by one. A huge span can make it slow or crash it, but it can't make the checker accept anything.

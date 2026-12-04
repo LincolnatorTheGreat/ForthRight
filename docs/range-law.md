@@ -122,6 +122,8 @@ Following the project rule of a minimal base with comfort built on it:
 
 **The boot obligation (each port).** On hardware, start-up code or the image loader for a flashed image writes the declared starting values, and the image hash covers it. Where the checker can't read the machine's memory, the claim stays this loader's duty.
 
+**Spans are checked as spans (2026-12-04, red-team issue #8).** A rule or starting value can cover billions of cells (`@$7ffc+$fff00004:0..0`). The checker never lists them one by one; that ran it out of memory. It compares spans: two starting values clash only where spans with the same cell alignment overlap, a rule's span must be covered end to end by starting values that keep the rule, and the machine check reads memory only up to its end; the first claimed cell past it is reported as *holds nothing (outside memory)*.
+
 **Merkle (to do when Law 4 joins `merkle.py`).** A word that reads a variable compiles only its address, so its content hash doesn't cover the rule it relied on. Each Law 4 certificate must therefore record the memory invariants it used, and a changed invariant invalidates exactly those certificates.
 
 ## 5. Results
