@@ -74,10 +74,43 @@ Adopt stack arenas as **the** dynamic-memory mechanism of the checked base, and 
 
 **Order:** it belongs in front of Law 5, because it decides what Law 5 has to handle. Certificates (step 4) don't depend on it.
 
-## 6. Decisions for the user
+## 6. Decided (2026-12-12)
 
-1. Adopt arenas in place of a heap library?
-2. Switching the stack pointer (the whole instruction set on the item), or A-register pushes only?
-3. Overflow: proven, run-time checked, or both (§4a)?
-4. Reads above the top: memory safety only for now (§4b, option 1)?
-5. Interrupt handlers switch to their own stack on entry (§4c)?
+1. **Arenas replace the heap library.** They do what a heap is normally for without a heap's proof problem.
+2. **Arenas are switched by moving the data-stack pointer.** A set of words does the switching, and data moves between arenas through the return stack. Moving n items that way keeps their order: popping n onto the return stack reverses them, and popping them off in the other arena reverses them back. The return stack's capacity bounds n, which Law 2 already checks.
+3. **Overflow is proven by Law 2.** There's no run-time check.
+4. **Stale reads:** first the difficulty analysis (§7), then a decision.
+5. **Interrupt handlers switch to their own stack on entry.**
+6. **Every arena declares its capacity.** There's no default size and no reliance on virtual memory; an arena is a plain block of RAM sized by its declaration.
+
+## 7. How hard is blocking stale reads?
+
+The barrier is one address per arena, its top. There are three ways to reach past it, and each costs something different.
+
+**First, a fact needed anyway: each arena's depth is a tracked value.** Law 2 counts rise relative to a word's entry. For an arena that persists between calls (an inventory), the depth at entry isn't zero. To prove `entry depth + rise <= capacity`, the checker must know a range for the entry depth. So every arena needs a declared depth range (an invariant, like the memory rules: `inventory depth 0..16`), and every word that touches the arena must keep it. Inside a word, Law 1 already gives the exact change at every point, because pushes and pops are counted. **Decision 3 already needs this**, and the stale-read checks ride on it.
+
+| Way past the barrier | What must be shown | Difficulty |
+|---|---|---|
+| **Popping past the bottom** while switched in, which reads below the arena's base, possibly another arena's memory | depth at that point >= items taken | **Easy.** The tracked depth range against Law 1's exact count. It's the same check as overflow, at the other end. |
+| **Reading a fixed depth below the top** (a `PICK` with a constant k, or a constant offset from the base) | depth >= k+1 | **Easy.** Same interval check. |
+| **Reading at a computed index** (`base + i*4 @`, an index from a loop or an input) | i < depth *at the moment of the read* | **Moderate.** This is a relation between two run-time values. Law 4 tracks a range for each value separately, so `i:0..3` with `depth:4..16` passes, but the everyday loop over 0 … depth-1 needs to know that i was made from depth. |
+
+**What the computed case needs.** Law 4 already gives values identities (it tracks A's identity across calls for `a:keep`). The extension is to remember, for an index, "made from arena X's depth minus at least c", and drop that fact whenever X's depth may have fallen. Inside the word that's visible from Law 1; across a call, the callee's **footprint** says whether it writes X's top. This is a narrow form of what the literature calls difference bounds, for one pair of values at a time, not general relational reasoning. It's a real but contained piece of Law 4 work, and it depends on Law 5 footprints.
+
+**Why the heap version is so much harder.** On a heap, the barrier isn't one address; it's every block's edges plus whether the block is still allocated, and pointers to it can be anywhere. Here it's one cell per arena, and only words whose footprint includes that cell can move it.
+
+**Suggested order:**
+1. Track arena depth as a declared range, needed for overflow anyway.
+2. Underflow and constant-offset reads, which come with step 1.
+3. Computed indexes, after Law 5 footprints exist. Until then, a computed read is refused unless the ranges alone prove it.
+
+## 8. Threads and async (noted, not planned)
+
+Arenas make cooperative multitasking straightforward, as classic Forth multitaskers did:
+
+- **A thread is a data arena plus a return arena,** together with its saved A register and W. A suspended thread is in the middle of a word, so its return addresses must be kept too.
+- **The switch is a different operation.** Switching into a data arena must be undone in the same word; a thread switch isn't. A `pause` word swaps both stack pointers to the next thread. Each thread is checked as its own root (like interrupt handlers under the interference law). From a thread's own view, `pause` has the effect `( -- )`.
+- **Waiting on a done flag:** the flag is a shared region under the interference law, read fresh every time. With one core and cooperative switching only at `pause`, nothing changes under a thread between its own steps. With real parallel cores, the interference law covers it.
+- **Termination:** a waiting loop is `may-end`, and a worker thread's main loop is `forever`. Both classes exist already.
+
+This is a strong direction for later. It needs the arenas, Law 5 and the interference law first.

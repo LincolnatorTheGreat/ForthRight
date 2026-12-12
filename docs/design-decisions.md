@@ -388,3 +388,11 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **`may-end` and `forever` excuse a loop, not recursion.** A loop runs in fixed return-stack space; each recursive call takes another level. So recursion needs a proven measure (`dec N`) in every class, and `rec N` is then proven, never believed. Before this, `rec N` on an open-ended word was trusted by Law 2 and the program overflowed the return stack.
 - **Law 4 keeps declared memory as spans.** A starting value or rule over billions of cells crashed the checker with MemoryError when it listed each cell. Clashes, coverage and the memory check now work on whole spans, and the memory check stops at the end of memory.
 - **Not changed:** the untrusted witness tool (`witness_ranges.py`) still lists cells one by one. A huge span can make it slow or crash it, but it can't make the checker accept anything.
+
+### Stack arenas replace the heap (2026-12-12, stack-arenas-study.md)
+- **Arenas, not a heap library.** Each arena is a declared, fixed-capacity block of RAM holding one stack. No default size; no reliance on virtual memory.
+- **Switching moves the data-stack pointer,** through a set of switching words. Data moves between arenas through the return stack, which keeps the order of n items.
+- **Overflow is proven by Law 2.** Each arena gets a declared depth range, which the overflow proof needs for arenas that persist between calls.
+- **Interrupt handlers switch to their own stack on entry.**
+- **Pending:** blocking stale reads. Underflow and constant offsets come easily from the depth range; computed indexes need a narrow relational fact in Law 4 plus Law 5 footprints (§7).
+- **Noted for later:** threads as data arena plus return arena, switched by `pause` (§8).
