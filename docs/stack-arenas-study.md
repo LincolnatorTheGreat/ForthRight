@@ -157,3 +157,26 @@ At a call, the caller's running count adds the callee's *before*. If the callee 
 - A step is one HAL operation. Turning N steps into time needs each port's worst-case cycles per operation, a per-port table that goes with the emitter proofs.
 - A proven bound can be correct but useless: a loop over a full 32-bit measure is bounded by about four billion passes. Such code should pause inside the loop.
 - Interrupt handlers add their own time on top.
+
+## 10. Further implications (review, 2026-12-12)
+
+**Must be designed in:**
+
+1. **No re-entering an active arena.** While arena X is switched in, X's descriptor cell holds the *outer* stack pointer. Switching into X again, through a nested switch, a recursive word, or an interrupt handler using X, overwrites that saved pointer, and the way back is lost. Rule: a switch into X is refused while X is active. Within a word, the switching words track it; across calls, each word's arena effect (item 2) lists the arenas it switches into, and a call made while X is active may not include X. Handlers use only their own arenas.
+2. **Stack effects gain arena effects.** A word called while an arena is switched in takes its inputs from that arena, and its Law 2 peak is charged to that arena, not to the main stack. A word that switches internally changes an arena's depth by a known amount. Both belong in the declaration and the certificate, next to the stack effect, and combine up the call graph the same way.
+3. **Descriptor cells belong to the switching words alone.** While X is active, its cell holds a foreign pointer, so reading it gives nonsense and writing it is corruption. Law 5 forbids every other access, and the kernel whitelist keeps it from user code.
+4. **The certificate format (step 4) must leave room** for arena effects, footprints and pause-step counts. Step 4 still comes first, but its format should be designed with these fields in mind.
+
+**Fall out for free or nearly:**
+
+5. **The main data stack and return stack become arenas 0 and 1.** Law 2's fixed stack-size check becomes the general per-arena check.
+6. **Thread stack sizes are checked and reported.** Law 2 computes each thread root's peak; the declared capacity must meet it, and the checker can report what is needed.
+7. **Total memory use is known at build time:** the sum of all declared capacities. A checked system can never run out of memory at run time, which matters for safety certification.
+8. **Saving and loading state:** an arena is one contiguous block linked by indexes, not addresses, so saving it is a block copy, and its Merkle hash is the hash of one region.
+
+**New work items:**
+
+9. **Loops that run until an arena is empty** need the arena's depth as their Law 3 measure, which lives in memory, not on the stack. Law 3 needs a witness form like `dec depth(X)`, checked against the arena effects of the loop body.
+10. **User laws over collections.** "The inventory holds the key" ranges over everything in an arena. Pushes and pops are stores through the stack pointer, not `!`, so the user-law store check must treat them as stores. Per-element laws, already planned, get a natural domain: every live item of an arena.
+11. **Threads own arenas.** An arena may be reachable by only one thread at a time (footprints enforce it); sharing goes only through declared shared regions under the interference law. Handing an arena to another thread transfers ownership, which is checked, not shared.
+12. **Interrupt entry on each port.** A handler must not touch the interrupted stack before switching away, and W (the cached top of stack) has to be saved somewhere. That needs a reserved register or scratch cell per port, a detail for the emitter proofs.
