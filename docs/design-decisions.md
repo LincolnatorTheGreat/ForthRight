@@ -394,5 +394,6 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Switching moves the data-stack pointer,** through a set of switching words. Data moves between arenas through the return stack, which keeps the order of n items.
 - **Overflow is proven by Law 2.** Each arena gets a declared depth range, which the overflow proof needs for arenas that persist between calls.
 - **Interrupt handlers switch to their own stack on entry.**
-- **Pending:** blocking stale reads. Underflow and constant offsets come easily from the depth range; computed indexes need a narrow relational fact in Law 4 plus Law 5 footprints (§7).
+- **Stale reads, in stages:** depth ranges come with the arenas, and underflow and constant-offset reads come with them. Computed indexes come after Law 5 footprints, and are refused until then unless the ranges alone prove them (§7).
+- **Noted for later:** kernel/user separation without hardware: an operation whitelist, footprints, an exported call interface, and timer preemption (§9).
 - **Noted for later:** threads as data arena plus return arena, switched by `pause` (§8).

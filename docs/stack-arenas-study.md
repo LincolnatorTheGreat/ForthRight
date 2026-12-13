@@ -79,7 +79,9 @@ Adopt stack arenas as **the** dynamic-memory mechanism of the checked base, and 
 1. **Arenas replace the heap library.** They do what a heap is normally for without a heap's proof problem.
 2. **Arenas are switched by moving the data-stack pointer.** A set of words does the switching, and data moves between arenas through the return stack. Moving n items that way keeps their order: popping n onto the return stack reverses them, and popping them off in the other arena reverses them back. The return stack's capacity bounds n, which Law 2 already checks.
 3. **Overflow is proven by Law 2.** There's no run-time check.
-4. **Stale reads:** first the difficulty analysis (§7), then a decision.
+4. **Stale reads, in stages (decided after §7):**
+   - depth ranges come with the arena work, and underflow and constant-offset reads come with them;
+   - computed indexes wait for Law 5 footprints, and are refused until then unless the ranges alone prove them.
 5. **Interrupt handlers switch to their own stack on entry.**
 6. **Every arena declares its capacity.** There's no default size and no reliance on virtual memory; an arena is a plain block of RAM sized by its declaration.
 
@@ -114,3 +116,18 @@ Arenas make cooperative multitasking straightforward, as classic Forth multitask
 - **Termination:** a waiting loop is `may-end`, and a worker thread's main loop is `forever`. Both classes exist already.
 
 This is a strong direction for later. It needs the arenas, Law 5 and the interference law first.
+
+## 9. Kernel and user separation without hardware (noted 2026-12-12)
+
+Once checked code can only do what the laws allow, the checker can do the job a CPU's kernel mode and MMU usually do. It works even on chips that have neither. This is called language-based isolation; the Singularity research OS worked this way. A user program is admitted only if it is checked against a stricter profile. Four separate things are needed, and the first is the only trivial one:
+
+| What hardware protection normally stops | Software rule | Cost |
+|---|---|---|
+| privileged instructions | **an operation whitelist:** user code may not use the operations reserved for the kernel (the stack-pointer exchange onto foreign arenas, I/O ports, interrupt control, the translator operations, `X`). A scan of the emitted operations. | **trivial** |
+| touching kernel or other programs' memory | **Law 5 footprints:** a user word's footprint is limited to its own arenas and declared shared regions | needs Law 5 |
+| jumping into the middle of the kernel | **call rules:** user code may call only words exported as the kernel interface. Words can only call words already defined (no computed jumps once `X` is refused), so the interface is exactly the set of words user code is allowed to see. | small: a visibility check on calls |
+| hogging the CPU | **preemption:** a timer interrupt switches stacks to the scheduler, which is decision 5 again. The alternative is to prove a user thread reaches `pause` within N steps, a Law 3-style bound that is much harder. | the timer handler, plus the interference law |
+
+**What it does not cover:** devices that write memory on their own (DMA) bypass every software rule, so DMA has to stay kernel-only. Timing side channels (Law 7's territory) are a separate question. Code loaded later must be checked again on load (merkle.md already requires this); a certificate is never trusted alone.
+
+**The trust moves rather than vanishing.** Without an MMU, the checker and the translator take its place, which is exactly the small, verified base this project exists to build.
