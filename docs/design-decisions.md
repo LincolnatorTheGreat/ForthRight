@@ -397,3 +397,4 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Stale reads, in stages:** depth ranges come with the arenas, and underflow and constant-offset reads come with them. Computed indexes come after Law 5 footprints, and are refused until then unless the ranges alone prove them (§7).
 - **Noted for later:** kernel/user separation without hardware: an operation whitelist, footprints, an exported call interface, and timer preemption (§9).
 - **Noted for later:** threads as data arena plus return arena, switched by `pause` (§8).
+- **User threads choose:** accept a preempting timer, or prove they reach `pause` within N steps. The proof is Law 2-shaped: before, between and after counts per word. A loop that pauses each pass needs no pass count, and other loops share the pass-count product with arena overflow (stack-arenas-study.md §9a).

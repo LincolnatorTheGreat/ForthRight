@@ -131,3 +131,29 @@ Once checked code can only do what the laws allow, the checker can do the job a 
 **What it does not cover:** devices that write memory on their own (DMA) bypass every software rule, so DMA has to stay kernel-only. Timing side channels (Law 7's territory) are a separate question. Code loaded later must be checked again on load (merkle.md already requires this); a certificate is never trusted alone.
 
 **The trust moves rather than vanishing.** Without an MMU, the checker and the translator take its place, which is exactly the small, verified base this project exists to build.
+
+### 9a. Two ways to run a user thread (decided 2026-12-12)
+
+A user program chooses one:
+
+1. **Preemptible:** it accepts the timer, which hands control back to the scheduler by switching stacks.
+2. **Proven cooperative:** it proves it reaches `pause` within N steps. No timer is needed, and its scheduling is deterministic, which suits real-time control.
+
+**Why the proof is within reach here.** It is the same shape as Law 2, with three numbers per word instead of one peak:
+
+- **before:** steps from entry to its first `pause`, or to its exit if it has none;
+- **between:** the most steps between two `pause`s inside it;
+- **after:** steps from its last `pause` to its exit.
+
+At a call, the caller's running count adds the callee's *before*. If the callee pauses, the count restarts from its *after*. These combine up the call graph like stack peaks do.
+
+- **A loop that pauses on every pass** needs no pass count at all: the distance is one pass, however long the loop runs. So `forever` server loops are fine as long as each pass pauses.
+- **A loop without a pause** needs a pass count, (steps per pass) × (passes), from the Law 3 measure and its Law 4 range. That is **the same product the arena-overflow proof needs** (rise per pass × passes), so the two share one piece of work.
+- **A `may-end` or `forever` loop with no pause** has no bound, and is refused for this option.
+- **Recursion** multiplies by its proven `rec N`.
+- **Kernel words** carry their step counts in their certificates, like their stack effects.
+
+**Limits:**
+- A step is one HAL operation. Turning N steps into time needs each port's worst-case cycles per operation, a per-port table that goes with the emitter proofs.
+- A proven bound can be correct but useless: a loop over a full 32-bit measure is bounded by about four billion passes. Such code should pause inside the loop.
+- Interrupt handlers add their own time on top.
