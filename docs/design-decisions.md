@@ -398,3 +398,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Noted for later:** kernel/user separation without hardware: an operation whitelist, footprints, an exported call interface, and timer preemption (§9).
 - **Noted for later:** threads as data arena plus return arena, switched by `pause` (§8).
 - **User threads choose:** accept a preempting timer, or prove they reach `pause` within N steps. The proof is Law 2-shaped: before, between and after counts per word. A loop that pauses each pass needs no pass count, and other loops share the pass-count product with arena overflow (stack-arenas-study.md §9a).
+
+### Arena numbering; incremental compilation planned (2026-12-19)
+- **Arena 0 is the return stack, arena 1 the first data stack;** every other arena is a data stack. All twelve refinements in stack-arenas-study.md §10 are adopted.
+- **After the hashes, certificates and Merkle store are final:** incremental compilation and caching, with checking run in parallel waves over the call graph. The open points are recorded in merkle.md (parallelism bounded by depth, the sequential reader, early cutoff, relocatable native code).

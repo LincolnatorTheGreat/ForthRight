@@ -158,7 +158,7 @@ At a call, the caller's running count adds the callee's *before*. If the callee 
 - A proven bound can be correct but useless: a loop over a full 32-bit measure is bounded by about four billion passes. Such code should pause inside the loop.
 - Interrupt handlers add their own time on top.
 
-## 10. Further implications (review, 2026-12-12)
+## 10. Further implications (review 2026-12-12; all adopted 2026-12-19)
 
 **Must be designed in:**
 
@@ -169,7 +169,7 @@ At a call, the caller's running count adds the callee's *before*. If the callee 
 
 **Fall out for free or nearly:**
 
-5. **The main data stack and return stack become arenas 0 and 1.** Law 2's fixed stack-size check becomes the general per-arena check.
+5. **Arena 0 is the return stack; arena 1 is the first data stack (decided 2026-12-19).** Every other arena is a data stack too, so arena 0 is the only special one. Law 2's fixed stack-size check becomes the general per-arena check.
 6. **Thread stack sizes are checked and reported.** Law 2 computes each thread root's peak; the declared capacity must meet it, and the checker can report what is needed.
 7. **Total memory use is known at build time:** the sum of all declared capacities. A checked system can never run out of memory at run time, which matters for safety certification.
 8. **Saving and loading state:** an arena is one contiguous block linked by indexes, not addresses, so saving it is a block copy, and its Merkle hash is the hash of one region.

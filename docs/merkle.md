@@ -88,3 +88,15 @@ A word can only refer to earlier words or to itself. So the references form a DA
 
 - **SHA-256 written in Forth,** once the Forth layer exists. Then hashing and load-time re-checking run on the real system, not in Python.
 - **Signed certificates** for code arriving from another machine, if re-checking it isn't enough for some use case. Re-checking alone already gives the safety guarantee; a signature would add proof of who produced the code.
+
+---
+
+## Planned: incremental compilation and parallel checking (noted 2026-12-19)
+
+To come after hashing, certificates and the Merkle store are final. The hash tree already gives a cache key and a dependency graph; three points decide how much of it is usable.
+
+1. **Parallelism follows the depth of the call graph, not the number of words.** A word can be checked only once its callees' results (effect, peaks, range summary, footprint) exist. So checking runs in waves: every word whose callees are all done is checked at once. The wall time is set by the longest chain of calls, not the word count. Forth call graphs are usually wide and shallow, so this is still a large gain.
+2. **Reading the source is a sequential interpreter.** Forth text is run, not parsed: an `IMMEDIATE` word or a defining word runs at compile time and can change how the text after it is read. To translate words in parallel, the compiler must find where each definition starts without running the ones before it. That needs either a fixed reading rule for checked code (no user words that change parsing), or a cache keyed on a word's text *plus* the hash of the compiler state it was read in. Translation from text to HAL is the step this affects; hashing and checking from HAL onward are free of it.
+3. **Early cutoff.** The hash changes whenever a callee's hash changes, so editing one low word would re-check everything above it. A caller only needs its callees' *results*, though. If the edited word's results come out the same, its callers' checks can be reused (build systems call this early cutoff). The cost is that the cache key for checking becomes (own content + callees' results), separate from the identity hash. The certificate still names the identity hash; the reuse is purely a speed-up and is re-checked on load like everything else.
+
+Native code needs one more step. Calls compile to absolute addresses, so when a word moves, its callers' native code changes. Caching native code per word means keeping it position-independent with a relocation list, and linking afterwards. Linking is a single fast pass over the words.
