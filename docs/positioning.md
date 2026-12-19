@@ -51,6 +51,7 @@ A port gets faster through an optional library. Switching it in makes the words 
 - **Hashes, certificates and laws don't change:** they're all about the portable definition. The library adds no rules to any law.
 - **Code written on top doesn't change.** Callers call the same word; only its native body gets faster.
 - **Without the library,** the port uses the plain translation. The result is identical, only slower.
+- **Switching a library in or out is a one-time rebuild of the native layer:** the library's proofs are checked once, the per-port records are rewritten, and the native code is linked again. The Merkle tree of content hashes and certificates is untouched, so nothing is re-checked against the laws.
 
 **The burden of proof is on the library's author.** Each optimized body has to be proven to do exactly what the portable HAL body does: the same stack effect, the same memory changes, and the same failure behaviour, on every input. It's the same kind of proof as a translator emitter's PRE/POST proof, extended to a whole word. A library ships with its proofs, and the loader refuses an optimized body whose proof doesn't check. **No new HAL operation enters the portable language this way.** So no portable program can depend on one architecture's instructions, and the laws never have to learn about them.
 
