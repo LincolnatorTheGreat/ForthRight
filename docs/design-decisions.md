@@ -402,3 +402,9 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 ### Arena numbering; incremental compilation planned (2026-12-19)
 - **Arena 0 is the return stack, arena 1 the first data stack;** every other arena is a data stack. All twelve refinements in stack-arenas-study.md §10 are adopted.
 - **After the hashes, certificates and Merkle store are final:** incremental compilation and caching, with checking run in parallel waves over the call graph. The open points are recorded in merkle.md (parallelism bounded by depth, the sequential reader, early cutoff, relocatable native code).
+
+### Positioning, dispatch sets, optimizer libraries (2026-12-19, positioning.md)
+- **Forthright's place:** the small verified root that checks checkers, and a controller language for embedded and real-time code. Not a general-purpose rival to Bend or Rattle.
+- **Declared dispatch sets are planned:** a run-time choice among a fixed, read-only list of words with one shared stack effect, checked like a CASE. `X` stays refused.
+- **Optimizers are per-architecture libraries.** They supply proven faster native bodies for existing words, keyed by content hash. Hashes, laws and portable code don't change, and no new HAL operation enters the portable language. Each optimized body must be proven equivalent to its portable definition by the library's author.
+- **Accepted costs:** no mutual recursion, untyped cells, no closures, and no parallelism beyond cooperative threads.
