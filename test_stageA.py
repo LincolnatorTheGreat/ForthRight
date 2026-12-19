@@ -52,7 +52,7 @@ eff, pk, (info, obl) = l1(prog), l2(prog), l3(prog)
 by = {w['fname']: w['key'] for w in prog}
 assert [eff[by[n]] for n in ('sq', 'sumsq', 'cube', 'hyp2', 'use')] == [(1, 1), (2, 1), (1, 1), (3, 1), (0, 1)]
 assert all(i['finishes'] for i in info.values()) and not obl
-hs, certs, n, _ = check_incremental(prog, Store())
+hs, certs, n, _ = check_incremental(prog, Store(), upto=3)
 assert n == len(prog)
 try:
     l1(forth_words(forth(':0 sq ([ n -- n n ]) dup * ;0'))); raise AssertionError

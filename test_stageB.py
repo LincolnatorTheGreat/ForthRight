@@ -192,7 +192,7 @@ assert [op for op in prog_ops(prog, named['avg3'])] == [('add',), ('add',), ('li
 # constants and variables are inlined as literals: no calls
 assert prog_ops(prog, named['f']) == [('lit', 42), ('lit', 1), ('add',), ('ret',)]
 assert [op[0] for op in prog_ops(prog, named['bump'])] == ['lit', 'fetch', 'lit', 'add', 'lit', 'store', 'ret']
-hs, certs, nchecked, _ = check_incremental(prog, Store())
+hs, certs, nchecked, _ = check_incremental(prog, Store(), upto=3)
 words, err = hal_check_log(h)
 for w in prog:
     if w['num'] in mine: assert words[w['num']] == eff[w['key']], (w['name'], words[w['num']])

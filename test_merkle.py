@@ -2,7 +2,7 @@
 incremental checking gives exactly the results of checking from scratch."""
 import random
 from hal_model import run, TranslateError, SpecViolation
-from program import from_log
+from program import from_log, label
 from merkle import check_model, content_hash, Store, checker_hash
 from stack_check import check as l1, StackLawError
 from depth_check import peaks as l2, DepthLawError
@@ -121,6 +121,89 @@ for trial in range(150):
                    {keys[k]: dict(c['term'], name=None) for k, c in certs.items()}
             if step: total += len(keys); saved += len(keys) - n
         agree += 1
+# ---- Law 4 in certificates: citations, memory, the store file ----------------
+import os, tempfile
+from merkle import witnesses
+from range_check import check as l4, RangeLawError
+MEMSRC = '$3 $2000 ! ([ @$2000:..9 @$2000:=3 ])  :pp ([ x -- y ]) " + ;  :rd ([ -- v ]) $2000 @ ;' \
+         '  :dd _ ;  :lp ([ n -- | dec 1 ]) " Udd $1 - Jlp ;  :uu ([ -- w ]) rd pp ;'
+st = Store()
+hs, certs, n, obl = check_model(run(MEMSRC), st)
+byname = {label: certs[w['key']] for w in from_log(run(MEMSRC)) for label in [w['name']]}
+assert byname['rd']['cites']['memory'] is not None, 'reading a memory cell cites the memory rules'
+assert byname['pp']['cites']['memory'] is None, 'a word that touches no memory cites none'
+assert byname['uu']['cites']['memory'] is not None, 'a caller of a memory reader rests on memory too'
+assert ('Law 3: measure', 'dec 1') in byname['lp']['cites']['witnesses']
+assert byname['uu']['cites']['callees'] == sorted([byname['rd']['hash'], byname['pp']['hash']])
+assert byname['rd']['range']['outs'] == [(0, 9, 0)], byname['rd']['range']
+assert witnesses(' n:..4 a:cell -- y:1..2 | rec 5 dec 1 A:cell a:keep ') == [
+    ('Law 4: input rule', 'n:..4'), ('Law 4: input rule', 'a:cell'), ('Law 4: output rule', 'y:1..2'),
+    ('Law 2 and Law 3: recursion bound', 'rec 5'), ('Law 3: measure', 'dec 1'),
+    ('Law 4: rule on A', 'A:cell'), ('Law 4: leaves A unchanged', 'a:keep')]
+# the same build twice: nothing re-checked, and the saved stores are byte-identical
+d = tempfile.mkdtemp()
+st.save(d + '/a.store')
+_, _, n2, _ = check_model(run(MEMSRC), st)
+st.save(d + '/b.store')
+assert n2 == 0 and open(d + '/a.store').read() == open(d + '/b.store').read()
+# a store loaded from its file gives the same certificates and needs no checks
+st2 = Store.load(d + '/a.store')
+hs3, certs3, n3, _ = check_model(run(MEMSRC), st2)
+assert n3 == 0 and certs3 == certs, 'a loaded store must reproduce every certificate'
+# changing a memory rule re-checks only the words that rest on memory: rd and its caller uu
+_, certs4, n4, _ = check_model(run(MEMSRC.replace('@$2000:..9', '@$2000:..7')), st)
+assert n4 == 2, n4
+assert [c for c in certs4.values() if c['range'].get('outs') == [(0, 7, 0)]], 'rd now reads ..7'
+# a memory change that breaks a reused word's check is still caught: pp + rd stays a cell,
+# but a word storing into $2000 must keep its rule
+bad = MEMSRC + '  :ww ([ -- ]) rd $4 + $2000 ! ;'
+try: check_model(run(bad), st); raise AssertionError('store out of the rule accepted')
+except RangeLawError as ex: assert 'invariant' in str(ex), ex
+# a starting value that memory does not hold is refused, as in the full check
+try: check_model(run(MEMSRC.replace('$3 $2000 !', '$4 $2000 !')), Store()); raise AssertionError
+except RangeLawError as ex: assert 'declared to start at 3' in str(ex), ex
+
+# ---- Law 4: incremental == from scratch over random programs with memory --------
+def body4(defined):
+    choices = [lambda: '" N* $ff L&', lambda: '$%x +' % rng.randint(0, 9), lambda: '_ $2000 @',
+               lambda: '$%x L&' % rng.randint(0, 255), lambda: '" $9 L& $2000 ! $2000 @ +']
+    if defined:
+        choices += [lambda: rng.choice(defined), lambda: '%s %s' % (rng.choice(defined), rng.choice(defined))]
+    return rng.choice(choices)()
+law4_runs = 0
+for trial in range(60):
+    store = Store()
+    words, defined, bound = [], [], 9
+    for i in range(rng.randint(3, 7)):
+        n = NAMES[i]; words.append((n, body4(defined))); defined.append(n)
+    for step in range(5):
+        if step:
+            r = rng.random()
+            if r < .5:
+                k = rng.randrange(len(words)); words[k] = (words[k][0], body4([x for x, _ in words[:k]]))
+            elif r < .75: bound = rng.choice([9, 15, 255])          # change the memory rule
+            elif len(words) < len(NAMES) - 1:
+                n = NAMES[len(words)]; words.append((n, body4([x for x, _ in words])))
+        src = '$3 $2000 ! ([ @$2000:..%d @$2000:=3 ])  ' % bound + \
+              '  '.join(':%s ([ n -- m ]) %s ;' % (n, b) for n, b in words)
+        h = run(src)
+        try: f4 = ('ok', l4(h)[0])
+        except (StackLawError, DepthLawError, TermLawError, RangeLawError) as ex: f4 = ('err', type(ex).__name__)
+        try:
+            hs, certs, n, obl = check_model(h, store); i4 = ('ok', certs)
+        except (StackLawError, DepthLawError, TermLawError, RangeLawError) as ex: i4 = ('err', type(ex).__name__)
+        assert f4[0] == i4[0], (src, f4, i4[0])
+        if f4[0] == 'ok':
+            by_label = {label(w): certs[w['key']] for w in from_log(h)}
+            for k, v in f4[1].items():
+                got = by_label[v['name']]['range']
+                want = None if v['outs'] is None else [(x.lo, x.hi, x.tz) for x in v['outs']]
+                assert got['checked'] == v['checked'] and got.get('outs') == want, (src, k, got, v)
+            law4_runs += 1
+        else:
+            assert f4 == i4, (src, f4, i4)
+print('merkle: Law 4 certificates match from-scratch checks on %d builds; '
+      'citations, memory re-checks and the store file behave' % law4_runs)
 print('merkle: identity properties hold; incremental == from-scratch on %d programs; '
       'after the first build, %d of %d word checks were reused from certificates'
       % (agree, saved, total))

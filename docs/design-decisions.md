@@ -408,3 +408,9 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Declared dispatch sets are planned:** a run-time choice among a fixed, read-only list of words with one shared stack effect, checked like a CASE. `X` stays refused.
 - **Optimizers are per-architecture libraries.** They supply proven faster native bodies for existing words, keyed by content hash. Hashes, laws and portable code don't change, and no new HAL operation enters the portable language. Each optimized body must be proven equivalent to its portable definition by the library's author.
 - **Accepted costs:** no mutual recursion, untyped cells, no closures, and no parallelism beyond cooperative threads.
+
+### Step 4 built: certificates cite what they rely on; the store file (2026-12-19, merkle.md §3–5)
+- **Certificates (format `CERT1`) cover Laws 1–4.** Each cites its declaration and witnesses (each claim with the law that checked it), its callees, the program-wide memory declarations when it rests on them, and the checker.
+- **Memory reliance is transitive:** a caller of a word that rests on memory rests on it too, because the callee's result can change while its hash doesn't. The random comparison caught the first version missing this.
+- **The store file** is sorted text, one certificate per line. The same program gives the same bytes. It's a cache, not evidence: the target re-checks on load, and a release build starts empty.
+- **Program-wide Law 4 checks** (rule coverage, starting values against memory, rec bounds) run on every build.

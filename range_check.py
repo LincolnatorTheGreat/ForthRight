@@ -278,6 +278,10 @@ class Checker:
                     con[pos] = arc_rule(it, texts[k] if k < len(texts) else None)
             self.con[w['key']] = con
         self.memo, self.sums, self.inline = {}, {}, set()
+        # Which word each memory use and obligation belongs to, for certificates
+        # (merkle.py): the word whose own check is running. An inline part counts
+        # for the word it is analysed in.
+        self.cur, self.mem_used, self.obl_by = [], set(), {}
         self.regions = []                  # (start, end, Rule, declared in)
         # Starting values stay as spans, never one entry per cell: a declared span
         # can be billions of cells long (issue #8), so every check below works on
@@ -330,9 +334,18 @@ class Checker:
         where there are none) and A:rule. A jump back must meet them again;
         `into` checks that, as at any call."""
         if key in self.sums: return self.sums[key]
-        res = self.body(key, self.contract_entry(key), self.a_entry(key), path)
+        self.cur.append(key)
+        try:
+            res = self.body(key, self.contract_entry(key), self.a_entry(key), path)
+        finally:
+            self.cur.pop()
         self.sums[key] = res
         return res
+
+    def _mark(self, obligation=None):
+        if not self.cur: return
+        self.mem_used.add(self.cur[-1])
+        if obligation: self.obl_by.setdefault(self.cur[-1], set()).add(obligation)
 
     def inline_use(self, key, args, A0, path):
         # Arguments keep their identities and how each flag was made, so a test
@@ -347,17 +360,28 @@ class Checker:
             return None if not v.why else (v.why[0], ref(v.why[1]), ref(v.why[2]))
         sig = (key, tuple((v.lo, v.hi, v.tz, ids.index(v.id), why(v)) for v in args),
                (A0.lo, A0.hi, A0.tz))
-        if sig in self.memo: return self.memo[sig]
-        S, A = [V(v.lo, v.hi, v.tz, v.why, v.id) for v in args], A0
-        res = self.body(key, S, A, path)
-        assert not res['back'], 'an inline part has no loop'
-        self.memo[sig] = res
+        if sig not in self.memo:
+            S, A = [V(v.lo, v.hi, v.tz, v.why, v.id) for v in args], A0
+            mark = ('inline', sig)                 # collect what this analysis uses...
+            self.cur.append(mark)
+            try:
+                res = self.body(key, S, A, path)
+            finally:
+                self.cur.pop()
+            assert not res['back'], 'an inline part has no loop'
+            self.memo[sig] = (res, mark in self.mem_used, self.obl_by.pop(mark, set()))
+            self.mem_used.discard(mark)
+        res, used, obls = self.memo[sig]
+        if self.cur and used:                      # ...and charge it to every word using it
+            self.mem_used.add(self.cur[-1])
+            self.obl_by.setdefault(self.cur[-1], set()).update(obls)
         return res
 
     def fetched(self, a):
         """A cell fetch from address range a: every region holding every cell
         it could read gives its invariant; otherwise nothing is known."""
         rule = ANY
+        self._mark()
         for st, en, inv, _ in self.regions:
             if st <= a.lo and a.hi + 4 <= en: rule = rule & inv
         return rule.entry()
@@ -365,6 +389,7 @@ class Checker:
     def store(self, a, n, size, fail, name):
         """A store must keep every memory invariant it could touch."""
         first, last = a.lo, a.hi + size            # bytes that might be written
+        self._mark()
         for st, en, inv, where in self.regions:
             if last <= st or first >= en: continue     # can't touch this region
             ok = size == 4 and inv.meets(n)
@@ -374,9 +399,10 @@ class Checker:
             if st <= first and last <= en:              # it certainly lands here
                 fail('stores %s%r into memory at %s, whose invariant is %s'
                      % (what, n, rng(st, en), inv))
-            self.obligations.add('%s: %sstore to %r must not hit %s (invariant %s from %s;'
-                                 ' needs Law 5, memory)'
-                                 % (name.split(' -> ')[-1], what, a, rng(st, en), inv, where))
+            ob = ('%s: %sstore to %r must not hit %s (invariant %s from %s; needs Law 5, memory)'
+                  % (name.split(' -> ')[-1], what, a, rng(st, en), inv, where))
+            self.obligations.add(ob)
+            self._mark(ob)
 
     def contract_entry(self, key):
         n = self.effects[key][0] if self.effects[key] != DIVERGES else self.effects[key].need
@@ -596,6 +622,17 @@ def check(h, roots=None, decls=None, machine=None):
     tab = decls_for(decls if decls is not None else prog, RangeLawError)   # declarations first
     effects = check_effects(prog, tab)               # Law 1
     term, _obl = check_term(prog, tab)               # Law 3; its rec:N obligations are discharged here
+    if machine is None and not isinstance(h, list): machine = h
+    c = prepare(prog, tab, effects, term, machine)
+    info = {w['key']: check_one(c, w['key']) for w in prog}
+    return info, sorted(c.obligations)
+
+
+def prepare(prog, tab, effects, term, machine=None):
+    """The program-wide part of Law 4, run on every build: memory rules and
+    starting values (in Checker), rec N bounds on inputs, starting values
+    against the machine, and which parts are analysed inline. Returns the
+    Checker; check_one then checks words one at a time."""
     c = Checker(prog, effects, term, tab)
     # rec N bounds recursion only for small enough inputs (Law 3's `needs`).
     # Every word is safe from any input its declaration allows, so that bound
@@ -611,7 +648,6 @@ def check(h, roots=None, decls=None, machine=None):
                                 '%s: put the bound on that input, e.g. n:..%d'
                                 % (c.label[w['key']], term[w['key']]['rec'], p + 1, limit,
                                    rule if rule is not None else 'any value', limit))
-    if machine is None and not isinstance(h, list): machine = h
     if machine is not None:
         bad = None                         # the lowest cell whose claim is false
         for st, en, v, _ in c.starts:      # cells past the end of memory: only the first matters
@@ -629,20 +665,20 @@ def check(h, roots=None, decls=None, machine=None):
             raise RangeLawError('memory at %#x is declared to start at %d, but it holds %s: a starting '
                                 'value is a claim about memory, and must be true when the program begins'
                                 % bad)
-    parts = group_parts(prog, tab, c)
+    c.parts = parts = group_parts(prog, tab, c)
     def loops(w): return any(op[0] in ('call', 'tj', 'tjz') and op[1] == w['key'] for op in w['ops'])
     c.inline = {w['key'] for w in prog if w['key'] in parts and not loops(w)}
-    info = {}
-    for w in prog:
-        k = w['key']
-        if k in c.inline:               # analysed only inline, where its group uses it
-            info[k] = {'name': c.label[k], 'checked': 'part of ' + c.label[parts[k]], 'outs': None}
-            continue
-        has_in = any(side == 'in' for side, _ in c.con[k]) or k in c.arule
-        how = 'invariant' if k in parts else 'contract' if has_in else 'any input'
-        r = c.summary(k, [c.label[k]])
-        info[k] = {'name': c.label[k], 'checked': how, 'outs': r['outs']}
-    return info, sorted(c.obligations)
+    return c
+
+
+def check_one(c, k):
+    """Law 4 for one word, in definition order (its callees are done)."""
+    if k in c.inline:                   # analysed only inline, where its group uses it
+        return {'name': c.label[k], 'checked': 'part of ' + c.label[c.parts[k]], 'outs': None}
+    has_in = any(side == 'in' for side, _ in c.con[k]) or k in c.arule
+    how = 'invariant' if k in c.parts else 'contract' if has_in else 'any input'
+    r = c.summary(k, [c.label[k]])
+    return {'name': c.label[k], 'checked': how, 'outs': r['outs']}
 
 
 def group_parts(prog, tab, c):

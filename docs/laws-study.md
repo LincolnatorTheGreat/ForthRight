@@ -138,7 +138,7 @@ Nothing in the core changes when a law is added. That's the answer to "which sta
 
 ## 4. Proposed order (replacing law-roadmap.md §4)
 
-1. **Step 4 (in progress):** certificates cite the declarations and witnesses they used; the Merkle store file.
+1. **Step 4 (built 2026-12-19):** certificates cite the declarations and witnesses they used; the Merkle store file (merkle.md §3–5).
 2. **Law 5, with footprints:** bounds on every access, plus per-word read and write regions in the certificate. It needs buffer sizes visible to the checker (an old open point).
 3. **The interference law:** shared regions, handlers as roots. Small once Law 5 exists.
 4. **Refuse translator operations in checked code** (a few lines in Law 1 or Law 4, like `X` today).

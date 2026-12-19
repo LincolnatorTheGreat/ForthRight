@@ -36,20 +36,32 @@ A word can only refer to earlier words or to itself. So the references form a DA
 
 **The hash is the same on every CPU**, because it's taken over the HAL form. Native code differs per port, so each port adds its own record tying the content hash to the hash of its native code (see §5).
 
-## 3. Certificate
+## 3. Certificate (format CERT1, step 4, 2026-12-19)
 
 ```
-{ hash, checker, effect, peaks, term, obligations }
+{ format, hash, checker, effect, peaks, term, obligations, range, cites }
 ```
 
 | Field | Contents |
 |---|---|
+| `format` | `CERT1`. A later law adds fields, and a reader that needs a field the certificate lacks re-checks the word. |
 | `hash` | the content hash it's about |
-| `checker` | the hash of the checker that produced it |
-| `effect` | Law 1: `( in -- out )`, or "never returns" |
+| `checker` | the hash of the checker that produced it (in the prototype: the checker sources, the declaration parser and the model) |
+| `effect` | Law 1: `( in -- out )`, or "never returns" with the inputs it needs |
 | `peaks` | Law 2: stack peaks |
-| `term` | Law 3: finishes or `forever`, the measure, and the recursion bound |
-| `obligations` | this word's open obligations for later laws |
+| `term` | Law 3: finishes, `may-end` or `forever`; the measure; the recursion bound |
+| `range` | Law 4: how it was checked (contract, any input, invariant, or part of a word), its output ranges, A after it, whether it keeps A, and the store obligations left for Law 5 |
+| `cites` | what the results rest on (below) |
+
+**What a certificate cites.** A word's results rest on four things, and the certificate names each one:
+1. **Its own declaration:** the text, inside the content hash already.
+2. **Its callees:** their content hashes, inside its own, also listed.
+3. **The program-wide memory declarations** (memory rules and starting values), cited by their hash. A certificate cites them if Law 4 used memory while checking the word, if an inline part it uses did, or if any callee cites them. The last case matters: a callee's result can change with a memory rule while its content hash stays the same. The first version missed it, and the random comparison caught it (a caller kept a stale output range).
+4. **The checker,** by hash.
+
+It also lists its **witnesses**: every claim in its declaration with the law that checked it. For example, `('Law 3: measure', 'dec 1')`, `('Law 4: input rule', 'n:..4')`, `('Law 2 and Law 3: recursion bound', 'rec 5')`. A reader, or an auditor working to a standard, can trace each result to exactly what it relied on.
+
+**Room for what's coming.** Arena effects, footprints (Law 5) and pause-step counts become new fields. The early-cutoff key (callees' results, not their hashes) is planned with incremental compilation. It would also tighten point 3: a memory change would re-check only the words whose results actually change.
 
 **The checker field closes the loop on "who checks the checker".** A certificate names the exact checker build that produced it. In the real system that checker is itself a set of words in the same hash tree, with certificates of its own. In this prototype the checker hash stands in as a hash of the Python checker sources.
 
@@ -57,10 +69,13 @@ A word can only refer to earlier words or to itself. So the references form a DA
 
 ## 4. Incremental checking
 
-`check_incremental` walks the words in definition order. For each word it:
-1. computes the content hash, using the callees' hashes already worked out;
-2. looks for a certificate with that hash *and* the current checker hash;
-3. reuses it if found, and otherwise checks the word against Laws 1–3, using its callees' results, then stores a new certificate.
+`check_incremental` checks Laws 1–4. For each word, in definition order:
+1. it computes the content hash, using the callees' hashes already worked out;
+2. it looks for a certificate with that hash *and* the current checker hash;
+3. for Laws 1–3, it reuses the certificate if found, and otherwise checks the word against its callees' results;
+4. for Law 4, it reuses the certificate's result if the memory declarations it cites are unchanged, and otherwise checks the word against its callees' summaries.
+
+**Program-wide parts of Law 4 run on every build,** since they're cheap: every rule covered by starting values, starting values true in memory when the machine is at hand, and `rec N` bounds on inputs. Programs written before Law 4 can be checked with `upto=3`. Their certificates carry no Law 4 result, and a later full check adds one.
 
 **Test results:**
 
@@ -73,6 +88,11 @@ A word can only refer to earlier words or to itself. So the references form a DA
 
 **Equivalence with full checking:** 150 random programs, each put through 6 rounds of edits (a changed body, an added word, a renamed word), giving 900 checks in all. Incremental checking gave **exactly** the same Law 1, 2 and 3 results as checking from scratch every time. After the first build of each program, **5,846 of 6,412 word checks (91%) were reused** from certificates.
 
+**Law 4 (2026-12-19):**
+- **300 random builds** of programs with a memory rule, with fetches and stores, changing the rule between builds: incremental Law 4 results matched from-scratch checking exactly, on every word.
+- **Changing a memory rule** re-checks only the words that rest on memory: the word reading it, and its callers.
+- **On law1.hal,** 55 of 61 words rest on the memory declarations, mostly through callees. So any memory-rule change re-checks most of it. That's coarse but sound; early cutoff will narrow it.
+
 **What the incremental test found.** Words checked one at a time reach cases a full run can skip. A word that **calls itself and never returns** crashed the Law 2 and Law 3 prototypes, because both tried to read an `( in -- out )` pair from "never returns". It's fixed: such a self-call ends the path, the same rule as calling any other word that never returns.
 
 ## 5. Where hashes and certificates live
@@ -81,7 +101,7 @@ A word can only refer to earlier words or to itself. So the references form a DA
 |---|---|
 | **Emission log** | unchanged. The trusted translator doesn't hash anything. |
 | **Running system** | a metadata table, indexed by definition number: content hash (8 cells) plus certificate. The loader fills it in when it re-checks. It's in data space, so **until Law 5 exists nothing stops a program overwriting it.** Law 5 will be able to prove only the loader writes it. Meanwhile, re-checking on load means a corrupted table gets rebuilt, not trusted. |
-| **Host** | a content-addressed store of hash → canonical record + certificates, like git objects. Incremental builds use it as their cache, and it's shipped alongside a flashed image. |
+| **Host** | the **store file** (`Store.save`/`Store.load`): a text file, `FRSTORE1` on the first line, then one certificate per line as sorted JSON, keyed by content hash and checker hash. Lines are sorted, so the same program always gives a byte-identical file, and stores can be compared or put under version control. It's the incremental build's cache and is shipped alongside a flashed image. **It's a cache, not evidence:** the target re-checks every word on load, and a release build starts from an empty store, so a stale or tampered store can slow a build but can't make a release accept anything. |
 | **Per port** | a record tying content hash → native-code hash, so the target can check its flash against the HAL it came from. |
 
 ## 6. Next
