@@ -108,3 +108,13 @@ Value ranges over one pass per word, on nodes that carry their ranges (arcs.fs):
 - Name clashes again (`slot`, `rslot`, `a-tag`, `after`, `walk`), all renamed in walker.fs.
 
 **A regression found by native_walker (2026-12-20), and the fix.** One program in 20,000 was refused although the old Law 4 accepts it: the join of $fffffffc and $1f. Two arcs cover both values, $1f..$fffffffc and $fffffffc..$1f, and neither is always better; the smaller (wrapping) one became $fffffffd..$20 after `1 +`, which holds 0, so a divisor was refused. **Decision (the user's):** when both values go up without wrapping, their join is the unsigned hull, as plain unsigned ranges give; otherwise the smallest arc. Arcs are then never less precise than the old unsigned ranges, so this kind of regression can't recur. The cost: joins (IF branches, select, exits) of two non-wrapping values lose signed precision (-5..-1 with 0..5 gives any value); declared signed ranges, arithmetic and narrowing keep theirs. Carrying an unsigned range beside each arc remains the option if signed-heavy code needs more. test_arcs checks the hull rule; the failing program is a hand case in test_walker; its whole shard re-runs clean in the model.
+
+## 11. Tables sized from the program (2026-12-20)
+
+**Measured first:** each word's node bound is what its operations can make at most: one for most, two for two-result operations, three for a fetch through A that moves A, and for a call one per output plus one for A. Over ForthRight with every checker (479 words, inline parts counted into their parent): median 11, 90% 34, at most 202, plus the 65 fixed nodes. law1.hal: at most 75. The old fixed table held 4,096, about 15 times too many.
+
+**Built:** before walking, the walker reads the log once and computes the largest bound. From one region, $20000 up to $50000, it lays out the summaries (one per word, from the declaration table's word count), the node table (largest bound + 65 + 16), the hash (the smallest power of two at least twice the node table, at least 256, and cleared), and gives the trail all the room left. A program that can't fit is refused up front (error 45). Node overflow can't happen: the table holds every word's bound.
+
+**Arenas, and why not yet:** these tables are arenas in all but name (append, release to a mark), but what an arena would add here is checked bounds on indexed access, which is Memory safety's job. Index-from-P access and arena-backed tables move to that law.
+
+**Memory rules, not yet:** the core doesn't read memory rules, so a fetch that a memory rule may cover is refused (error 46) rather than given any value, which made law1.hal fail with a misleading select-flag error. Memory comes in step 4.

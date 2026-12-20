@@ -33,12 +33,19 @@
               38 a:keep, but A may be changed   39 a formula: needs Law 8
               40 the walker's own tables are full   41 Sx: arenas, not yet
               42 a part: inline parts, not yet   43 more than 4 outputs
-              44 the declaration table is malformed                          )
+              44 the declaration table is malformed
+              45 the program needs more room than the walker has
+              46 a fetch a memory rule may cover: memory rules, not yet       )
 
-$20000 CONSTANT wk-sum    $30000 CONSTANT wk-nodes   $48000 CONSTANT wk-hash
-$53000 CONSTANT wk-stk    $54000 CONSTANT wk-rs      $54400 CONSTANT wk-tr
+( the tables are laid out per program, from $20000 up to $50000: the
+  summaries, then the nodes, sized by the largest word's node bound, then the
+  hash, then the trail in all the room left; see wk-layout )
+$20000 CONSTANT wk-sum    $50000 CONSTANT wk-top
+$53000 CONSTANT wk-stk    $54000 CONSTANT wk-rs
 $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
-4096 CONSTANT wk-maxn   1024 CONSTANT wk-maxs   256 CONSTANT wk-maxr   1536 CONSTANT wk-maxt
+1024 CONSTANT wk-maxs   256 CONSTANT wk-maxr
+0 VARIABLE wk-nodes ([ cell ])   0 VARIABLE wk-hash ([ cell ])   0 VARIABLE wk-tr ([ cell ])
+0 VARIABLE wk-maxn   0 VARIABLE wk-maxt   0 VARIABLE wk-hmask   0 VARIABLE wk-hshift
 
 0 VARIABLE wk-log ([ cell ])   0 VARIABLE wk-n   0 VARIABLE wk-err   0 VARIABLE wk-errw
 0 VARIABLE wk-this   0 VARIABLE wk-mode   0 VARIABLE wk-nrem   0 VARIABLE wk-dead   0 VARIABLE wk-curop
@@ -49,7 +56,7 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 : wk-live  ([ -- f ]) wk-dead @ wk-err @ or 0 = ;
 
 ( ---- nodes ---- )
-: nd       ([ i -- a ]) 24 * wk-nodes + ;
+: nd       ([ i -- a ]) 24 * wk-nodes @ + ;
 : nd-tag   ([ i -- t ]) nd @ ;
 : nd-a     ([ i -- x ]) nd 4 + @ ;
 : nd-b     ([ i -- x ]) nd 8 + @ ;
@@ -63,13 +70,13 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 : nd-init  ([ lo hi tz i -- ]) nd 12 + >r r@ 8 + ! r@ 4 + ! r> ! ;
 
 ( ---- the trail: an entry is an address and the value it held ---- )
-: tr-push  ([ a:cell -- ]) wk-trn @ wk-maxt u< IF
-      wk-trn @ 8 * wk-tr + >r  dup r@ !  @ r> 4 + !  1 wk-trn +!
+: tr-push  ([ a:cell -- ]) wk-trn @ wk-maxt @ u< IF
+      wk-trn @ 8 * wk-tr @ + >r  dup r@ !  @ r> 4 + !  1 wk-trn +!
    ELSE drop 40 wk-bad THEN ;
 : tr!      ([ v a:cell -- ]) dup tr-push ! ;
 ( an entry's address was a cell when it was logged; clearing the low bits
   changes nothing, and lets Law 4 see it is aligned )
-: tr-undo1 ([ -- ]) -1 wk-trn +!  wk-trn @ 8 * wk-tr + dup 4 + @ swap @ -4 and ! ;
+: tr-undo1 ([ -- ]) -1 wk-trn +!  wk-trn @ 8 * wk-tr @ + dup 4 + @ swap @ -4 and ! ;
 : release  ([ m -- ]) wk-trn @ swap - FOR tr-undo1 NEXT ;
 ( a node's range, through the trail )
 : nd-set   ([ lo hi tz i -- ]) nd 12 + >r r@ 8 + tr! r@ 4 + tr! r> tr! ;
@@ -80,16 +87,16 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
   older, so still live. A hit always compares tag a b, so the hash costs
   only speed ---- )
 0 VARIABLE q-t   0 VARIABLE q-a   0 VARIABLE q-b   0 VARIABLE wk-ps   0 VARIABLE wk-res
-: h3       ([ t a b -- s ]) $c2b2ae3d * swap $85ebca77 * xor swap $9e3779b1 * xor 19 rshift ;
-: hslot     ([ s -- a ]) 8191 and 4 * wk-hash + ;
+: h3       ([ t a b -- s ]) $c2b2ae3d * swap $85ebca77 * xor swap $9e3779b1 * xor wk-hshift @ 31 and rshift ;
+: hslot     ([ s -- a ]) wk-hmask @ and 4 * wk-hash @ + ;
 : live?    ([ v -- i f ]) dup 12 rshift wk-gen @ =  over $fff and wk-tn @ u< and  swap $fff and swap ;
 : nd-same? ([ i -- f ]) nd dup @ q-t @ =  over 4 + @ q-a @ = and  swap 8 + @ q-b @ = and ;
 : hk-step  ([ -- f ]) wk-ps @ hslot @ live? IF
       dup nd-same? IF wk-res ! 0 ELSE drop  wk-ps @ 1 + wk-ps !  1 THEN
    ELSE drop 0 THEN ;
-: hk-find  ([ -- ]) -1 wk-res !  q-t @ q-a @ q-b @ h3 wk-ps !  8192 FOR hk-step WHILE NEXT ;
+: hk-find  ([ -- ]) -1 wk-res !  q-t @ q-a @ q-b @ h3 wk-ps !  wk-hmask @ 1 + FOR hk-step WHILE NEXT ;
 ( a new node from q-t q-a q-b, with Z as its range )
-: nd-new   ([ -- i ]) wk-tn @ wk-maxn u< IF
+: nd-new   ([ -- i ]) wk-tn @ wk-maxn @ u< IF
       wk-tn @ nd >r  q-t @ r@ !  q-a @ r@ 4 + !  q-b @ r> 8 + !  z-get wk-tn @ nd-init
       wk-gen @ 12 lshift wk-tn @ or  wk-ps @ hslot !  wk-tn @  1 wk-tn +!
    ELSE 40 wk-bad 64 THEN ;
@@ -100,10 +107,24 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 : intern   ([ t a b -- i ]) q-b ! q-a ! q-t !  hk-find  wk-res @ -1 = IF nd-new ELSE wk-res @ nd-fresh THEN ;
 ( a constant; and an unknown value with Z's range, never shared )
 : nd-const ([ v -- i ]) dup ar-k  0 swap 0 intern ;
-: nd-opq   ([ -- i ]) wk-tn @ wk-maxn u< IF
+: nd-opq   ([ -- i ]) wk-tn @ wk-maxn @ u< IF
       2 wk-tn @ nd !  wk-fresh @ wk-tn @ nd 4 + !  1 wk-fresh +!  z-get wk-tn @ nd-init  wk-tn @  1 wk-tn +!
    ELSE 40 wk-bad 64 THEN ;
 : nd-any   ([ -- i ]) 0 ar-any nd-opq ;
+
+( ---- memory rules: not read by this core yet, so a fetch that a memory
+  rule may cover is refused rather than given any value. Memory rules are
+  tags 6, in any record: the program-wide ones listed at dt-pw, and words'
+  own ---- )
+0 VARIABLE mr-hit   0 VARIABLE mr-lo   0 VARIABLE mr-hi
+( does tag t, a memory rule from a to b, overlap the bytes mr-lo..mr-hi? )
+: mr-tag   ([ t:cell -- ]) dup @ 6 = IF dup 4 + @ mr-hi @ 1 + u< over 8 + @ 1 - mr-lo @ u< 0 = and
+   IF 1 mr-hit ! THEN THEN drop ;
+: mr-rec   ([ r:cell -- ]) tags FOR ([ x1:cell -- y1 ]) dup mr-tag 24 + NEXT drop ;
+: mr-one   ([ p:cell -- ]) @ -4 and dup IF mr-rec ELSE drop THEN ;
+: mem-ruled? ([ i -- f ]) nd-r@ drop ar-uv 3 + mr-hi ! mr-lo !  0 mr-hit !
+   dt-pw @ dup @ FOR ([ x1:cell -- y1 ]) 4 + dup mr-one NEXT drop
+   ndef @ FOR r@ 1 - record dup IF mr-rec ELSE drop THEN NEXT  mr-hit @ ;
 
 ( ---- the symbolic stacks ---- )
 : sslot    ([ i -- a ]) 4 * wk-stk + ;
@@ -323,7 +344,7 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
      5 OF pop pop drop push ENDOF
      6 OF wk-tor ENDOF  7 OF wk-fromr ENDOF  8 OF wk-rfetch ENDOF
      9 OF wk-bin ENDOF  10 OF wk-inv ENDOF  11 OF wk-sel ENDOF  12 OF wk-two ENDOF
-     13 OF pop 2 aligned nd-any push ENDOF
+     13 OF pop dup 2 aligned mem-ruled? IF 46 wk-bad THEN nd-any push ENDOF
      14 OF pop 2 aligned pop drop ENDOF
      15 OF pop drop 0 255 wk-push-r ENDOF
      16 OF pop drop pop drop ENDOF
@@ -391,8 +412,41 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
 : lit      ([ v -- ]) wk-live IF nd-const push ELSE drop THEN  0 wk-mode ! ;
 : cell     ([ w -- ]) wk-mode @ dup 1 = IF drop lit ELSE 2 = IF note-cell ELSE kind THEN THEN ;
 : cells    ([ a:cell n -- ]) FOR ([ x1:cell -- y1 ]) dup @ cell 4 + NEXT drop ;
-: walker     ([ -- ]) 0 wk-err !  0 wk-errw !  0 wk-mode !  0 dt-bad !  0 wk-fresh !
-   wk-log @ wk-n @ cells ;
+( ---- the layout, from the program: a first pass over the log finds every
+  word's node bound, what its operations can make at most: one for most,
+  two for two results, three for a fetch through A moving A, and one for
+  each output of a call and one for A. The node table holds the largest
+  bound plus the 65 fixed nodes; the hash is the smallest power of two at
+  least twice that; the trail gets the rest ---- )
+0 VARIABLE sz-n   0 VARIABLE sz-max   0 VARIABLE sz-mode   0 VARIABLE sz-rem
+: cat-cost ([ cat -- n ]) CASE 12 OF 2 ENDOF 21 OF 3 ENDOF 22 OF 2 ENDOF 23 OF 3 ENDOF 24 OF 2 ENDOF
+     9 OF 1 ENDOF 10 OF 1 ENDOF 11 OF 1 ENDOF 13 OF 1 ENDOF 15 OF 1 ENDOF 17 OF 1 ENDOF
+     25 OF 1 ENDOF 27 OF 1 ENDOF 28 OF 1 ENDOF  0 swap ENDCASE ;
+: sz-op    ([ op -- ]) dup 56 u< IF 4 * wk-cats + @ cat-cost ELSE drop 0 THEN sz-n +! ;
+: sz-kind  ([ c -- ]) dup 28 rshift swap $fffffff and swap
+   CASE
+     1 OF drop 0 sz-n ! ENDOF
+     2 OF 3 + 2 rshift dup sz-rem !  IF 2 sz-mode ! THEN ENDOF
+     3 OF sz-op ENDOF
+     4 OF drop 1 sz-n +!  1 sz-mode ! ENDOF
+     5 OF n-out 1 + sz-n +! ENDOF
+     8 OF drop sz-n @ sz-max @ ar-max sz-max ! ENDOF
+     9 OF drop 1 sz-n +! ENDOF
+     swap drop
+   ENDCASE ;
+: sz-cell  ([ w -- ]) sz-mode @ dup 1 = IF drop drop 0 sz-mode ! ELSE 2 = IF drop -1 sz-rem +!
+   sz-rem @ 0 = IF 0 sz-mode ! THEN ELSE sz-kind THEN THEN ;
+: sz-scan  ([ -- ]) 0 sz-max !  0 sz-mode !  wk-log @ wk-n @ FOR ([ x1:cell -- y1 ]) dup @ sz-cell 4 + NEXT drop ;
+0 VARIABLE wk-hsize
+: hash-size ([ -- ]) 256 wk-hsize !  24 wk-hshift !
+   20 FOR wk-hsize @ wk-maxn @ 2 * u< WHILE wk-hsize @ 2 * wk-hsize !  -1 wk-hshift +! NEXT ;
+: wk-layout ([ -- ]) sz-scan  sz-max @ 65 + 16 + wk-maxn !  hash-size  wk-hsize @ 1 - wk-hmask !
+   wk-sum ndef @ 64 * +  dup wk-nodes !  wk-maxn @ 24 * +  dup wk-hash !  wk-hsize @ 4 * +  dup wk-tr !
+   dup wk-top u< IF wk-top swap - 3 rshift wk-maxt ! ELSE drop 0 wk-maxt ! THEN
+   wk-maxt @ 256 u< IF 45 wk-bad THEN
+   wk-hash @ wk-hsize @ FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop ;
+: walker     ([ -- ]) 0 wk-err !  0 wk-errw !  0 wk-mode !  0 dt-bad !  0 wk-fresh !  0 wk-gen !
+   wk-layout  wk-err @ 0 = IF wk-log @ wk-n @ cells THEN ;
 
 ( the category of every opcode: 1 dup 2 drop 3 swap 4 over 5 nip 6 >r 7 r>
   8 r@ 9 a binary operation 10 invert 11 select 12 two results 13 @ 14 !

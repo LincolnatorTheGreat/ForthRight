@@ -566,3 +566,8 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-20: Arc joins of unsigned ranges use the hull
 
 - native_walker found one regression in 20,000 programs: an arc join picked the smaller, wrapping cover of $fffffffc and $1f, which held 0 after `1 +`. **Decision:** two non-wrapping arcs join as the unsigned hull; otherwise the smallest arc. Arcs are never less precise than the old unsigned ranges; joins of non-wrapping values lose signed precision. A second, unsigned range per node stays an option if needed.
+
+## 2026-12-20: Walker tables sized from the program
+
+- Measured node bounds per word (at most 202 + 65 over every checker) against a fixed 4,096-node table. The walker now lays its tables out per program from one region: summaries by word count, nodes by the largest bound, a power-of-two hash, the trail in the rest; error 45 if it can't fit. Arena-backed tables and index-from-P access belong to Memory safety (that's where bounds on indexed access get checked).
+- Until memory rules are read (walker step 4), a fetch a memory rule may cover is refused with its own error (46).
