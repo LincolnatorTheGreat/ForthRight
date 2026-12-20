@@ -131,6 +131,7 @@ The spellings are provisional; the semantics and the fixed opcode numbers are wh
 | `Sn` | a b -- b | nip |
 | `Sd` | -- n | **depth**: items on the stack before this one |
 | `Sr` | -- a (R: a -- a) | r@ (inside a definition; counted in the `{ }` balance) |
+| `Sx` | D -- | **exchange stacks** (opcode 55): spill W onto the current data stack, swap PSP with the cell at D, reload W from the stack now current. The same operation switches into an arena and back out. A stack that isn't current is a pointer, held in its descriptor cell, to its top item's cell. `Sd` measures the main stack, so it's undefined while an arena is switched in. Checked code writes `lit D Sx` (stack-arenas-study.md §11). |
 
 ### `N` numbers
 | | Effect | Meaning | Precondition |

@@ -177,3 +177,5 @@ $1001 $a0ac !  $1032 $a0b0 !  $1021 $a0b4 !  $1021 $a0b8 !  $1011 $a0bc !
 $1011 $a0c0 !  $1020 $a0c4 !  $1001 $a0c8 !  $1010 $a0cc !
 ( opcodes 52 to 54: @a !a a+ )
 $1001 $a0d0 !  $1010 $a0d4 !  $1010 $a0d8 !
+( opcode 55: Sx, the arena exchange, is refused here: 9, like X )
+$9 $a0dc !

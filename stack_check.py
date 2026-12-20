@@ -121,22 +121,49 @@ def program(h):
     return h if isinstance(h, list) else from_code(h)
 
 
-def check(h, tab=None):
+def check(h, tab=None, arenas=None):
     """Check every word. Returns {key: effect}; raises on violation.
     Declared effects come from the declaration table (decl_table.Decls);
-    `tab` passes one already built, e.g. from the whole program."""
+    `tab` passes one already built, e.g. from the whole program.
+    `arenas`, if given, is filled with each word's ArenaUse."""
     from program import label
     from decl_table import decls_for
     prog = program(h)
     tab = decls_for(tab if tab is not None else prog, StackLawError)
     effects = {}
+    arenas = {} if arenas is None else arenas
     for w in prog:
-        effects[w['key']] = check_word(w['ops'], label(w), w['key'], tab.effect(w['key']), effects)
+        effects[w['key']] = check_word(w['ops'], label(w), w['key'], tab.effect(w['key']), effects, arenas)
     return effects
 
 
-def check_word(ops, name, entry, declared, effects):
+class ArenaUse(tuple):
+    """What a word does with arenas, itself or through its callees:
+    (descriptor cells it exchanges with, whether it uses Sd). Combined up the
+    call graph like stack effects, and kept in its certificate."""
+    def __new__(cls, enters=frozenset(), depth=False):
+        return tuple.__new__(cls, (frozenset(enters), bool(depth)))
+    enters = property(lambda s: s[0])
+    depth = property(lambda s: s[1])
+
+
+NO_ARENAS = ArenaUse()
+
+
+def check_word(ops, name, entry, declared, effects, arenas=None):
+    """`arenas`: {key: ArenaUse} for the words already checked; this word's
+    own use is added to it. Arenas (stack-arenas-study.md §11): `lit D Sx`
+    exchanges the data-stack pointer with the cell at D. The first exchange
+    with D switches the arena in, the next switches it out again; in between,
+    every operation and every call works on the arena. The exchanges must pair
+    up inside the word, on every path, and an arena already switched in may not
+    be entered again, here or by a callee. The effect computed here is on the
+    stack that was current when the word was entered; what happens on an arena
+    is checked by Value ranges, against the rule on the arena's pointer."""
     def fail(msg): raise StackLawError('%s: %s' % (name, msg))
+    if arenas is None: arenas = {}
+    switched = []                # [(D, state of the stack it was entered from)]
+    enters, uses_depth = set(), False
 
     class Exits(list):  # errors are reported in text order, as soon as they appear
         def append(self, e):
@@ -154,8 +181,40 @@ def check_word(ops, name, entry, declared, effects):
     self_jumps = Loops()  # states at each jump back to this word's own start
     self_calls = False
     state = (0, 0)
+    prev = None
     for op in ops:
         k = op[0]
+        if switched and k in ('ret', 'tj', 'tjz') or switched and k == 'call' and op[1] == entry:
+            fail('leaves the word, or calls itself, while the arena at %#x is switched in: '
+                 'switch it out first' % switched[-1][0] if k != 'call' else
+                 'calls itself while the arena at %#x is switched in' % switched[-1][0])
+        if k == 'xchg':
+            if prev is None or prev[0] != 'lit':
+                fail('Sx needs the arena\'s descriptor cell as a literal just before it')
+            D = prev[1] & 0xFFFFFFFF
+            state = apply(state, (1, 0))                       # the literal
+            enters.add(D)
+            if switched and switched[-1][0] == D:              # switch out
+                state = switched.pop()[1]
+            elif any(D == x for x, _ in switched):
+                fail('enters the arena at %#x, which is already switched in' % D)
+            else:                                              # switch in
+                switched.append((D, state)); state = (0, 0)
+            prev = op; continue
+        prev = op
+        if k == 'depth':
+            uses_depth = True
+            if switched: fail('Sd while the arena at %#x is switched in: it measures the main stack'
+                              % switched[-1][0])
+        if k in ('call', 'tj', 'tjz') and op[1] != entry:
+            u = arenas.get(op[1], NO_ARENAS)
+            enters |= u.enters; uses_depth = uses_depth or u.depth
+            if switched:
+                again = u.enters & {x for x, _ in switched}
+                if again: fail('calls a word that enters the arena at %#x, which is already switched in'
+                               % min(again))
+                if u.depth: fail('calls a word that uses Sd while the arena at %#x is switched in'
+                                 % switched[-1][0])
         if k in OP:
             state = apply(state, OP[k])
         elif k == 'ret':
@@ -189,6 +248,8 @@ def check_word(ops, name, entry, declared, effects):
             fail("'X' (execute an address from the stack) can't be checked yet")
         else:
             fail('unknown op %r' % (k,))
+
+    arenas[entry] = ArenaUse(enters, uses_depth)
 
     # ---- all exits must agree on the net change ----
     nets = {o - i for i, o in exits}

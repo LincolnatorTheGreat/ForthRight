@@ -254,8 +254,16 @@ def rng(st, en):
 
 # ---- the checker ------------------------------------------------------------
 class Checker:
-    def __init__(self, prog, effects, term, tab):
-        """`tab`: the declaration table (decl_table.Decls) of the whole program."""
+    def __init__(self, prog, effects, term, tab, peaks=None, arenas=None):
+        """`tab`: the declaration table (decl_table.Decls) of the whole program.
+        `peaks`: Max stack depth's peaks, needed only for calls made while an
+        arena is switched in. `arenas`: each word's ArenaUse, from Stack effects."""
+        from stack_check import NO_ARENAS
+        self.peaks = peaks
+        self.arenas = arenas or {}
+        self.no_arenas = NO_ARENAS
+        self.descs = set()                 # every arena descriptor cell named by an Sx
+        for u in self.arenas.values(): self.descs |= u.enters
         from program import label
         from decl_table import ANY as ANY_ARC, MEM_RULE, MEM_START
         self.effects, self.term = effects, term
@@ -318,10 +326,10 @@ class Checker:
 
     # -- what a call to `key` gives: an IF or CASE part is run inline on the
     #    caller's values; any other word gives its one summary
-    def use(self, key, args, A0, path):
+    def use(self, key, args, A0, path, desc=None):
         if key not in self.inline:
             return self.summary(key, path)
-        return self.inline_use(key, args, A0, path)
+        return self.inline_use(key, args, A0, path, desc or {})
 
     def a_entry(self, key):
         """A at entry: its rule, or any value; with an identity, so a:keep can be checked."""
@@ -347,25 +355,27 @@ class Checker:
         self.mem_used.add(self.cur[-1])
         if obligation: self.obl_by.setdefault(self.cur[-1], set()).add(obligation)
 
-    def inline_use(self, key, args, A0, path):
+    def inline_use(self, key, args, A0, path, desc):
         # Arguments keep their identities and how each flag was made, so a test
         # made by the caller still narrows values inside the callee (stage B's
         # IF helpers receive the flag their caller computed). The cache key
         # includes that shape: which arguments are the same value, and what
         # each flag compares.
-        ids = [v.id for v in args]
+        dk = sorted(desc)                          # what the caller knows of descriptor cells
+        ids = [v.id for v in args] + [desc[d].id for d in dk]
         def ref(x):
             return ('arg', ids.index(x.id)) if x.id in ids else ('val', x.lo, x.hi, x.tz)
         def why(v):
             return None if not v.why else (v.why[0], ref(v.why[1]), ref(v.why[2]))
         sig = (key, tuple((v.lo, v.hi, v.tz, ids.index(v.id), why(v)) for v in args),
-               (A0.lo, A0.hi, A0.tz))
+               (A0.lo, A0.hi, A0.tz),
+               tuple((d, desc[d].lo, desc[d].hi, desc[d].tz, ids.index(desc[d].id)) for d in dk))
         if sig not in self.memo:
             S, A = [V(v.lo, v.hi, v.tz, v.why, v.id) for v in args], A0
             mark = ('inline', sig)                 # collect what this analysis uses...
             self.cur.append(mark)
             try:
-                res = self.body(key, S, A, path)
+                res = self.body(key, S, A, path, dict(desc))
             finally:
                 self.cur.pop()
             assert not res['back'], 'an inline part has no loop'
@@ -376,6 +386,20 @@ class Checker:
             self.mem_used.add(self.cur[-1])
             self.obl_by.setdefault(self.cur[-1], set()).update(obls)
         return res
+
+    def desc_rule(self, D, fail):
+        """An arena's pointer rule: the memory rule on its descriptor cell D."""
+        self._mark()
+        regs = [inv for st, en, inv, _ in self.regions if st <= D and D + 4 <= en]
+        if not regs:
+            fail('Sx with %#x: an arena\'s descriptor cell needs a memory rule giving the range '
+                 'of its stack pointer (and a starting value)' % D)
+        rule = ANY
+        for r in regs: rule = rule & r
+        if len(rule.parts) != 1 or rule.tz < 2:
+            fail('Sx with %#x: the rule on an arena\'s descriptor cell must be one range of '
+                 'cell-aligned addresses, not %s' % (D, rule))
+        return rule
 
     def fetched(self, a):
         """A cell fetch from address range a: every region holding every cell
@@ -390,6 +414,13 @@ class Checker:
         """A store must keep every memory invariant it could touch."""
         first, last = a.lo, a.hi + size            # bytes that might be written
         self._mark()
+        for D in self.descs:                       # only Sx writes a descriptor cell
+            if last <= D or first >= D + 4: continue
+            if a.const(): fail('stores into %#x, the descriptor cell of an arena: only Sx may '
+                               'write it' % D)
+            ob = ('%s: store to %r must not hit %#x, an arena\'s descriptor cell (needs Law 5, memory)'
+                  % (name.split(' -> ')[-1], a, D))
+            self.obligations.add(ob); self._mark(ob)
         for st, en, inv, where in self.regions:
             if last <= st or first >= en: continue     # can't touch this region
             ok = size == 4 and inv.meets(n)
@@ -410,7 +441,7 @@ class Checker:
         return [con.get(('in', i), ANY).entry() for i in range(n - 1, -1, -1)]
 
     # -- one pass over the body from a given entry state
-    def body(self, key, st, A, path):
+    def body(self, key, st, A, path, desc=None):
         name = ' -> '.join(path)
         def fail(msg): raise RangeLawError('%s: %s' % (name, msg))
         con, effects = self.con[key], self.effects
@@ -442,22 +473,93 @@ class Checker:
                     fail('passes argument %d = %r to %s, but its rec N allows at most %d'
                          % (p + 1, stack[-1 - p], self.label[tgt], limit))
 
-        def after(tgt, stack, A):
-            """Replace tgt's inputs by its outputs; return the new A."""
+        # Arenas (stack-arenas-study.md §11). `desc` holds what this path
+        # knows of descriptor cells it has read or switched; a value read from
+        # one keeps its identity, so a test on it (room for one more?) narrows
+        # what the next Sx sees. While an arena is switched in, `st` models the
+        # arena: items pushed here are known, items already on it are not, and
+        # its depth relative to entry is tracked in the frame.
+        desc = dict(desc or {})
+        frames = []
+
+        def pop():
+            if st: v = st.pop()
+            elif frames: frames[-1]['below'] += 1; v = FULL()     # an item already on the arena
+            else: raise AssertionError('Stack effects lets no path underflow')
+            if frames:
+                f = frames[-1]; f['rmin'] = min(f['rmin'], len(st) - f['below'])
+            return v
+
+        def desc_value(D, d):
+            if D not in d:
+                d[D] = V(*(lambda e: (e.lo, e.hi, e.tz))(self.fetched(K(D))))
+            return d[D]
+
+        def after(tgt, stack, A, d):
+            """Replace tgt's inputs by its outputs; return the new A. `d`, what
+            is known of descriptor cells, is updated for the arenas tgt enters."""
             i, o = effects[tgt]
+            if frames and tgt != key:              # a callee's peak lands on the arena
+                if self.peaks is None or tgt not in self.peaks:
+                    fail('calls %s while an arena is switched in, but its stack peak is unknown '
+                         '(it needs Max stack depth)' % self.label[tgt])
+                f = frames[-1]
+                f['rmax'] = max(f['rmax'], len(stack) - f['below'] + self.peaks[tgt][0])
+            if len(stack) < i:                     # items already on the arena
+                if frames and stack is st: frames[-1]['below'] += i - len(stack)
+                stack[0:0] = [FULL() for _ in range(i - len(stack))]
             args = stack[len(stack) - i:]
             del stack[len(stack) - i:]
+            if frames and stack is st: frames[-1]['rmin'] = min(frames[-1]['rmin'], len(st) - frames[-1]['below'])
             if tgt == key:                         # recursion: contract or nothing
                 stack += [con.get(('out', j), ANY).entry() for j in range(o - 1, -1, -1)]
                 return FULL()
-            r = self.use(tgt, args, A, path + [self.label[tgt]])
+            r = self.use(tgt, args, A, path + [self.label[tgt]], d)
             stack += [V(v.lo, v.hi, v.tz) for v in reversed(r['outs'])]
+            for D in self.arenas.get(tgt, self.no_arenas).enters:
+                if tgt in self.inline and D in r.get('desc', {}): d[D] = r['desc'][D]
+                else: d.pop(D, None)               # it moved; the rule still holds
             if tgt in self.inline: return r['A']
             return A if r['keepsA'] else r['A']
 
+        def refine_all(f, nz):
+            dk = list(desc)
+            (s2, r2, A2), dead = refine((st + [desc[x] for x in dk], rs, A), f, nz)
+            return s2[:len(st)], r2, A2, dict(zip(dk, s2[len(st):])), dead
+
         for op in self.words[key]['ops']:
             k = op[0]
-            pop = st.pop
+            if frames:                             # how deep the arena went with the last op
+                f = frames[-1]; f['rmax'] = max(f['rmax'], len(st) - f['below'])
+            if k == 'xchg':
+                D = pop().lo                       # Stack effects: a literal is just before Sx
+                rule = self.desc_rule(D, fail)
+                lo, hi = rule.parts[0]
+                if frames and frames[-1]['D'] == D:            # switch out
+                    f = frames.pop()
+                    Q, r = f['Q'], len(st) - f['below']
+                    if Q.lo - 4 * f['rmax'] < lo:
+                        fail('may overflow the arena at %#x: its pointer may be %s on entry, and it '
+                             'goes %d cells deeper, but the rule on %#x allows down to %#x'
+                             % (D, "%#x..%#x" % (Q.lo, Q.hi), f["rmax"], D, lo))
+                    if Q.hi - 4 * f['rmin'] > hi:
+                        fail('may underflow the arena at %#x: it takes %d item(s) that were already '
+                             'on it, but its pointer may be %s on entry, and the rule on %#x '
+                             'allows up to %#x' % (D, -f["rmin"], "%#x..%#x" % (Q.lo, Q.hi), D, hi))
+                    desc[D] = V(Q.lo - 4 * r, Q.hi - 4 * r, Q.tz)
+                    st = f['outer']
+                else:                                          # switch in
+                    Q = desc_value(D, desc)
+                    frames.append({'D': D, 'Q': Q, 'outer': st, 'below': 0, 'rmin': 0, 'rmax': 0})
+                    st = []
+                continue
+            if k == 'fetch' and st and st[-1].const() and st[-1].lo in self.descs:
+                D = pop().lo
+                if any(f['D'] == D for f in frames):
+                    fail('reads %#x, the descriptor cell of an arena that is switched in: it holds '
+                         'the way back, not the arena\'s pointer' % D)
+                st.append(desc_value(D, desc))
+                continue
             if k == 'lit': st.append(K(op[1]))
             elif k == 'dup': a = pop(); st += [a, a]
             elif k == 'drop': pop()
@@ -552,34 +654,34 @@ class Checker:
             elif k in ('emitc', 'comma', 'complit', 'compchar'): pop()
             elif k in ('key', 'sysvars', 'defn', 'addr'): st.append(FULL())
             elif k == 'ret':
-                exits.append((list(st), A)); break
+                exits.append((list(st), A, dict(desc))); break
             elif k in ('call', 'tj', 'tjz'):
                 tgt = op[1]
                 if k == 'tjz':
                     f = pop()
-                    (jst, _, jA), jdead = refine((st, rs, A), f, False)
+                    jst, _, jA, jd, jdead = refine_all(f, False)
                     if not jdead:                            # the jump side
                         into(tgt, jst, 'jumps to', jA)
                         if tgt == key: back.append((list(jst), jA))
                         elif effects[tgt] != DIVERGES:
-                            jst = list(jst); a2 = after(tgt, jst, jA); exits.append((jst, a2))
-                    (st, rs, A), dead = refine((st, rs, A), f, True)
+                            jst = list(jst); a2 = after(tgt, jst, jA, jd); exits.append((jst, a2, jd))
+                    st, rs, A, desc, dead = refine_all(f, True)
                     if dead: break                          # can't fall through
                     continue
                 into(tgt, st, 'calls' if k == 'call' else 'jumps to', A)
                 if tgt == key: back.append((list(st), A))
                 if k == 'tj':
                     if tgt != key and effects[tgt] != DIVERGES:
-                        A = after(tgt, st, A); exits.append((list(st), A))
+                        A = after(tgt, st, A, desc); exits.append((list(st), A, dict(desc)))
                     break
                 if effects[tgt] == DIVERGES: break
-                A = after(tgt, st, A)
+                A = after(tgt, st, A, desc)
             elif k == 'exec':
                 fail("'X' can't be checked yet (needs Law 6)")
             else:
                 fail('unknown op %r' % (k,))
 
-        for ex, _ in exits:                                  # output contract
+        for ex, _a, _d in exits:                             # output contract
             for (side, j), rule in con.items():
                 if side == 'out' and not rule.meets(ex[-1 - j]):
                     fail('output %d may be %r, but the contract says %s'
@@ -587,17 +689,23 @@ class Checker:
         o = effects[key][1] if effects[key] != DIVERGES else 0
         outs = []
         for j in range(o):
-            vs = [ex[-1 - j] for ex, _ in exits]
+            vs = [ex[-1 - j] for ex, _a, _d in exits]
             if not vs: outs.append(FULL()); continue
             v = vs[0]
             for x in vs[1:]: v = join(v, x)
             outs.append(v)
-        keepsA = all(a is not None and a.id == ('A0', key) for _, a in exits)
+        keepsA = all(a is not None and a.id == ('A0', key) for _, a, _d in exits)
         if key in self.keep and not keepsA:                  # a:keep: A as it was found
             fail('is tagged a:keep, but it may leave A changed')
         Aout = exits[0][1] if exits else FULL()
-        for _, a in exits[1:]: Aout = join(Aout, a)
-        return {'outs': outs, 'A': Aout, 'back': back, 'keepsA': keepsA}
+        for _, a, _d in exits[1:]: Aout = join(Aout, a)
+        dout = {}                                            # descriptor cells known on every exit
+        for D in (exits[0][2] if exits else {}):
+            if all(D in d for _, _a, d in exits):
+                v = exits[0][2][D]
+                for _, _a, d in exits[1:]: v = join(v, d[D])
+                dout[D] = v
+        return {'outs': outs, 'A': Aout, 'back': back, 'keepsA': keepsA, 'desc': dout}
 
 
 def check(h, roots=None, decls=None, machine=None):
@@ -620,20 +728,26 @@ def check(h, roots=None, decls=None, machine=None):
     from decl_table import decls_for
     prog = program(h)
     tab = decls_for(decls if decls is not None else prog, RangeLawError)   # declarations first
-    effects = check_effects(prog, tab)               # Law 1
+    arenas = {}
+    effects = check_effects(prog, tab, arenas)       # Law 1
     term, _obl = check_term(prog, tab)               # Law 3; its rec:N obligations are discharged here
+    try:                                             # Law 2's peaks, for calls made inside an arena
+        from depth_check import peaks as depth_peaks, DepthLawError
+        peaks = depth_peaks(prog, tab)
+    except DepthLawError:
+        peaks = None
     if machine is None and not isinstance(h, list): machine = h
-    c = prepare(prog, tab, effects, term, machine)
+    c = prepare(prog, tab, effects, term, machine, peaks, arenas)
     info = {w['key']: check_one(c, w['key']) for w in prog}
     return info, sorted(c.obligations)
 
 
-def prepare(prog, tab, effects, term, machine=None):
+def prepare(prog, tab, effects, term, machine=None, peaks=None, arenas=None):
     """The program-wide part of Law 4, run on every build: memory rules and
     starting values (in Checker), rec N bounds on inputs, starting values
     against the machine, and which parts are analysed inline. Returns the
     Checker; check_one then checks words one at a time."""
-    c = Checker(prog, effects, term, tab)
+    c = Checker(prog, effects, term, tab, peaks, arenas)
     # rec N bounds recursion only for small enough inputs (Law 3's `needs`).
     # Every word is safe from any input its declaration allows, so that bound
     # must be in the declaration's own input rule; then every caller, the

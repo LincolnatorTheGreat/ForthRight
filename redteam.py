@@ -59,12 +59,25 @@ KNOWN_GAPS = [
     'Code run at top level while a source loads is not checked; only definitions are.',
     'The compiler (stage A, stage B) is untrusted: it may produce bad code, and the laws must '
     'catch that, but a compiler crash on strange input is not a law failure.',
+    'Arenas (Sx): law1.hal, the HAL Law 1 checker, refuses Sx for now, so crosscheck shows a '
+    'disagreement on any program using it; that is expected. Arena reads at a computed index '
+    'are not claimed safe beyond the arena\'s own memory (Law 5).',
 ]
 
 
 # ---- loading -------------------------------------------------------------------------
 def stage_b():
     return open(os.path.join(HERE, 'stageB.fs')).read()
+
+
+def snapshot_version():
+    """The snapshot holds model objects and compiled checkers: it is stale when
+    the model, the HAL checker or the declaration system changes."""
+    import hashlib
+    h = hashlib.sha256()
+    for f in ('hal_model.py', 'law1.hal', 'decl.fs', 'parts.fs', 'stageB.fs'):
+        h.update(open(os.path.join(HERE, f), 'rb').read())
+    return h.hexdigest()
 
 
 def prepare():
@@ -75,7 +88,7 @@ def prepare():
     h = forth(B)
     decl_forth_harness.system(); law1_hal_harness.checker()
     with open(SNAPSHOT, 'wb') as f:
-        pickle.dump((B, h, decl_forth_harness._sys, law1_hal_harness._loaded), f)
+        pickle.dump((B, h, decl_forth_harness._sys, law1_hal_harness._loaded, snapshot_version()), f)
     return 'snapshot saved: %d definitions' % len(h.defs)
 
 
@@ -90,7 +103,7 @@ def base():
         _loaded_snapshot[0] = True
         with open(SNAPSHOT, 'rb') as f:
             snap = pickle.load(f)
-        if snap[0] == B:
+        if snap[0] == B and len(snap) > 4 and snap[4] == snapshot_version():
             forth_harness._snap[B] = snap[1]
             if len(snap) > 2:
                 import decl_forth_harness, law1_hal_harness
@@ -185,6 +198,10 @@ def entry_of(h, lang, word, names):
 def call(h, lang, word, inputs, step_limit, names):
     """Push the inputs, call the word once, and report."""
     n, entry = entry_of(h, lang, word, names)
+    try:                                   # arena bounds, so the model stops on an overflow
+        import arena; arena.limits(h)
+    except Exception:
+        pass
     base_d, base_r = h.depth(), h.rdepth()
     below = stack(h)
     for x in inputs: h.push(x & M32)

@@ -56,6 +56,13 @@ class HAL:
         self.mem = bytearray(MEMSIZE)
         self.W = self.A = 0
         self.PSP, self.RSP = PS0, RS0
+        # The current data stack's bounds: the main stack, or an arena switched
+        # in by Sx. arena_limits maps a descriptor cell to its arena's (lo, top);
+        # it is filled by a test harness from the declarations (arena.py). An
+        # arena with no known limits is bounded only by data space.
+        self.slo, self.stop = PS_LO, PS0
+        self.switched = []           # descriptors of the arenas switched in, innermost last
+        self.arena_limits = {}
         self.peak = self.rpeak = 0   # deepest each stack has been (for Law 2 tests)
         self.steps, self.step_limit = 0, None   # for Law 3 tests
         self.code = []               # main code space (append-only)
@@ -94,16 +101,18 @@ class HAL:
         self.mem[a:a + 4] = (v & M32).to_bytes(4, 'little')
 
     # ---- stacks: W is top, PSP points at second item -----------------
-    def depth(self): return (PS0 - self.PSP) // 4
+    def depth(self): return (self.stop - self.PSP) // 4       # of the current stack
     def rdepth(self): return (RS0 - self.RSP) // 4
 
     def need(self, k):
-        if self.depth() < k: raise SpecViolation('stack underflow')
+        if self.depth() < k:
+            raise SpecViolation('arena underflow' if self.switched else 'stack underflow')
 
     def push(self, v):
-        if self.PSP - 4 < PS_LO: raise SpecViolation('stack overflow')
+        if self.PSP - 4 < self.slo:
+            raise SpecViolation('arena overflow' if self.switched else 'stack overflow')
         self.PSP -= 4; self.st32(self.PSP, self.W); self.W = v & M32
-        self.peak = max(self.peak, self.depth())
+        if not self.switched: self.peak = max(self.peak, self.depth())
 
     def pop(self):
         self.need(1)
@@ -430,7 +439,33 @@ class HAL:
         if b == 0: raise SpecViolation('division by zero')
         self.push(a % b); self.push(a // b)
 
-    def x_depth(self): self.push(self.depth())
+    def x_depth(self):
+        if self.switched: raise SpecViolation('Sd while an arena is switched in')
+        self.push(self.depth())
+
+    def x_xchg(self):
+        """( D -- ) exchange the data-stack pointer with the cell at D.
+        The current stack is put entirely into memory first (W spilled below
+        it), so a stack that isn't current is just a pointer to its top item's
+        cell. Then PSP and the cell trade places, and W is reloaded from the
+        stack now current. The same operation switches into an arena and back."""
+        D = self.pop()
+        if self.PSP - 4 < self.slo:
+            raise SpecViolation('arena overflow' if self.switched else 'stack overflow')
+        self.PSP -= 4; self.st32(self.PSP, self.W)            # spill W
+        self.chk(D, 4, True)
+        q = self.ld32(D); self.st32(D, self.PSP); self.PSP = q
+        if self.switched and self.switched[-1] == D:         # back to the stack before it
+            self.switched.pop()
+        else:
+            self.switched.append(D)
+        if self.switched:
+            self.slo, self.stop = self.arena_limits.get(self.switched[-1], (DATA_LO, DATA_HI))
+        else:
+            self.slo, self.stop = PS_LO, PS0
+        if not (self.slo <= self.PSP and self.PSP + 4 <= self.stop):
+            raise SpecViolation('Sx loads a stack pointer outside its stack: %#x' % self.PSP)
+        self.W = self.ld32(self.PSP); self.PSP += 4           # reload W
     def x_umdivmod(self):            # ( lo hi d -- rem quot )  64 / 32 bits
         d = self.pop(); hi = self.pop(); lo = self.pop()
         if d == 0: raise SpecViolation('division by zero')
@@ -554,7 +589,7 @@ SIMPLE = {
     '+': 'add', '-': 'sub', '@': 'fetch', '!': 'store', '=': 'eq', '<': 'ult',
     'X': 'exec',
     # S stack
-    'Sn': 'nip', 'Sd': 'depth', 'Sr': 'rfetch',
+    'Sn': 'nip', 'Sd': 'depth', 'Sr': 'rfetch', 'Sx': 'xchg',
     # N numbers
     'N*': 'mul', 'Nm': 'umstar', 'Nc': 'umplus', 'N/': 'umod', 'Nd': 'umdivmod',
     # L logic and bits
@@ -597,7 +632,7 @@ OPCODES = ['dup', 'drop', 'swap', 'over', 'nip', 'tor', 'fromr', 'rfetch',
            'key', 'emitc', 'exec', 'comma', 'sysvars', 'defn', 'complit', 'compref',
            'compchar', 'note',
            'depth', 'umdivmod', 'rotl', 'rotr', 'clz', 'wfetch', 'wstore', 'cfetcha', 'cstorea',
-           'fetchat', 'storeat', 'adda']
+           'fetchat', 'storeat', 'adda', 'xchg']
 OPCODE = {n: i for i, n in enumerate(OPCODES)}
 assert set(OPCODES) == set(SIMPLE.values())
 

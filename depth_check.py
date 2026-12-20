@@ -63,8 +63,22 @@ def word_peaks(ops, name, entry, tags, effects, known):
     d = r = 0
     P = Rp = 0
     S = Sr = None                                  # heights at self-call sites
+    switched, prev = [], None                      # arenas switched in: [(D, d before)]
     for op in ops:
         k = op[0]
+        if k == 'xchg':                            # Stack effects has checked the pairing.
+            D = prev[1]                            # While an arena is in, ops move the
+            if switched and switched[-1][0] == D:  # arena, not this stack; the arena's
+                d = switched.pop()[1]              # depth is checked by Value ranges.
+            else:
+                switched.append((D, d - 1)); P = max(P, d)   # the literal; the spill reuses its cell
+            prev = op; continue
+        prev = op
+        if switched:
+            if k == 'tor': r += 1; Rp = max(Rp, r)
+            elif k == 'fromr': r -= 1
+            elif k == 'call': Rp = max(Rp, r + 1 + known[op[1]][1])
+            continue
         if k in OP:
             i, o = OP[k]
             d = d - i + o

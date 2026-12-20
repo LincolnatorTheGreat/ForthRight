@@ -185,6 +185,7 @@ def from_json(j):
     e = j['effect']
     c = dict(j, hash=bytes.fromhex(j['hash']), checker=bytes.fromhex(j['checker']),
              effect=Diverges(e['diverges']) if isinstance(e, dict) else tuple(e), peaks=tuple(j['peaks']))
+    c['arenas'] = dict(j['arenas'], enters=list(j['arenas']['enters']))
     t = dict(j['term'])
     for k in ('rule', 'needs'):
         if t.get(k) is not None: t[k] = tuple(t[k])
@@ -222,8 +223,10 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
     chash = chash or checker_hash()
     tab = decls_for(decls if decls is not None else prog, StackLawError)   # read once for all laws
     mem = memory_hash(tab)
+    from stack_check import ArenaUse
     hashes, certs = {}, {}
     effects, peaks, info, obligations = {}, {}, {}, []
+    arenas = {}                                      # each word's ArenaUse, for re-entry checks
     rechecked = set()
     for w in prog:                                   # Laws 1-3
         key = w['key']
@@ -234,24 +237,26 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
             rechecked.add(key)
             name = label(w)
             mine = []
-            e = l1_word(w['ops'], name, key, tab.effect(key), effects)
+            e = l1_word(w['ops'], name, key, tab.effect(key), effects, arenas)
             effects[key] = e
             p = l2_word(w['ops'], name, key, tab.tags(key), effects, peaks)
             peaks[key] = p
             t = l3_word(w['ops'], name, key, tab.tags(key), effects, info, mine)
             cert = {'format': CERT_FORMAT, 'hash': hsh, 'checker': chash, 'effect': e, 'peaks': p,
+                    'arenas': {'enters': sorted(arenas[key].enters), 'depth': arenas[key].depth},
                     'term': {k: v for k, v in t.items() if k != 'name'}, 'obligations': mine,
                     'range': None,
                     'cites': {'declaration': w['comment'], 'witnesses': witnesses(w['comment']),
                               'callees': callees(w, hashes), 'memory': None}}
         effects[key] = cert['effect']; peaks[key] = cert['peaks']
+        arenas[key] = ArenaUse(cert['arenas']['enters'], cert['arenas']['depth'])
         info[key] = dict(cert['term'], name=label(w))
         certs[key] = cert
 
     if upto < 4:
         for w in prog: store.put(certs[w['key']])
         return hashes, certs, len(rechecked), [o for w in prog for o in certs[w['key']]['obligations']]
-    c = prepare(prog, tab, effects, info, machine)   # Law 4, program-wide part
+    c = prepare(prog, tab, effects, info, machine, peaks, arenas)   # Law 4, program-wide part
     for w in prog:                                   # Law 4, word by word
         key, cert = w['key'], certs[w['key']]
         r = cert['range']

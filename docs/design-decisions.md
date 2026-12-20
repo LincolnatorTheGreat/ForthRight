@@ -419,3 +419,9 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Principle:** every addition to the trusted foundation must be something a library cannot provide. The laws check what a library generates, so libraries never need trust.
 - **Structs:** a library, laid out as a structure of arrays; field rules are ordinary contiguous memory rules. Strided memory rules are not added unless a real need appears.
 - **Arenas, proposed minimal design (stack-arenas-study.md §11):** an arena is a `BUFFER:`, a descriptor `VARIABLE` and a memory rule on it, built by a library `ARENA:`. The depth range is that memory rule. The foundation adds one exchange operation, pairing and current-stack tracking in Stack effects, arena-pointer checks in Value ranges using the existing memory rules, and an entered-arenas set against re-entry.
+
+### Arenas built (2026-12-19, stack-arenas-study.md §11, §13)
+- **`Sx` (opcode 55) exchanges PSP with a descriptor cell.** The minimal design is built across the model, Stack effects, Max stack depth, Termination and Value ranges, with certificates carrying each word's arena use.
+- **An arena's pointer rule is an ordinary memory rule on its descriptor cell.** Overflow and underflow are checked against it, and room is tested by reading the cell before switching in.
+- **Left for later:** unguarded filling loops (needs pass counts), the `ARENA:` library word, `Sx` in law1.hal and in the witness tool.
+- **The red-team snapshot** now records the versions of the model and the Forth checkers, so a stale snapshot is rebuilt rather than loaded.

@@ -134,6 +134,7 @@ def check_word(ops, name, entry, tags, effects, info, obligations, propose=None)
     want_dec = d - 1 if d else None
 
     stack = [('in', p) for p in range(K - 1, -1, -1)]   # stack[-1] = top at entry
+    switched = []                  # arenas switched in: [(D, the stack it came from)]
     rs, guards = [], []
     loops, recs = [], []           # (stack snapshot, guards) at each self-reference
     may_not_finish = False
@@ -141,13 +142,22 @@ def check_word(ops, name, entry, tags, effects, info, obligations, propose=None)
     def opq():
         fresh[0] += 1; return ('opq', fresh[0])
     def pop():
-        if not stack: fail('uses more than %d stack inputs' % K)
+        if not stack:
+            if switched: return opq()          # an item already on the arena
+            fail('uses more than %d stack inputs' % K)
         return stack.pop()
 
     result = {'finishes': True, 'measure': None, 'rule': None, 'max_levels': None,
               'rec': None, 'name': name}
     for op in ops:
         k = op[0]
+        if k == 'xchg':                # Stack effects has checked the pairing
+            D = pop()[1] if stack and stack[-1][0] == 'c' else None
+            if switched and switched[-1][0] == D:
+                stack = switched.pop()[1]
+            else:                      # an arena's items are unknown here
+                switched.append((D, stack)); stack = []
+            continue
         if k == 'lit': stack.append(C(op[1]))
         elif k == 'dup': a = pop(); stack += [a, a]
         elif k == 'drop': pop()

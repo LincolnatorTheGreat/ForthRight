@@ -181,7 +181,7 @@ At a call, the caller's running count adds the callee's *before*. If the callee 
 11. **Threads own arenas.** An arena may be reachable by only one thread at a time (footprints enforce it); sharing goes only through declared shared regions under the interference law. Handing an arena to another thread transfers ownership, which is checked, not shared.
 12. **Interrupt entry on each port.** A handler must not touch the interrupted stack before switching away, and W (the cached top of stack) has to be saved somewhere. That needs a reserved register or scratch cell per port, a detail for the emitter proofs.
 
-## 11. The minimal design (proposed 2026-12-19)
+## 11. The minimal design (decided and built 2026-12-19)
 
 The rule for the foundation is to add only what a library can't do, because everything added is trusted. Most of the arena design turns out to be library work on top of things we already have.
 
@@ -209,3 +209,29 @@ The depth range is that memory rule, written as a range of stack-pointer values.
 - **The interleaved layout (an array of structs)** would need either memory rules with a stride, or tracking address residues like "8i+4" in Value ranges. Both add trusted code for no gain in what a program can express. So it's not added unless a real need appears (memory-mapped device registers are the likeliest one).
 - **Records in an arena:** one arena per field, or a record pushed as a fixed group of cells.
 - **Links between records are indexes, not addresses,** so Value ranges can check them (`i:0..15`).
+
+## 13. Built (2026-12-19)
+
+- **`Sx`, opcode 55, in the model** (`hal_model.py`). It spills W, swaps PSP with the descriptor cell, and reloads W. The model tracks which stack is current for its own bounds checks. `arena.py` reads each arena's bounds from the rule on its descriptor cell, so test runs stop on an arena overflow or underflow (`limits(h)`, also used by the red-team `attack` tool).
+- **Layout:** the pointer addresses the top item's cell. The empty arena's pointer is the rule's high end, and that cell is the bottom slot W spills into. An arena whose rule is `lo..hi` has cells `lo .. hi+3`. A region that pushes n items needs the pointer at least `lo + 4(n+1)` on entry: the extra cell is the descriptor literal pushed just before switching out.
+- **Stack effects** (`stack_check.py`):
+  - `lit D` must come just before `Sx`;
+  - switch-ins and switch-outs pair up innermost first, with no exit, jump or self-call while switched in;
+  - `Sd` is refused while switched in, directly or through a callee;
+  - a callee that enters an arena already switched in is refused.
+  
+  Each word's `ArenaUse` (arenas entered, uses `Sd`) is combined up the call graph and kept in its certificate.
+- **Max stack depth** (`depth_check.py`): operations inside a region count against the arena, not the stack it came from. The return stack is shared, so it is still counted.
+- **Termination** (`term_check.py`): an arena's items are opaque values.
+- **Value ranges** (`range_check.py`):
+  - on entry, the arena's pointer is the value known for its descriptor cell: read from the cell's rule, or narrowed by a test on a value read from it;
+  - the region's lowest and highest depth relative to entry, callee peaks included, must keep every pointer value inside the rule (*may overflow the arena …*, *may underflow …*);
+  - on switching out, the word knows the new pointer.
+  
+  An IF part receives what its caller knows, so `D @ limit < IF switch in … switch out THEN` works. The descriptor cell can't be stored to (*only Sx may write it*), or read while its arena is switched in (*holds the way back*). A descriptor without a rule is refused.
+- **Not yet:**
+  - filling an arena in an unguarded loop: each pass must test for room, since the pass count isn't used yet;
+  - the `ARENA:` library word;
+  - law1.hal (the HAL Law 1 checker), which refuses `Sx` for now;
+  - the witness tool, which doesn't know `Sx`.
+- **Tests:** `test_arena.py`. The model switches arenas and keeps each one's items. Pairing, re-entry and `Sd` are refused. Unguarded pushes and pops are refused, guarded ones accepted. A guard one cell short is refused, and a callee's peak counts. Two pushes in a row need room for two. Three items move between arenas with their order kept, checked in the model. A nested switch through two inline parts passes, and a guard on the inner arena that's too weak is refused. Forty guarded pushes in the model never overflow, while the unguarded push overflows. Arena use survives the certificate store, and re-entry is caught through a reused certificate.
