@@ -32,7 +32,7 @@ HALforth is the **only hand-written HAL in the Forth system**. It's a deliberate
 | Part | How |
 |---|---|
 | Tokenizer | reads one character at a time with `I`. Blank = space, tab, CR, LF. The end of input sets a flag. |
-| Dictionary | a linked list of entries in data space, with its own heap pointer. An entry holds: link, code address, flags (immediate, inline, inline-only), raw HAL text address and length, name. Lookup is a linear search, newest first. |
+| Dictionary | a linked list of entries in data space, laid down at `here`, the data-space pointer. An entry holds: link, code address, flags (immediate, inline, inline-only), raw HAL text address and length, name. Lookup is a linear search, newest first. |
 | Numbers | built without branches from `select`. A digit's value is computed for each possible base in one pass. |
 | Interpreting a word | runs it with `X`. A number is pushed. |
 | Compiling a word | a normal word gets a call (`Z`). An inline word has its raw HAL **replayed** into the definition through `` ` ``, with `#hex` turned into `C` literals. An immediate word runs. A number is compiled with `C`. |

@@ -493,3 +493,8 @@ Today the Python model plays the seed and the HAL translator.
 - **The pass's stack lives inside the table:** while an opener is open, its closer cell links to the opener outside it, and $7105c holds the innermost. Openers left open at the end get the closing `;`, which is what the old scans returned.
 - **Why:** `prepare` called `close` on every item, so a definition cost length × nesting to emit. Emitting is still bottom-up (every jump goes to a word that already exists), so the whole definition must still be read first; only the finding is now linear.
 - **Effect:** compiling ForthRight takes 4.8M HAL operations (6.9M before), and with decl.fs 9.5M (18.8M before). The WHILE and OF scans in `hw` and `cs` remain; each covers only its own structure.
+
+## 2026-12-19: "heap" renamed to data space and `here`
+
+- **Decision:** the pointer at $7000c is `here`, the data-space pointer, and ForthRight's `hp` and `hp-c,` are now `dp` and `c,`. `dp` holds `here`, as in fig-Forth: standard `HERE` returns the address itself, so naming the cell `here` would mislead. Docs and comments say "data space", not "heap".
+- **Why:** it was never a heap. It's one pointer that only moves up; nothing is allocated at run time or freed, which is the memory model the arena decision chose. "Heap" suggested an allocator we deliberately don't have. (The arena study's "heap" means a real heap, the thing we rejected, so it stays.)

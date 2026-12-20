@@ -19,7 +19,7 @@ def system():
     if _sys is None:
         from build_cache import translated
         _sys = translated(HALFORTH + PRIMS + B + D + P)
-        assert _sys.ld32(0x7000c) < LOG, 'the heap has grown into the log copy'
+        assert _sys.ld32(0x7000c) < LOG, 'data space has grown into the log copy'
     return copy.deepcopy(_sys)
 
 

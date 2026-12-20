@@ -18,7 +18,7 @@
 
   Variables at $70000 + offset, through v:
     0 state, 1 while compiling   4 newest dictionary entry   8 token length
-    c heap pointer   10 error seen   14 end of input   18 number ok
+    c dp: here, the data-space pointer   10 error seen   14 end of input   18 number ok
     20 note length   28 number value   2c minus sign   30 number base
     34 number index   38 in a literal, while replaying raw HAL   3c literal value
     40 unread: when set, the next word gives back the token already read
@@ -207,7 +207,7 @@ B
 :ll ([ a n -- ]) $00000000 $00000038 vv !  hh  $00000038 vv @ Uqq 5 ;
 E
 
-( collect raw HAL tokens up to ;hal0 at the heap, and note where they are )
+( collect raw HAL tokens up to ;hal0 at here, and note where they are )
 B
 :aa ([ -- ]) $00070100 $0000000L vv @ $00000008 vv @ yy  $0000000L vv @ $00000008 vv @ + " $00000020 % MB $00000001 + $0000000L vv ! ;
 :hh ([ -- f ]) $00000000 ;

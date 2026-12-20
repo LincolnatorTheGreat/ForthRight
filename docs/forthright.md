@@ -120,7 +120,7 @@ The tests cover all of these, and the compiled words pass Laws 1–3, with Law 1
 ```
 - **Each makes an inline word whose raw HAL is a single literal,** so a constant's value, or a variable's or buffer's address, is compiled straight into the caller with no call.
 - **The stack comment `( -- n )` is written for it automatically.** Each also gets a callable copy for the prompt.
-- **`VARIABLE` and `BUFFER:` take their memory from the heap,** aligned to whole cells.
+- **`VARIABLE` and `BUFFER:` take their memory from data space,** at `here`, aligned to whole cells. `here` only moves up: nothing is ever freed, so there is no heap.
 - **Both take their starting value from the stack:** `5 VARIABLE d` starts at 5. `0 16 BUFFER: buf` fills all 16 bytes' cells with 0, so the stack picture is `( v n -- )`. Making sure the right value is there is the programmer's job. With nothing on the stack, it's a stack underflow. Once prompt lines are checked, Law 1 will report it before the line runs. This differs from standard Forth, where `VARIABLE` takes nothing and `BUFFER:` takes only a size.
 - **They take an optional list of memory rules** for Law 4, in parentheses after the name: `5 VARIABLE d ([ 1..10 ])`, `0 8 BUFFER: ptrs ([ cell ])`. See §6a.
 - **Written with ForthRight's own `:`.** These are the first ForthRight words that don't need the tail-call bootstrap style.

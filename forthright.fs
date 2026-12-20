@@ -334,37 +334,37 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
   words -- and numbers. Their raw HAL is joined into this word's own raw HAL,
   so it is inlined wherever it is used, like a hal0 word. It is also compiled
   once as a callable word, which carries its stack comment for the checkers. )
-:0 hp       ([ -- a ]) $7000c ;0
-:0 hp-c,    ([ c -- ]) hp @ c!  hp @ 1 + hp ! ;0
-:0 bytes,   ([ a n -- ]) dup U0 p-exit  over c@ hp-c,  swap 1 + swap 1 -  J0 bytes, ;0
+:0 dp       ([ -- a ]) $7000c ;0  ( holds here, the data-space pointer )
+:0 c,       ([ c -- ]) dp @ c!  dp @ 1 + dp ! ;0
+:0 bytes,   ([ a n -- ]) dup U0 p-exit  over c@ c,  swap 1 + swap 1 -  J0 bytes, ;0
 :0 hexch    ([ d -- c ]) dup 10 u< >r dup 48 + swap 87 + r> select ;0
-:0 hx       ([ n c -- ]) dup U0 p-exit  over over 1 - 4 * rshift 15 and hexch hp-c,  1 -  J0 hx ;0
-:0 num,     ([ n -- ]) 36 hp-c,  8 hx  32 hp-c, ;0
+:0 hx       ([ n c -- ]) dup U0 p-exit  over over 1 - 4 * rshift 15 and hexch c,  1 -  J0 hx ;0
+:0 num,     ([ n -- ]) 36 c,  8 hx  32 c, ;0
 0 header ;HAL    latest @ $71044 !
 :0 hl-num   ([ -- ]) number U0 h-bad num, ;0
 :0 hl-nf    ([ zero -- ]) drop hl-num ;0
 :0 hl-bad   ([ en -- ]) drop error ;0
-:0 hl-word  ([ en -- ]) dup flags 2 and U0 hl-bad  dup 12 + @ swap 16 + @ bytes,  32 hp-c, ;0
+:0 hl-word  ([ en -- ]) dup flags 2 and U0 hl-bad  dup 12 + @ swap 16 + @ bytes,  32 c, ;0
 :0 hl-tok   ([ -- ]) find dup U0 hl-nf hl-word ;0
 :0 hl-step  ([ -- ]) paren? U0 hl-tok skip-comment ;0
 :0 hl-end?  ([ -- f ]) find $71044 @ = ;0
 :0 hl-loop  ([ -- ]) word eof? 0 = U0 eof-err  hl-end? 0 = U0 noop  hl-step  J0 hl-loop ;0
 :0 HAL:  ([ -- ]) 2 header  decl-text  begin-def latest @ 4 + !  note decl,
-   hp @ latest @ 12 + !  hl-loop  hp @ latest @ 12 + @ - latest @ 16 + !
-   hp @ 3 + 3 invert and hp !
+   dp @ latest @ 12 + !  hl-loop  dp @ latest @ 12 + @ - latest @ 16 + !
+   dp @ 3 + 3 invert and dp !
    latest @ compile,  ret, ;0
 
 ( ---- CONSTANT VARIABLE BUFFER: ----
   Each makes an inline word whose raw HAL is one literal, so using it costs
   nothing: the value or address is compiled straight into the caller. The
   stack comment, -- n, is written for it. VARIABLE and BUFFER: take their
-  memory from the heap, aligned to whole cells; fresh memory is zero.
-  From here on, ForthRight's own colon is used. )
+  memory from data space, at here, aligned to whole cells; fresh memory is zero.
+  From dp on, ForthRight's own colon is used. )
 : note-n  ([ -- ]) 32 $70200 c!  45 $70201 c!  45 $70202 c!  32 $70203 c!  110 $70204 c!  5 $70020 ! ;
 : const,  ([ n -- ]) 2 header  note-n  begin-def latest @ 4 + !  note decl,
-   hp @ latest @ 12 + !  num,  hp @ latest @ 12 + @ - latest @ 16 + !
-   hp @ 3 + 3 invert and hp !  latest @ compile,  ret, ;
-: allot     ([ n -- a ]) 3 + 3 invert and  hp @ 3 + 3 invert and  dup >r + hp !  r> ;
+   dp @ latest @ 12 + !  num,  dp @ latest @ 12 + @ - latest @ 16 + !
+   dp @ 3 + 3 invert and dp !  latest @ compile,  ret, ;
+: allot     ([ n -- a ]) 3 + 3 invert and  dp @ 3 + 3 invert and  dup >r + dp !  r> ;
 : CONSTANT  ([ n -- ]) const, ;
 : var,      ([ n -- a ]) allot dup const, ;
 
@@ -453,7 +453,7 @@ HAL: 1- ([ n -- n ]) 1 - ;HAL
   if it were a word: the data stack at the top of the pass, and what the loop
   leaves. In a FOR pass the count is on the return stack, so it isn't written.
       0 swap FOR, then the declaration  s:0..100 -- s , then r@ + NEXT
-  The loop helper's declaration is made from it here. For FOR the count is
+  The loop helper's declaration is made from it dp. For FOR the count is
   added on both sides, on top, with  dec 1 ; every loop gets  part , and a
   BEGIN loop  forever  or  may-end  later. The rules are copied, never read.
   The text is built at $70700, its length at $71098, and kept at $71090. )
