@@ -34,8 +34,8 @@ def forth_on(base, src):
     exactly as if it had followed in the same stream."""
     import copy
     if base not in _snap:
-        from build_cache import translated               # shared on disk by every process
-        h0 = translated(HALFORTH + PRIMS + base)
+        from build_cache import layered               # shared on disk by every process
+        h0 = layered(HALFORTH + PRIMS, base)
         h0.forth_first = STAGE_A_DEFS
         _snap[base] = h0
     if len(src) > 2000:                                   # a whole source file: cached on disk too

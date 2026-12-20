@@ -17,8 +17,8 @@ def system():
     """Forthright with decl.fs and parts.fs loaded, built once and copied for each run."""
     global _sys
     if _sys is None:
-        from build_cache import translated
-        _sys = translated(HALFORTH + PRIMS + B + D + P)
+        from build_cache import layered
+        _sys = layered(HALFORTH + PRIMS, B, D, P)
         assert _sys.ld32(0x7000c) < LOG, 'data space has grown into the log copy'
     return copy.deepcopy(_sys)
 

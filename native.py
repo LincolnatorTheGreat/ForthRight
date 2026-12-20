@@ -43,9 +43,9 @@ def law2_system():
     global _l2
     if _l2 is None:
         import law2_forth_harness as L
-        from build_cache import translated
+        from build_cache import layered
         from forth_harness import HALFORTH, PRIMS
-        h = translated(HALFORTH + PRIMS + L.B + L.D + L.L2 + L2_DRIVER)
+        h = layered(HALFORTH + PRIMS, L.B, L.D, L.L2 + L2_DRIVER)
         assert ''.join(h.out).strip() == '', 'the Law 2 system reported: ' + ''.join(h.out)
         assert h.ld32(0x7000c) < L.BUF, 'data space has grown into the log copy'
         _l2 = (h, entry_of(h, 'l2-native'))

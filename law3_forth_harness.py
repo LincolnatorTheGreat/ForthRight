@@ -31,8 +31,8 @@ def system():
     """Forthright with decl.fs and law3.fs loaded (built once, copied for each run)."""
     global _sys
     if _sys is None:
-        from build_cache import translated
-        _sys = translated(HALFORTH + PRIMS + B + D + L3 + DRIVER)
+        from build_cache import layered
+        _sys = layered(HALFORTH + PRIMS, B, D, L3 + DRIVER)
         assert ''.join(_sys.out).strip() == '', 'loading law3.fs reported: ' + ''.join(_sys.out)
         assert _sys.ld32(0x7000c) < CLS, 'data space has grown into the Law 3 tables'
     return copy.deepcopy(_sys)

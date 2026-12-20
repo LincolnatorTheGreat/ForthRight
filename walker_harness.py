@@ -36,8 +36,8 @@ def wr(h, a, v): h.mem[a:a + 4] = (v & 0xFFFFFFFF).to_bytes(4, 'little')
 def system():
     global _sys
     if _sys is None:
-        from build_cache import translated
-        _sys = translated(HALFORTH + PRIMS + B + D + A + W + DRIVER)
+        from build_cache import layered
+        _sys = layered(HALFORTH + PRIMS, B, D, A, W + DRIVER)
         assert ''.join(_sys.out).strip() == '', 'loading walker.fs reported: ' + ''.join(_sys.out)
         assert _sys.ld32(0x7000c) < SUM, 'data space has grown into the walker tables'
     return copy.deepcopy(_sys)

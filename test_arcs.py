@@ -15,7 +15,7 @@ Also: arcs.fs's own words pass Laws 1-4."""
 import os, random, sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 from forth_harness import forth_on, dictionary_names
-from build_cache import translated
+from build_cache import layered
 from forth_harness import HALFORTH, PRIMS
 
 M = 0xFFFFFFFF
@@ -133,7 +133,7 @@ def system():
     global _sys
     import copy
     if _sys is None:
-        _sys = translated(HALFORTH + PRIMS + B + A)
+        _sys = layered(HALFORTH + PRIMS, B, A)
         assert ''.join(_sys.out).strip() == '', ''.join(_sys.out)
     return copy.deepcopy(_sys)
 
