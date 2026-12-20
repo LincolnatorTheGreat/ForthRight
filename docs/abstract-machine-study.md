@@ -146,7 +146,31 @@ Every step keeps the current checkers as oracles, as the walker was built. Nothi
 
 Steps 2 and 3 replace the step 4 that was paused. Step 6 is where arenas become first-class, with no special cases.
 
-## 11. Open questions
+## 11. law1.hal as a small symbolic root (proposed 2026-12-20)
+
+Most HAL operations are pure functions of the stack:
+- **Shuffles** (`" _ % O Sn { } Sr`) only copy or move cells.
+- **Arithmetic, logic and compares** compute new cells from their inputs, and touch nothing else.
+- **Only a few** touch state outside the two stacks: memory, A, input and output, the `T` operations, `Sx` and `X`.
+
+A word is a composition of operations, so its effect can be composed the same way, and law1.hal can do it with a limited symbolic representation instead of a depth counter.
+
+**A slot map.** A word's effect is a list, one entry per output cell:
+- "input j", meaning passed through unchanged; or
+- "made here", meaning a new value. With an opcode and the entries it came from, this is a small node, as in the walker.
+
+The return stack gets the same kind of list.
+
+**Composition.** Following a call means substituting: each entry of the callee's map that says "input j" is replaced by the caller's entry j. That's one table lookup per slot. Shuffles compose exactly, so `swap swap` is the identity and `over over` is two copies.
+
+**What it gives, from the bottom of the chain, in HAL, with no Python:**
+- the exact stack effect: the list's length, and the highest input it reads;
+- which inputs a word passes through untouched. This is what `a:keep`-style checks and the Termination measure look for ("slot p is input p made smaller");
+- the shape of pure words, as small trees the one-run checker can start from, instead of rebuilding them.
+
+**The op table (§4) then says, per operation:** its slot map (for shuffles), or "k inputs to m new values, opcode n" (for pure operations), or "touches state: kind". That single description drives law1.hal, the translator's emitter table (native-bootstrap.md) and the one-run checker. It's also the most direct form of "simplify and generalize the core HAL": the core is a set of functions on cells, plus a short list of operations with outside effects.
+
+## 12. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
