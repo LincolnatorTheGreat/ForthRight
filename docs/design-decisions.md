@@ -542,3 +542,11 @@ Today the Python model plays the seed and the HAL translator.
 - **Inline parts are walked in place** (later step), replacing the memo and its key.
 - **No Python prototype for the new walker.** It is written directly in Forthright, which also tests the language. Its oracles: the soundness fuzzers that run programs in the model; range_check.py and term_check.py frozen as a regression oracle (whatever they accept, the new walker must accept); hand cases with known answers. Merkle, the witness tool and the red-team harness keep the frozen Python Law 4 until they are switched to the Forthright one.
 - **Notation:** memory regions are `@first..last` (the old `@addr+len` is error 19); `dec` may name its input; `dec [ … ]` is reserved (error 20) for measure formulas. Value rules (`lo..hi`, signed bounds, `cell`, RANGE names) are sets, not formulas, and stay as they are.
+
+## 2026-12-20: Walker design decisions; formulas, notation and the term store
+
+- **Walker:** memory values are nodes (a trailed map of known cells); facts from `and` (≠ 0) and `or` (= 0) for any values, with each operand's own facts; interning by hash with generation stamps and refresh on hit; nodes made after a mark die at release; inline-part frames as in walker-design §9.5.
+- **Formulas in declarations:** `[ … ]` in Forth names (input names, numbers, primitive operations; no stack shuffles), as an output's value `f:[ … ]`, a measure `dec [ … ]`, or a tag `where [ … ]`; `$addr @` reserved for Memory safety.
+- **Storage:** fixed-size records plus one term store of interned postfix nodes in the walker's own layout; an item or tag argument is a range or a formula's root (option C, over a token area or variable-length records).
+- **Formula use is substitution, so it comes with Law 8** (the kernel library). Until then the table stores formulas and the walker reports "needs Law 8".
+- **Why not look into callees:** each word is checked once against its declaration; callers see only the declaration. That keeps certificates incremental, cost linear, and loops free of fixpoints. Facts cross a call only through a declaration (later, an output formula).

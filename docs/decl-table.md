@@ -198,3 +198,21 @@ Step 2 is complete: no checker parses declaration text any more, except law1.hal
 - **A memory region is an inclusive range of byte addresses, `@first..last`,** written like a value range, so one notation covers values and regions. It covers every cell it touches, and may not wrap past zero (error 12). The old `@addr+len` put a small infix formula inside the notation, against the RPN standard for formulas; it is now error 19. `region_convert.py` rewrites old text; the table's records are unchanged, so no checker changed.
 - **`dec` may name its input,** `([ x n:..9 -- y | dec n ])`, as well as give its position (1 = top). The top-most input of that name is meant; the table stores the position as before. Error 8 still covers a word that is neither a name nor a number.
 - **`dec [ … ]` is reserved** (error 20) for measures written as RPN formulas over data, requirement 2 for Memory safety.
+
+## 13. Formulas and the term store (decided 2026-12-20, to build)
+
+**Notation** (Forth names, for readability):
+1. A formula is `[ … ]`, tokens separated by spaces; `]` and `])` stay distinct.
+2. Inside: input names, numbers (`$` hex, `#` decimal), and operations by their primitive names: `+ - * and or xor invert lshift rshift arshift = < u< select`. No stack shuffles: inputs are named, so a formula is a pure expression leaving one value. `0=` is written `0 =`.
+3. Places: an output's value `f:[ … ]` (instead of a range on that item); a measure `dec [ … ]`; a condition on the inputs together, the tag `where [ … ]`.
+4. Names are the inputs (the top-most of a name); `A` is the A register.
+5. Reserved for Memory safety: `$addr @` inside a formula.
+
+```
+: bad? ([ n -- f:[ n 0 = n 100 u< 0 = or ] ]) dup 0 = swap 100 u< 0 = or ;
+: copy ([ src dst n:..4096 -- | where [ src dst u< ] dec n ]) … ;
+```
+
+**Storage, option C:** records keep their fixed sizes, so reading item k is still one multiply and add. Formulas live in one **term store** beside the records: interned postfix nodes, `tag a b`, the walker's own layout (tags: 0 constant, 1 input k, 3 the A register, 16 + opcode an operation; 4 is reserved for memory). An item or a tag argument is either a range or a formula's root node. Chosen over a separate token area (a second, flat format to translate) and over variable-length records (no direct indexing, still flat formulas).
+
+**Use comes with Law 8** (walker-design §9.7): substituting the arguments into a formula is the proof kernel library's job. Until then formulas are parsed and stored, and the walker reports that a declaration needs Law 8 rather than ignoring it.
