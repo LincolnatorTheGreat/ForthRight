@@ -133,7 +133,24 @@ def elf(segs):
     return hdr + ph + body
 
 
+DRIVER_AT = 0x800F0000          # a natively built system's scratch region: free once built
+
+
+def segments_built(b, cases, reset=(DATA_LO, DATA_HI)):
+    """The same, for a system the native translator built (native.Built): its code
+    and memory as they are, the driver in the scratch region, where a jal reaches
+    the entry word."""
+    text = driver_text(b.entry, reset) + '\n' + RUNTIME
+    drv, _ = assemble(text, DRIVER_AT, symbols={'w_%x' % b.entry: b.entry})
+    blob_ = blob(cases)
+    assert DRIVER_AT + len(drv) <= MEM_AT and len(b.code) <= DRIVER_AT - CODE_AT
+    assert BATCH_AT + len(blob_) <= RAM_END, 'the cases need more than the default 128 MB'
+    return [(DRIVER_AT, drv), (CODE_AT, b.code), (MEM_AT, b.mem), (PRISTINE_AT, b.mem), (BATCH_AT, blob_)]
+
+
 def batch_image(h, entry, cases, reset=(DATA_LO, DATA_HI)):
+    if hasattr(h, 'code') and hasattr(h, 'entry') and not hasattr(h, 'translate_all'):
+        return elf(segments_built(h, cases, reset))
     return elf(segments(h, entry, cases, reset))
 
 

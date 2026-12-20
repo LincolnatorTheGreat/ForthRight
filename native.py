@@ -30,6 +30,40 @@ def entry_of(h, name):
 def word32(v): return (v & 0xFFFFFFFF).to_bytes(4, 'little')
 
 
+# ---- systems built natively, from source, by the native translator (tr.hal) ------
+class Built:
+    """A system the native translator built: code (machine $80000000 up to the
+    scratch region) and HAL memory, as the translator left them, and the
+    machine address of the entry word."""
+    def __init__(self, code, mem, entry):
+        self.code, self.mem, self.entry = code, mem, entry
+
+
+def forth_entry(mem, name):
+    """A Forth word's code address, from HALforth's dictionary in memory."""
+    rd = lambda a: int.from_bytes(mem[a:a + 4], 'little')
+    en, want = rd(0x70004), name.encode()
+    while en:
+        if bytes(mem[en + 0x18:en + 0x18 + rd(en + 0x14)]) == want: return rd(en + 4)
+        en = rd(en)
+    raise KeyError(name)
+
+
+def build_native(parts, entry_name):
+    """HALforth and Forth source, translated on the target. -> Built."""
+    import tr_native
+    n = tr_native.translate(''.join(parts))
+    assert n.err == 0 and n.out.strip() == '', ('the native build reported', n.out[-300:])
+    return Built(n.code[:0xF0000], n.mem, forth_entry(n.mem, entry_name))
+
+
+def use_native_build():
+    """Build systems on the target (fast, no Python model) unless NATIVE_FROM_MODEL=1
+    or there is neither QEMU nor a C compiler for rvemu."""
+    import rvc
+    return os.environ.get('NATIVE_FROM_MODEL') != '1' and rvc.available()
+
+
 # ---- Law 2: law2.fs with decl.fs, as law2_forth_harness runs it -------------------
 L2_DRIVER = '''
 : l2-native ([ n -- derr err ew ]) dup dt-n ! $58000 dt-log !  $60000 dt-index ! $62000 dt-recs !
@@ -50,6 +84,15 @@ def law2_system():
         assert h.ld32(0x7000c) < L.BUF, 'data space has grown into the log copy'
         _l2 = (h, entry_of(h, 'l2-native'))
     return _l2
+
+
+def law2_built():
+    """law2.fs with decl.fs, built on the target. -> (Built, its entry)."""
+    import law2_forth_harness as L
+    from forth_harness import HALFORTH, PRIMS
+    b = build_native([HALFORTH + PRIMS, L.B, L.D, L.L2 + L2_DRIVER], 'l2-native')
+    assert int.from_bytes(b.mem[0x7000c:0x70010], 'little') < L.BUF, 'data space has grown into the log copy'
+    return b, b.entry
 
 
 def law2_case(prog_model, effects):
@@ -86,6 +129,8 @@ def run_batch(h, entry, cases, timeout=None):
     """Raw results per case: (stack top first, [cells of each output])."""
     if not cases: return []
     import rvc
+    if not hasattr(h, 'translate_all') and not (have_qemu() or rvc.available()):
+        raise RuntimeError('a natively built system needs QEMU or rvemu')
     if have_qemu() or rvc.available():
         fd, path = tempfile.mkstemp(suffix='.elf')
         try:
@@ -113,6 +158,13 @@ def law3_system():
         T.system()                                   # builds and checks the cached system
         _l3 = (T._sys, entry_of(T._sys, 'l3-native'))
     return _l3
+
+
+def law3_built():
+    import law3_forth_harness as T
+    from forth_harness import HALFORTH, PRIMS
+    b = build_native([HALFORTH + PRIMS, T.B, T.D, T.L3 + T.DRIVER], 'l3-native')
+    return b, b.entry
 
 
 def law3_case(prog_model, effects):
@@ -153,6 +205,14 @@ def walker_system():
         WH.system()
         _wk = (WH._sys, entry_of(WH._sys, 'wk-native'))
     return _wk
+
+
+def walker_built():
+    import walker_harness as WH
+    from forth_harness import HALFORTH, PRIMS
+    b = build_native([HALFORTH + PRIMS, WH.B, WH.D, WH.A, WH.W + WH.DRIVER], 'wk-native')
+    assert int.from_bytes(b.mem[0x7000c:0x70010], 'little') < WH.SUM, 'data space has grown into the walker tables'
+    return b, b.entry
 
 
 def walker_case(prog_model, effects):

@@ -586,3 +586,8 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-20: No Python in the trust chain
 
 - Python (hal_model.py, the prototypes) is an untrusted test oracle only: it may find bugs, never vouch for anything. Nothing in the chain from the HAL seed to the checkers may depend on a Python result, including the first build of the checkers.
+
+## 2026-12-20: The native translator, and Tr kind 3
+
+- tr.hal (portable) and tr-rv32.hal (the RISC-V port) translate HAL natively. The whole checker system now builds on the target in about half a second, the same as the model's build, byte for byte in the log. The native suites use it.
+- `Tr` kind 3 compiles a word's address, logged as a reference; ForthRight's `[']` uses it. Before, `[']` put the port-specific address into the log as a literal.

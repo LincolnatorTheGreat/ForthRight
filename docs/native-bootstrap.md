@@ -43,9 +43,23 @@ What each piece is, in machine terms:
 4. **Fixed point:** native tr.hal translates tr.hal; the code must equal what the cross-emitter made, byte for byte. From then on the translator reproduces itself.
 5. **The seed:** a minimal translator in hand-written machine code (hex), just enough HAL to translate tr.hal. The seed-built translator must equal the self-built one. **Python then leaves the chain.**
 
-## 4. Decisions taken (reversible)
+## 4. Status (2026-12-20)
+
+- **Steps 1–3 done.**
+  - `rvemu.c` runs native suites here: a native walker shard runs in about 5 s.
+  - `tr.hal` and `tr-rv32.hal` translate HALforth, ForthRight, decl.fs, arcs.fs and walker.fs natively in about 0.5 s. The Python model takes 22 s for the same build.
+  - The emission log, data memory (apart from code addresses) and the stack equal the model's. That's `test_tr_native.py`, in the quick suite, with 30 error cases agreeing by code.
+- **The native suites build their systems on the target** (`native.build_native`). native_law2, native_law3 and native_walker no longer need the Python model's build. Their shard 0 still checks native == model, with the model as the oracle. `NATIVE_FROM_MODEL=1` uses the model's build instead.
+- **A change the native build showed was needed:** ForthRight's `[']` compiled a word's address as a plain literal. That put a port-specific number into the emission log, so a word's hash would have differed per CPU. `Tr` gained kind 3: a word's address, logged as a reference, like `'c`. `[']` now uses it.
+- **Next:**
+  - step 4, the fixed point: tr.hal translating itself;
+  - step 5, the hex seed.
+
+## 5. Decisions taken (reversible)
 
 - Code addresses are machine addresses (the spec allows it).
 - The translator writes code space through HAL stores outside data space. It is exempt from Memory safety's data-space rule because it is the emitter, verified with the port, not by the laws.
 - `X` natively includes `fence.i`.
+- Each definition's code starts with a header word, its definition number, just before the entry. The translator uses it to log references by number; the cross-emitter lays out the same.
+- **Preconditions stay unchecked natively,** as everywhere: `Tr` or `X` on an address that isn't a definition is undefined behaviour, which the laws rule out. The model checks them.
 - The cross-emitter builds the first tr.hal image. That's a bootstrap convenience until the seed exists (step 5), never something trusted: the fixed point (step 4) and the seed comparison (step 5) check it.

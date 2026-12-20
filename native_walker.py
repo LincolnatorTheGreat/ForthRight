@@ -21,7 +21,7 @@ if __name__ == '__main__':
         print('skipped: qemu-system-riscv32 is not installed'); sys.exit(0)
     seed, count = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (5, 20000)
     st = collections.Counter()
-    h, entry = native.walker_system()
+    h, entry = (native.walker_built() if native.use_native_build() else native.walker_system())
     todo = []
     for t in range(count):
         if not mine(t): continue

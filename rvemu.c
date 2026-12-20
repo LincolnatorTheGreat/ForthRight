@@ -28,12 +28,13 @@ static uint8_t *mem;
 static uint32_t x[32], pc;
 static int stdin_byte = -2;          /* -2: not read yet; -1: end of input */
 
-/* RVEMU_DUMP=path: on exit, HAL memory (1 MB at 0x80100000) is written there */
+/* RVEMU_DUMP=path: on exit, the first 2 MB of memory (code from 0x80000000,
+   HAL memory from 0x80100000) are written there */
 static void dump(void) {
     const char *p = getenv("RVEMU_DUMP");
     if (!p) return;
     FILE *f = fopen(p, "wb");
-    if (f) { fwrite(mem + 0x100000, 1, 0x100000, f); fclose(f); }
+    if (f) { fwrite(mem, 1, 0x200000, f); fclose(f); }
 }
 
 static void die(const char *what, uint32_t a) {

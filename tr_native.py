@@ -28,7 +28,7 @@ SRC = [os.path.join(HERE, f) for f in ('tr-rv32.hal', 'tr.hal')]
 INPUT_AT = 0x80200000
 MAIN_CODE = 0x80040000
 
-Native = namedtuple('Native', 'err stack log data out')
+Native = namedtuple('Native', 'err stack log data out code mem')
 
 # the model's messages -> the native error codes (tr.hal's header)
 CODES = [
@@ -81,7 +81,8 @@ def translate(text, limit=0):
         open(path, 'wb').write(image(data))
         os.environ['RVEMU_DUMP'] = dump
         out, status = rvc.run_elf(path, limit=limit)
-        mem = open(dump, 'rb').read()
+        whole = open(dump, 'rb').read()
+        code, mem = whole[:0x100000], whole[0x100000:]
     finally:
         os.environ.pop('RVEMU_DUMP', None)
         for p in (path, dump):
@@ -89,9 +90,9 @@ def translate(text, limit=0):
     rd = lambda a: int.from_bytes(mem[a:a + 4], 'little')
     log = mem[LOG_LO:rd(SYSVARS + 8)]
     if out.startswith('E'):
-        return Native(int(out.split()[0][1:], 16), None, log, mem[:LOG_LO], out)
+        return Native(int(out.split()[0][1:], 16), None, log, mem[:LOG_LO], out, code, mem)
     items = [int(t, 16) for t in out.split()]
-    return Native(0, items[::-1], log, mem[:LOG_LO], out)
+    return Native(0, items[::-1], log, mem[:LOG_LO], out, code, mem)
 
 
 def model(text):
@@ -99,9 +100,9 @@ def model(text):
     try:
         h.translate_all()
     except (TranslateError, SpecViolation) as e:
-        return Native(code_of(str(e)), None, None, None, str(e))
+        return Native(code_of(str(e)), None, None, None, str(e), None, None)
     log = bytes(h.mem[LOG_LO:h.ld32(SYSVARS + 8)])
-    return Native(0, stack(h), log, bytes(h.mem[:LOG_LO]), '')
+    return Native(0, stack(h), log, bytes(h.mem[:LOG_LO]), '', None, bytes(h.mem))
 
 
 def compare(text, code_cells=()):
