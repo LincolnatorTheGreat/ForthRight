@@ -1,0 +1,155 @@
+# One Abstract HAL Machine: a Study (2026-12-20)
+
+**Status: proposed, not decided.** Written after step 3 of the walker (walker-design.md §12). Step 4, memory rules, is paused until this is decided.
+
+**The proposal in one line:** every checker becomes one run of the program on the HAL abstract machine (hal-underlayer-spec §3), with nodes in place of numbers. Each law is a check on that one run, not a separate pass with its own picture of the machine.
+
+---
+
+## 1. Why: dependencies that pile up
+
+Each law was built as its own pass, each with its own model of the machine:
+
+| Checker | Its model of the machine |
+|---|---|
+| Stack effects (`law1.hal`) | a depth counter |
+| Max stack depth (`law2.fs`) | a depth counter with a minimum |
+| Termination (`law3.fs`), Value ranges (the walker) | a list of value nodes for each stack, plus A |
+| Memory safety (planned) | a table of regions |
+| Arenas | special cases added to each of the above |
+
+The problems in the walker plan all come from these models disagreeing:
+
+- **Arenas** need stack peaks, which only the Max stack depth checker has.
+- **A memory map in the walker** must stay off the stack areas. The walker's stacks are a list, but the real stacks are memory, and every push writes a cell with no store operation in sight.
+- **Calls** need to know what a callee writes (footprints), planned for Memory safety.
+- **Formula contracts** wait for the proof kernel (Law 8).
+- **law3.fs** can't retire until inline parts exist in the walker.
+
+Each fix needed a result from another checker. That is the chicken-and-egg pileup.
+
+## 2. The idea
+
+A Forth word is a function from machine state to machine state, and a program is those functions composed. Checking a word is running it on a different kind of value: a **node**, which records how a value was made (`tag a b`) and what range it can have. The walker already does this for the data stack.
+
+The step is to do it for the **whole** HAL machine, exactly as hal-underlayer-spec §3 defines it:
+
+| HAL state | Real machine (RISC-V port) | In the checker |
+|---|---|---|
+| `W` (top of stack) | x4 | the top of the stack window (below) |
+| `PSP` | x3 | a node: the entry PSP plus a constant offset, in cells |
+| `RSP` | x2 | a node, the same way |
+| `A` | x5 | a node (as now) |
+| data memory | RAM | a map from address node to value node, plus the region rules |
+| emission log | RAM, read only | read only, as now |
+
+**What `dup` becomes.** On the real machine, `dup` stores W at PSP − 4 and moves PSP. In the checker it is the same: write W's node into the cell at offset −1 below PSP, then PSP's offset goes down by 1. `+` reads the cell at PSP, adds it to W, and moves PSP up. Nothing is special about the stack: it's memory addressed through a register, and a check on PSP is a check on a register value.
+
+## 3. The abstract state, in memory
+
+Per word, the checker keeps:
+
+```
+registers     W PSP RSP A        4 node numbers
+PSP, RSP      base node + offset  the base is the register at entry
+stack window  cells at offsets from PSP's base: node numbers, a direct table
+return window the same for RSP
+memory map    (address node, value node) pairs, trailed
+nodes         as now: tag a b lo hi tz, interned
+```
+
+**Stack cells don't go through the general map.** PSP is always "entry PSP + a known constant", because every HAL operation moves it by a fixed amount. So stack cell k is entry `+ 4k`, and its node sits at index k of a small table: one add and one load, the same cost as today's stack list. Only real `@ !` addresses go through the memory map.
+
+**The memory map** is keyed by address node:
+- `p @` twice gives the same value node, even when p's value is unknown.
+- A store through node q drops every entry whose address range may overlap q's, except q's own.
+- An address that may fall in a stack's region is checked against the stack window instead (or refused: open question 3).
+
+## 4. One table for every operation
+
+Today the facts about each HAL operation are written separately in four places:
+- hal_model.py, its meaning;
+- law1.hal, its stack effect;
+- the walker's category table;
+- range_check.py, its precondition.
+
+**Proposal:** one table, as data in HAL source. Per opcode:
+- cells it pops and pushes, and the same for the return stack;
+- its precondition kind: shift amount, divisor, flag, cell-aligned, 16-bit aligned, address in a writable region;
+- its memory effect: none, fetch cell, store cell, fetch byte, and so on;
+- whether it moves A, and by how much.
+
+The translator, the checker and each port's emitter proofs read the same table. It is checked once, exhaustively for the small cases, against hal_model.py. This is the only thing that moves *into* HAL.
+
+## 5. Each law as a check on the one run
+
+| Law | Check |
+|---|---|
+| **Stack effects** | At every exit, PSP is entry + the same constant on every path, and likewise RSP. The highest cell above the entry PSP that is read gives the number of inputs. Reading past the declared inputs is underflow. |
+| **Max stack depth** | PSP's lowest offset, including each callee's lowest offset from its summary. For the return stack, the same with RSP. |
+| **Value ranges** | the operation table's preconditions, checked on node ranges (as now). |
+| **Termination** | the measure checks at jumps back and self-calls (as now, walker-design §12). |
+| **Memory safety** | every address node lies in a region the word may write or read. A store that only *might* hit memory with a rule becomes a recorded claim. |
+| **Arenas** | `D Sx` exchanges the PSP node with the memory cell at D, a constant. While switched in, PSP's base is the value loaded from D, whose range comes from D's memory rule. Overflow and underflow are "PSP stays inside D's rule", the same check as Max stack depth on a different base. No re-entry: the summary lists the arenas a word enters. |
+| **A-register discipline** | A at every exit is the entry node, for `a:keep` (as now). |
+| **Constant time** (later) | a secret bit on each node: never into a `U` flag, an address, a shift amount or a variable-time operation. |
+
+## 6. Call summaries: one record per word
+
+A call applies the callee's summary to the caller's state. One record holds everything the laws need:
+
+- inputs read, and outputs as ranges, or as formula nodes once formulas are used;
+- PSP and RSP change, and their lowest offsets;
+- A kept, or A's range;
+- memory written: one "may store" bit first, regions later;
+- arenas entered;
+- the Termination fields (walker-design §12) and whether it finishes.
+
+Words are checked callees first, so a summary exists before any caller needs it. The record is what goes into the word's certificate in the Merkle DAG (merkle.md). The dependency tree you started from is the order of checking, and each node of that tree carries one record.
+
+## 7. Contracts as formulas
+
+A contract `[ a b + ]` is a node expression over the word's input nodes. Using it at a call site means building the same expression from the caller's argument nodes, which is what interning already does: no substitution engine is needed. The proof kernel (Law 8) is still needed to *prove* what ranges can't, for example that a loop keeps a formula invariant. It is not needed to *use* a formula, so formulas stop waiting on it.
+
+## 8. Speed
+
+Only the checker's speed is at stake. The checked program's code is unchanged: each HAL operation is still a short native routine with a fixed effect.
+
+Inside the checker, stack operations cost a direct table access (§3), the same as now. The general map is only for `@ !`, which also cost something today, since they read the region rules. Joins at inline-part merges cover the stack window, A and the memory map: more than today's stack-only join, but the same rule.
+
+## 9. What moves where
+
+- **Into HAL:** the operation table (§4). Nothing else.
+- **Out of the checker set:** law1.hal, law2.fs, law3.fs and parts.fs fold into the one run, once it matches them.
+  - law1.hal also has a second role: a checker with no Python in it, low in the trust chain. Whether the first build of the walker can stand on Stack effects from the one run alone, or needs law1.hal (or a small replacement in HALforth) to check the walker's own build first, is open question 1.
+- **Unchanged:**
+  - the HAL seed, the translator and HALforth (bootstrapping, not checking);
+  - the emission log;
+  - the declaration table and term store;
+  - arcs.fs;
+  - the walker's nodes, interning, trail and facts.
+
+## 10. Migration order
+
+Every step keeps the current checkers as oracles, as the walker was built. Nothing is removed until the new run matches it on the cross-checks.
+
+1. **The operation table**, checked against hal_model.py.
+2. **PSP and RSP as nodes with stack windows** in the walker. Cross-check Stack effects against stack_check.py and law1.hal, and Max stack depth against depth_check.py and law2.fs.
+3. **Memory:**
+   - regions, the memory map keyed by address node, the "may store" bit;
+   - memdecl.fs, the program-wide checks on starting values;
+   - cross-check against range_check.py.
+4. **Inline parts**, joining the whole state. Retire law3.fs and parts.fs.
+5. **Formula contracts used by building nodes** (§7).
+6. **Arenas as the exchange operation**, with the final ForthRight recompile.
+7. **Retire law1.hal and law2.fs**, subject to open question 1.
+
+Steps 2 and 3 replace the step 4 that was paused. Step 6 is where arenas become first-class, with no special cases.
+
+## 11. Open questions
+
+1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Options: keep law1.hal; a small Stack effects check in HALforth; or accept the Python check for the first build only.
+2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
+3. **Fetches inside a stack's region** through a computed address: refuse them, or read the stack window when the offset is known?
+4. **How much of a callee's memory writes the summary records:** one bit first, then regions, then exact footprints with Memory safety?
+5. **Where per-port scratch registers enter** (hal-underlayer-spec §9.5): probably only in the emitter proofs, not the one run.

@@ -578,3 +578,7 @@ Today the Python model plays the seed and the HAL translator.
 - Single-value ranges no longer turn nodes into constants; the value is read from the range, so operations stay visible to Law 3.
 - `rec N` by subtraction needs the input rule to bound the measure at `N 1 - c *` (error 47); call sites are then checked by the input rules. `dec N` beyond the inputs is error 4.
 - Next: memory rules in the walker (step 4).
+
+## 2026-12-20: Step 4 paused for a study: one abstract HAL machine
+
+- The walker plan was piling up cross-dependencies between laws (arenas need stack peaks, the memory map needs the stack areas, calls need footprints, formulas wait on the proof kernel). abstract-machine-study.md proposes checking every law on one run of the HAL abstract machine with nodes for values: PSP and RSP as nodes, the stacks as memory, one operation table, one summary per word. Not decided yet.
