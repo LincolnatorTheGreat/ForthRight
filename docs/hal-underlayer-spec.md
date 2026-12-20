@@ -197,7 +197,7 @@ A is the address register: a pointer kept out of the data stack, for walking a b
 |---|---|---|
 | `Td` | -- addr | start an unnamed definition at CHERE |
 | `Tl` | n -- | compile literal n |
-| `Tr` | addr k -- | compile a reference to addr: k=0 call, k=1 tail-jump, k=2 conditional tail-jump |
+| `Tr` | addr k -- | compile a reference to addr: k=0 call, k=1 tail-jump, k=2 conditional tail-jump, k=3 push its address (the run-time form of `'c`, logged as a reference, since the address is port-specific) |
 | `Th` | c -- | compile one HAL character through the translator, exactly as if it came from source text. A prefix character waits for the next `Th` to complete it. Not allowed for `: ' $ # ( [ ] B E J U`; use `Tl` for literals and `Tr` for jumps. |
 | `Tw` | addr len -- | **declaration**, the run-time form of `([ … ])`. Right after `Td`, before any code, it's that definition's declaration. With no definition open, it's a program-wide declaration. |
 | `T,` | n -- | data comma |

@@ -1,0 +1,319 @@
+( tr.hal -- the HAL translator, written in HAL: the portable core.
+
+  Translates HAL source one character at a time, as hal_model.py's translator
+  does, and emits machine code through the port file's table, tr-rv32.hal,
+  translated before this file. The same text on every CPU. See
+  native-bootstrap.md.
+
+  Memory, HAL addresses:
+    $000L0000  variables, through vv:
+      0 input pointer   4 input end   8 main code here   c scratch code here
+      10 target, 0 main, 1 scratch   14 a source definition is open
+      18 a run-time definition is open   1c { } count in the source definition
+      20 { } count in the run-time definition   24 inside [ ]
+      28 emitting for a run-time definition   30 where the declaration after :c
+      starts   34 last definition's name index, -1 none   38 its address
+      3c undo log pointer   40 scope depth   44 pending character of Th, 0 none
+      48 the next character, given by Th, -1 none   4c machine base of HAL memory
+      50 scratch base   58 5c note source and length   60 at top level
+      68 6c target and [ ] saved by Th   70 emitter table fill pointer, the port's
+    $000L0400  names: one cell per name, the entry address or 0. A one-character
+            name c at c; a two-character name, lowercase c then d, at
+            256 + 256 times c - 'a', + d
+    $000L7000  the undo log of B ... E: pairs of name index and old value; -1 marks B
+    $000L8000  the class of each character: 0 a name, 1 blank, 2 the open paren, 3 : 4 B 5 E 6 the close paren
+            $00000100 + opcode an operation, $00000200 + i the i-th prefix, $00000300 + i a
+            translation character: $ # ; ' J U [ ]
+    $000L8400  per prefix, 256 cells: opcode + 1 for each second character, or 0
+    $000LJ400  the emitter table, from the port
+  The input is at HAL $00100000. SYSVARS at $00000100 as in the spec; the emission log
+  from $00080000.
+
+  Error codes, printed as E, the code, and the input address, then the stop:
+    1 input ended inside a definition   2 inside B ... E   3 a declaration
+    inside a definition   4 not at top level   5 : B E inside a definition
+    6 not inside [ ]   7 an undefined operation   10 } or Sr with nothing
+    stashed   11 an undefined word   13 a name needs a second character
+    14 a literal's digits   15 a literal above 32 bits   16 a definition is
+    already open   17 cannot bind that name   18 a declaration must end with ]
+    19 { } unbalanced   20 needs an existing word   21 [ outside a definition
+    or nested   22 ] without [   23 E without B   24 the log is full
+    32 Tl Tr Th with no definition open   33 Tr kind above 3   34 { } unbalanced
+    at a compiled jump   35 Th can't compile that   30 Tw inside a source
+    definition   31 Tw not right after Td   38 a branch out of reach
+    39 too many names bound in scopes )
+
+:vv ([ off -- a ]) $000L0000 + ;
+:qq ([ -- ]) ;
+:xq ([ x -- ]) _ ;
+:x2 ([ x y -- ]) _ _ ;
+
+( -- errors: E, the code and the input address in hex, then stop -- )
+:hd ([ n -- ]) $0000000O L& " $0000000J < { $00000030 $00000057 } C? + zc ;
+:h8 ([ n k -- ]) " Ux2 { " $0000001L L> hd $00000004 L< } $00000001 - Jh8 ;
+:ph ([ n -- ]) $00000008 h8 $00000020 zc ;
+:er ([ code -- ]) $00000045 zc " ph $00000000 vv @ ph $0000000J zc zq ;
+:ee ([ f code -- ]) % Uxq Jer ;
+
+( -- input: gi reads the next character, -1 at the end; gc takes the one
+  Th supplies first, if any -- )
+:g1 ([ x -- c ]) _ $OOOOOOOO ;
+:gi ([ -- c ]) $00000000 vv @ " $00000004 vv @ < Ug1 " $00000001 + $00000000 vv ! Mb ;
+:go ([ -- c ]) $00000048 vv @ $OOOOOOOO $00000048 vv ! ;
+:gc ([ -- c ]) $00000048 vv @ $OOOOOOOO = Ugo Jgi ;
+:ws ([ c -- f ]) " $00000020 = O $00000009 = L| O $0000000J = L| % $0000000M = L| ;
+:cc ([ c -- cls ]) $00000002 L< $000L8000 + @ ;
+
+( -- the emission log -- )
+:lg ([ v -- ]) $00000108 @ $000L0000 < $00000001 L^ $00000018 ee $00000108 @ ! $00000108 @ $00000004 + $00000108 ! ;
+( only while emitting into main code )
+:lq ([ v -- ]) $00000010 vv @ $00000000 = Uxq Jlg ;
+
+( -- code space: words go to the here of the current target -- )
+:ta ([ -- a ]) $00000010 vv @ $00000004 N* $00000008 + vv ;
+:cx ([ w hv -- ]) " { @ zm - ! } " @ $00000004 + % ! ;
+:cw ([ w -- ]) ta cx ;
+:cm ([ w -- ]) $00000008 vv cx ;
+:et ([ k -- a ]) $00000004 L< $000LJ400 + ;
+:cl ([ a n -- ]) " Ux2 { " @ cw $00000004 + } $00000001 - Jcl ;
+( operation k's template words, copied )
+:te ([ k -- ]) et " @ % $00000004 + @ cl ;
+( a call template, with its target filled in )
+:tf ([ k -- ]) " te et $0000000L + @ ta @ $00000004 - zj $00000026 ee ;
+( an operation: logged, then its template )
+:lo ([ k -- ]) $00000010 vv @ $00000000 = Uxq $30000000 L| Jlg ;
+:eo ([ k -- ]) " lo " et $00000008 + @ $00000002 = Ute Jtf ;
+( a literal )
+:lv ([ n -- n ]) $00000010 vv @ $00000000 = Uqq $40000000 lg " lg ;
+:el ([ n -- ]) lv $00000038 te ta @ $00000008 - zl ;
+( a definition's number, from the header word just before its entry )
+:ad ([ a -- n ]) $00000004 - zm - @ ;
+( the address of a definition, as a literal )
+:ea ([ a -- ]) " ad $90000000 L| lq $00000038 te ta @ $00000008 - zl ;
+( a reference to a: k = 0 call, 1 tail jump, 2 conditional tail jump )
+:ef ([ a k -- ]) { " ad Sr $0000001L L< $50000000 + L| lq } $0000003J + te ta @ $00000004 - zj $00000026 ee ;
+( return )
+:re ([ -- ]) $80000000 lq $0000003M te ;
+
+( -- names -- )
+:n2 ([ c -- idx ]) $00000061 - $00000008 L< $00000100 + gc " $OOOOOOOO = O ws L| $0000000M ee + ;
+:ni ([ c -- idx ]) " $00000061 - $0000001J < Uqq Jn2 ;
+:nt ([ idx -- a ]) $00000002 L< $000L0400 + ;
+:bs ([ a idx -- ]) nt ! ;
+( inside a scope, binding records the old value first )
+:ub ([ a idx -- a idx ]) $0000003L vv @ $000L8000 < $00000000 = $00000027 ee " $0000003L vv @ ! " nt @ $0000003L vv @ $00000004 + ! $0000003L vv @ $00000008 + $0000003L vv ! ;
+:nb ([ a idx -- ]) $00000040 vv @ Ubs ub Jbs ;
+
+( -- scopes: B marks the undo log; E puts every name back to the mark, then
+  binds the scope's last definition again -- )
+:sb ([ -- ]) $0000003L vv @ $000L8000 < $00000000 = $00000027 ee $OOOOOOOO $0000003L vv @ ! $0000003L vv @ $00000008 + $0000003L vv ! $00000040 vv @ $00000001 + $00000040 vv ! $OOOOOOOO $00000034 vv ! ;
+:su ([ -- ]) $0000003L vv @ $00000008 - " $0000003L vv ! " @ $OOOOOOOO = $00000000 = Uxq " $00000004 + @ % @ bs Jsu ;
+:ke ([ -- ]) $00000038 vv @ $00000034 vv @ Jnb ;
+:se ([ -- ]) $00000040 vv @ $00000000 = $00000017 ee su $00000040 vv @ $00000001 - $00000040 vv ! $00000034 vv @ $OOOOOOOO = Uke ;
+
+( -- definitions: a header word, the definition's number, then the entry -- )
+:bm ([ -- a ]) $00000010 vv @ { $00000000 $00000010 vv ! $0000010L @ cm $00000008 vv @ $0000003N te } $00000010 vv ! ;
+:bd ([ -- a ]) $00000014 vv @ $00000018 vv @ L| $00000010 ee bm $0000010L @ $10000000 L| lg $0000010L @ $00000001 + $0000010L ! ;
+:bo ([ -- a ]) bd $00000001 $00000014 vv ! $00000000 $0000001L vv ! ;
+:br ([ -- a ]) bd $00000001 $00000018 vv ! $00000000 $00000020 vv ! ;
+
+( -- declarations: a note from the bytes s .. e of memory -- )
+:b0 ([ i -- b ]) _ $00000000 ;
+:by ([ i -- b ]) " $0000005L vv @ < Ub0 $00000058 vv @ + Mb ;
+:c4 ([ i -- w ]) " by O $00000001 + by $00000008 L< L| O $00000002 + by $00000010 L< L| % $00000003 + by $00000018 L< L| ;
+:lz ([ i -- ]) " $0000005L vv @ < Uxq " c4 lg $00000004 + Jlz ;
+:ln ([ s e -- ]) O - $0000005L vv ! $00000058 vv ! $0000005L vv @ $20000000 L| lg $00000000 Jlz ;
+( the text from s, the [, to e: what lies between [ and the last ], blanks after it dropped )
+:rx ([ s e -- s e ]) O O < Uqq " $00000001 - Mb ws Uqq $00000001 - Jrx ;
+:dt ([ s e -- ]) % $00000001 + % rx O O < $00000000 = $00000012 ee " $00000001 - Mb $0000005M = $00000000 = $00000012 ee $00000001 - Jln ;
+( the first close paren at or after a, or -1 )
+:f1 ([ a -- k ]) _ $OOOOOOOO ;
+:fp ([ a -- k ]) " $00000004 vv @ < Uf1 " Mb $00000029 = $00000000 = Uqq $00000001 + Jfp ;
+( skip blanks from a )
+:pw ([ a -- a ]) " $00000004 vv @ < Uqq " Mb ws Uqq $00000001 + Jpw ;
+( after :c, a declaration: it is logged now, and skipped when read )
+:dz ([ a k -- ]) % " $00000030 vv ! $00000001 + % Jdt ;
+:dh ([ a -- ]) " fp " $OOOOOOOO = Udz Jx2 ;
+:pd ([ -- ]) $00000000 vv @ pw " $00000001 + $00000004 vv @ < Uxq " Mb $00000028 = Uxq " $00000001 + Mb $0000005K = Uxq Jdh ;
+( a comment or a declaration, its ( just read )
+:p1 ([ k -- e ]) _ $00000004 vv @ " $00000000 vv ! ;
+:p2 ([ k -- e ]) " $00000001 + $00000000 vv ! ;
+:pk ([ s -- s e ]) " $00000001 + fp " $OOOOOOOO = Up2 Jp1 ;
+:pa ([ -- ]) $00000000 vv @ $00000001 - pk O $00000001 + O < { O $00000001 + Mb $0000005K = } L& Ux2
+   O $00000030 vv @ = $00000000 = Ux2 $00000014 vv @ $00000018 vv @ L| $00000003 ee % $00000001 + % Jdt ;
+
+( -- :c -- )
+:ca ([ idx -- c ]) $00000100 - $00000008 L> $00000061 + ;
+:c0 ([ idx -- c ]) " $00000100 < Uca ;
+:nl ([ -- ]) $00000034 vv @ $00000100 < $00000000 = Uqq $00000034 vv @ $00000100 - $000000OO L& $J0000000 L| Jlg ;
+:co ([ -- ]) gi " $OOOOOOOO = O $000000OO L& cc L| $00000011 ee ni " $00000034 vv ! bo " $00000038 vv ! % nb
+   $00000034 vv @ c0 $00000014 L< $0000010L @ $00000001 - L| $10000000 L| $00000108 @ $00000004 - ! nl Jpd ;
+
+( -- literals -- )
+:h9 ([ c -- d ]) $0000004J - " $00000006 < $00000000 = $0000000N ee $0000000J + ;
+:hy ([ c d -- d ]) _ Jh9 ;
+:hv ([ c -- d ]) " $00000030 - " $0000000J < Uhy % _ ;
+:hl ([ n k -- n ]) " Uxq { $00000004 L< gi hv + } $00000001 - Jhl ;
+:dv ([ c -- d ]) $00000030 - " $0000000J < $00000000 = $0000000N ee ;
+:d1 ([ a k -- ]) " Ux2 { " $00000004 vv @ < $00000000 = $0000000N ee " Mb dv _ $00000001 + } $00000001 - Jd1 ;
+:dk ([ n -- n ]) " $19999999 % < O $19999999 = $00000058 vv @ $00000005 % < L& L| $0000000O ee ;
+:dl ([ n k -- n ]) " Uxq { gi dv $00000058 vv ! dk $0000000J N* $00000058 vv @ + } $00000001 - Jdl ;
+
+( -- the translation characters: $ # ; ' J U [ ] -- )
+:bv ([ -- a ]) $00000028 vv @ $00000004 N* $0000001L + vv ;
+:tg ([ -- a ]) gi " $OOOOOOOO = O ws L| $00000014 ee ni nt @ " $00000000 = $00000014 ee ;
+:h0 ([ x -- ]) _ $00000000 $00000008 hl Jel ;
+:h1 ([ x -- ]) _ $00000000 vv @ $0000000J d1 $00000000 $0000000J dl Jel ;
+:h2 ([ x -- ]) _ bv @ $00000013 ee re $00000000 $00000028 vv @ $00000004 N* $00000014 + vv ! ;
+:h3 ([ x -- ]) _ tg Jea ;
+:h4 ([ x -- ]) _ tg bv @ $00000013 ee $00000001 Jef ;
+:h5 ([ x -- ]) _ tg bv @ $00000013 ee $00000002 Jef ;
+:h6 ([ -- ]) $00000024 vv @ $00000010 vv @ L| $00000015 ee $00000001 $00000010 vv ! $00000001 $00000024 vv ! $00000050 vv @ $0000000L vv ! $0000003N Jte ;
+:h7 ([ -- ]) $00000024 vv @ $00000000 = $00000016 ee re $00000000 $00000010 vv ! $00000000 $00000024 vv ! $00000050 vv @ X ;
+:th ([ k -- ]) " Uh0 $00000001 - " Uh1 $00000001 - " Uh2 $00000001 - " Uh3 $00000001 - " Uh4 $00000001 - " Uh5 $00000001 - Uh6 Jh7 ;
+
+( -- one item: an operation, a translation character, or a name -- )
+( a prefix's second character )
+:pp ([ id -- op ]) $0000000J L< $000L8400 + gc " $OOOOOOOO = $00000007 ee $00000002 L< + @ " $00000000 = $00000007 ee $00000001 - ;
+( { } and Sr: not at top level or in [ ], and } Sr need something stashed )
+:oo ([ op -- ]) " $00000005 - $00000003 < Ueo $00000060 vv @ $00000004 ee $00000024 vv @ $00000006 ee
+   " $00000005 = $00000000 = bv @ $00000001 < L& $0000000J ee " $00000005 = O $00000006 = - bv @ + bv ! Jeo ;
+:fj ([ cls -- f ]) " $00000302 = O $00000304 = L| % $00000305 = L| ;
+:o4 ([ c cls -- ]) _ ni nt @ " $00000000 = $0000000K ee $00000000 Jef ;
+:o3 ([ c cls -- ]) " $00000008 L> $00000003 = Uo4 % _ $000000OO L& Jth ;
+:o2 ([ c cls -- ]) " $00000008 L> $00000002 = Uo3 % _ $000000OO L& pp Joo ;
+:to ([ c top -- ]) $00000060 vv ! " cc fj $00000024 vv @ L& $00000006 ee " cc " $00000008 L> $00000001 = Uo2 % _ $000000OO L& Joo ;
+
+( -- one character of source -- )
+( at top level: emitted into scratch code and run at once )
+:tx ([ c -- ]) $00000001 $00000010 vv ! $00000050 vv @ $0000000L vv ! $0000003N te $00000001 to re $00000000 $00000010 vv ! $00000050 vv @ X ;
+:t7 ([ c cls -- ]) fj $00000004 ee Jtx ;
+:t6 ([ c cls -- ]) " $00000005 = Ut7 x2 Jse ;
+:t5 ([ c cls -- ]) " $00000004 = Ut6 x2 Jsb ;
+:t3 ([ c cls -- ]) " $00000003 = Ut5 x2 Jco ;
+:t4 ([ c cls -- ]) " $00000003 - $00000003 < $00000005 ee _ $00000000 Jto ;
+:t2 ([ c cls -- ]) $00000014 vv @ Ut3 Jt4 ;
+:tr ([ c -- ]) " cc " $00000001 = $00000000 = Ux2 " $00000002 = Ut2 x2 Jpa ;
+
+( -- the T operations and Ik, called from translated code -- )
+:dc ([ -- ]) $00000018 vv @ $00000014 vv @ L| $00000000 = $00000020 ee ;
+:rd ([ -- a ]) br ;
+:rl ([ n -- ]) dc $00000010 vv @ { $00000000 $00000010 vv ! el } $00000010 vv ! ;
+:r8 ([ a k -- ]) " $00000000 = $00000000 = $00000018 vv @ $00000004 N* $0000001L + vv @ $00000000 = $00000000 = L& $00000022 ee
+   $00000010 vv @ { $00000000 $00000010 vv ! ef } $00000010 vv ! ;
+( k = 3: the address of a, a literal logged as a reference )
+:r9 ([ a k -- ]) _ $00000010 vv @ { $00000000 $00000010 vv ! ea } $00000010 vv ! ;
+:rr ([ a k -- ]) " $00000003 % < $00000021 ee dc " $00000003 = Ur8 Jr9 ;
+( Th: one character, as if from source; a prefix waits for the next )
+:sv ([ -- ]) $00000010 vv @ $00000068 vv ! $00000024 vv @ $0000006L vv ! $00000000 $00000010 vv ! $00000000 $00000024 vv ! $00000018 vv @ $00000028 vv ! ;
+:rv ([ -- ]) $00000068 vv @ $00000010 vv ! $0000006L vv @ $00000024 vv ! $00000000 $00000028 vv ! ;
+:r4 ([ c -- ]) $00000000 to Jrv ;
+:r3 ([ c -- ]) sv " $0000003K = Ur4 _ $00000000 h2 Jrv ;
+:fc ([ c -- f ]) cc " $00000002 - $00000004 < O $00000008 L> $00000003 = L| % $00000302 = $00000000 = L& ;
+:r1 ([ c -- ]) " fc $00000023 ee " cc $00000008 L> $00000002 = O $00000061 - $0000001J < L| Ur3 $00000044 vv ! ;
+:r2 ([ c -- ]) $00000048 vv ! $00000044 vv @ $00000000 $00000044 vv ! sv $00000000 to Jrv ;
+:rh ([ c -- ]) $0000007O L& dc $00000044 vv @ Ur1 Jr2 ;
+( Tw: a declaration, the definition's own right after Td, else program-wide )
+:w1 ([ a e -- ]) $00000014 vv @ $0000001N ee Jln ;
+:rw ([ a n -- ]) O + $00000018 vv @ Uw1 $00000108 @ $00000004 - @ $0000001L L> $00000001 = $00000000 = $0000001O ee Jln ;
+:rc ([ n -- ]) $00000100 @ ! $00000100 @ $00000004 + $00000100 ! ;
+:rs ([ -- a ]) $00000008 vv @ $00000104 ! $00000100 ;
+:rk ([ -- c ]) Jgi ;
+
+( -- the character tables -- )
+:cs ([ v c -- ]) $00000002 L< $000L8000 + ! ;
+:ps ([ v id d -- ]) % $0000000J L< % $00000002 L< + $000L8400 + ! ;
+( -- spelling, generated by gen_tr.py -- )
+:si ([ -- ])
+  $00000001 $00000009 cs  ( char 9 )
+  $00000001 $0000000J cs  ( char 10 )
+  $00000001 $0000000M cs  ( char 13 )
+  $00000001 $00000020 cs  ( char 32 )
+  $0000011J $00000021 cs  ( ! )
+  $00000100 $00000022 cs  ( " )
+  $00000301 $00000023 cs  ( # )
+  $00000300 $00000024 cs  ( $ )
+  $00000102 $00000025 cs  ( % )
+  $00000303 $00000027 cs  ( ' )
+  $00000002 $00000028 cs  ( char 40 )
+  $00000006 $00000029 cs  ( char 41 )
+  $00000108 $0000002K cs  ( + )
+  $00000109 $0000002M cs  ( - )
+  $00000003 $0000003J cs  ( : )
+  $00000302 $0000003K cs  ( ; )
+  $00000116 $0000003L cs  ( < )
+  $00000115 $0000003M cs  ( = )
+  $00000119 $00000040 cs  ( @ )
+  $00000200 $00000041 cs  ( A )
+  $00000004 $00000042 cs  ( B )
+  $00000201 $00000043 cs  ( C )
+  $00000005 $00000045 cs  ( E )
+  $00000202 $00000049 cs  ( I )
+  $00000304 $0000004J cs  ( J )
+  $00000203 $0000004L cs  ( L )
+  $00000204 $0000004M cs  ( M )
+  $00000205 $0000004N cs  ( N )
+  $00000103 $0000004O cs  ( O )
+  $00000206 $00000053 cs  ( S )
+  $00000207 $00000054 cs  ( T )
+  $00000305 $00000055 cs  ( U )
+  $00000123 $00000058 cs  ( X )
+  $00000306 $0000005K cs  ( [ )
+  $00000307 $0000005M cs  ( ] )
+  $00000101 $0000005O cs  ( _ )
+  $00000105 $0000007K cs  ( { )
+  $00000106 $0000007M cs  ( } )
+  $00000021 $00000000 $00000021 ps  ( A! storea )
+  $00000037 $00000000 $0000002K ps  ( A+ adda )
+  $0000001O $00000000 $0000003L ps  ( A< froma )
+  $0000001N $00000000 $0000003N ps  ( A> toa )
+  $00000020 $00000000 $00000040 ps  ( A@ fetcha )
+  $00000034 $00000000 $00000042 ps  ( AB cstorea )
+  $00000036 $00000000 $00000043 ps  ( AC storeat )
+  $00000033 $00000000 $00000062 ps  ( Ab cfetcha )
+  $00000035 $00000000 $00000063 ps  ( Ac fetchat )
+  $00000019 $00000001 $0000003O ps  ( C? select )
+  $00000018 $00000001 $00000073 ps  ( Cs slt )
+  $00000023 $00000002 $00000065 ps  ( Ie emitc )
+  $00000022 $00000002 $0000006K ps  ( Ik key )
+  $0000000O $00000003 $00000026 ps  ( L& and )
+  $00000013 $00000003 $0000003L ps  ( L< lsh )
+  $00000014 $00000003 $0000003N ps  ( L> rsh )
+  $00000011 $00000003 $0000005N ps  ( L^ xor )
+  $0000002N $00000003 $0000006L ps  ( Ll rotl )
+  $0000002O $00000003 $00000072 ps  ( Lr rotr )
+  $00000015 $00000003 $00000073 ps  ( Ls ash )
+  $00000010 $00000003 $0000007L ps  ( L| or )
+  $00000012 $00000003 $0000007N ps  ( L~ inv )
+  $0000001M $00000004 $00000042 ps  ( MB cstore )
+  $00000032 $00000004 $00000057 ps  ( MW wstore )
+  $0000001L $00000004 $00000062 ps  ( Mb cfetch )
+  $00000031 $00000004 $00000077 ps  ( Mw wfetch )
+  $0000000K $00000005 $0000002J ps  ( N* mul )
+  $0000000N $00000005 $0000002O ps  ( N/ umod )
+  $0000000M $00000005 $00000063 ps  ( Nc umplus )
+  $0000000L $00000005 $0000006M ps  ( Nm umstar )
+  $00000005 $00000006 $0000006N ps  ( Sn nip )
+  $00000008 $00000006 $00000072 ps  ( Sr rfetch )
+  $00000038 $00000006 $00000078 ps  ( Sx xchg )
+  $00000026 $00000007 $00000024 ps  ( T$ sysvars )
+  $00000025 $00000007 $0000002L ps  ( T, comma )
+  $00000027 $00000007 $00000064 ps  ( Td defn )
+  $0000002J $00000007 $00000068 ps  ( Th compchar )
+  $00000028 $00000007 $0000006L ps  ( Tl complit )
+  $00000029 $00000007 $00000072 ps  ( Tr compref )
+  $0000002K $00000007 $00000077 ps  ( Tw note )
+;
+( -- end of spelling -- )
+
+( -- start and run -- )
+:tt ([ a k -- ]) et $0000000L + ! ;
+:ti ([ len -- ]) $00100000 + $00000004 vv !  $00100000 $00000000 vv !  zb $00000008 vv !  zs " $0000000L vv ! $00000050 vv !
+   $00000000 $00000010 vv ! $00000000 $00000014 vv ! $00000000 $00000018 vv ! $00000000 $0000001L vv ! $00000000 $00000020 vv ! $00000000 $00000024 vv ! $00000000 $00000028 vv !
+   $00000000 $00000030 vv ! $OOOOOOOO $00000034 vv ! $000L7000 $0000003L vv ! $00000000 $00000040 vv ! $00000000 $00000044 vv ! $OOOOOOOO $00000048 vv !
+   zm $0000004L vv !  $00001000 $00000100 ! $00000000 $00000104 ! $00080000 $00000108 ! $00000000 $0000010L !
+   zt si  'rk $00000021 tt 'zc $00000022 tt 'rc $00000024 tt 'rs $00000025 tt 'rd $00000026 tt 'rl $00000027 tt 'rr $00000028 tt 'rh $00000029 tt 'rw $0000002J tt ;
+:en ([ c -- ]) _ $00000014 vv @ $00000018 vv @ L| $00000001 ee $00000040 vv @ $00000002 ee ;
+:tl ([ -- ]) gi " $OOOOOOOO = $00000000 = Uen tr Jtl ;
+( the whole input, len bytes at HAL $00100000 )
+:tm ([ len -- ]) ti tl ;

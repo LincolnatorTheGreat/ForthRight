@@ -561,14 +561,14 @@ class HAL:
     def x_complit(self):                 # C ( n -- ) compile literal
         if not (self.rtdef or self.defining): raise SpecViolation('C with no definition open')
         self.emit(('lit', self.pop()), 'main')
-    def x_compref(self):                 # Z ( addr k -- ) compile call/jump to addr
+    def x_compref(self):                 # Tr ( addr k -- ) compile a call, jump, or address of addr
         k = self.pop(); a = self.pop()
         if a not in self.entries: raise SpecViolation('Z on non-entry %#x' % a)
-        if k not in (0, 1, 2): raise SpecViolation('Z kind must be 0, 1 or 2')
+        if k not in (0, 1, 2, 3): raise SpecViolation('Z kind must be 0, 1, 2 or 3')
         if not (self.rtdef or self.defining): raise SpecViolation('Z with no definition open')
-        if k and getattr(self, 'rtbal' if self.rtdef else 'rbal') != 0:
+        if k in (1, 2) and getattr(self, 'rtbal' if self.rtdef else 'rbal') != 0:
             raise SpecViolation('{ } unbalanced at a compiled jump')
-        self.emit((('call', 'tj', 'tjz')[k], a), 'main')
+        self.emit((('call', 'tj', 'tjz', 'addr')[k], a), 'main')
     cc_pending = None
     def x_compchar(self):                # Th ( c -- ) compile one HAL character
         """Fed one character at a time, as from source text: a prefix (an op
