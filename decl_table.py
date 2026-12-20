@@ -48,16 +48,23 @@ ERRORS = {
     17: 'a range needs a name and at least one rule',
     18: 'a memory rule among the stack items: put it after the |',
     19: 'write a memory region as @lo..hi, not with +',
-    20: 'measure formulas are reserved: write dec with an input, by number or name',
+    20: '(retired: dec [ ] was reserved until formulas were added)',
+    21: 'a formula needs ] to end it',
+    22: 'in a formula: not an input name, a number or an operation',
+    23: 'a formula must leave exactly one value',
+    24: 'a formula where none may go',
+    25: 'the term store is full',
 }
 
 # tag keys
 REC, DEC, FOREVER, KEEP, PART = 1, 2, 3, 4, 5
 MEM_RULE, MEM_START = 6, 7
+WHERE, DECF = 10, 11            # where [ ... ], and dec [ ... ]: a tag whose argument is a formula's root
+FORMULA = 0xFFFFFFFF            # in an item's tz cell: the item is a formula, its root in the lo cell
 MAY_END = 8
 A_RULE = 9      # A:rule  -- the rule on the A register; its argument is a rule
 # tags: keyword -> (key, takes a number)
-TAGS = {'rec': (1, True), 'dec': (2, True), 'forever': (3, False), 'a:keep': (4, False),
+TAGS = {'where': (10, True), 'rec': (1, True), 'dec': (2, True), 'forever': (3, False), 'a:keep': (4, False),
         'part': (5, False), 'may-end': (8, False)}
 
 
@@ -174,11 +181,82 @@ def item_name(tok, ranges):
     return tok
 
 
-def tags(toks, ranges, names=()):
+# ---- formulas: RPN in Forth names, stored as interned postfix nodes (decl-table.md §13) ----
+FOPS = {'+': (8, 2), '-': (9, 2), '*': (10, 2), 'and': (14, 2), 'or': (15, 2), 'xor': (16, 2),
+        'invert': (17, 1), 'lshift': (18, 2), 'rshift': (19, 2), 'arshift': (20, 2), '=': (21, 2),
+        'u<': (22, 2), '<': (23, 2), 'select': (24, 3)}
+TERM_MAX = 680            # nodes in the term store
+FDEPTH = 32               # values a formula may hold at once
+
+
+class Terms:
+    """The term store: nodes (tag, a, b) in postfix order, interned. Tags: 0 a
+    constant a; 1 input a (0 = top); 3 the A register; 5 a pair (a, b), for
+    select's last two operands; 16 + opcode an operation on nodes a and b
+    (b = $ffffffff for invert)."""
+    def __init__(self): self.nodes = []
+
+    def intern(self, tag, a, b):
+        n = (tag, a & M32, b & M32)
+        if n in self.nodes: return self.nodes.index(n)
+        if len(self.nodes) >= TERM_MAX: raise DeclError(25)
+        self.nodes.append(n)
+        return len(self.nodes) - 1
+
+
+class Formula:
+    """[ ... ] in a declaration, grouped as one token: what came before the
+    [ (e.g. 'f:'), and the tokens inside."""
+    def __init__(self, head, toks): self.head, self.toks = head, toks
+
+
+def group(toks):
+    """Tokens with every [ ... ] made one Formula. A formula opens with a
+    token ending in [ and closes with the token ] (no nesting)."""
+    out, i = [], 0
+    while i < len(toks):
+        t = toks[i]
+        if t.endswith('['):
+            j = i + 1
+            while j < len(toks) and toks[j] != ']': j += 1
+            if j == len(toks): raise DeclError(21, t)
+            out.append(Formula(t[:-1], toks[i + 1:j])); i = j + 1
+        else:
+            out.append(t); i += 1
+    return out
+
+
+def formula(toks, names, store):
+    """RPN over the inputs' names -> the root node."""
+    st = []
+    def push(n):
+        if len(st) >= FDEPTH: raise DeclError(23)
+        st.append(n)
+    for t in toks:
+        hits = [k for k, n in enumerate(names) if n == t]
+        if hits: push(store.intern(1, len(names) - 1 - hits[-1], 0)); continue
+        if t == 'A': push(store.intern(3, 0, 0)); continue
+        if t in FOPS:
+            op, k = FOPS[t]
+            if len(st) < k: raise DeclError(23, t)
+            args = st[-k:]; del st[-k:]
+            if k == 1: push(store.intern(16 + op, args[0], M32))
+            elif k == 2: push(store.intern(16 + op, args[0], args[1]))
+            else: p = store.intern(5, args[1], args[2]); push(store.intern(16 + op, args[0], p))
+            continue
+        try: v, sign = number(t)
+        except DeclError as e: raise DeclError(2 if e.code == 2 else 22, t)
+        push(store.intern(0, (-v if sign == 2 else v) & M32, 0))
+    if len(st) != 1: raise DeclError(23)
+    return st[0]
+
+
+def tags(toks, ranges, names=(), store=None):
     """`names`: the input items' names, deepest first, so `dec n` can name one."""
     out, seen, i = [], set(), 0
     while i < len(toks):
         t = toks[i]; i += 1
+        if isinstance(t, Formula): raise DeclError(24, t.head + '[')
         if t[:1] == '@': out.append(memory(t, ranges)); continue
         if t[:2] == 'A:':
             if A_RULE in seen: raise DeclError(9, t)
@@ -189,9 +267,12 @@ def tags(toks, ranges, names=()):
         if key in seen: raise DeclError(9, t)
         seen.add(key)
         if takes:
-            if i >= len(toks): raise DeclError(8, t)
+            if i >= len(toks): raise DeclError(24 if key == WHERE else 8, t)
             t2 = toks[i]; i += 1
-            if key == DEC and t2[:1] == '[': raise DeclError(20, t2)
+            if isinstance(t2, Formula):
+                if key not in (DEC, WHERE): raise DeclError(24, t)
+                out.append((DECF if key == DEC else WHERE, formula(t2.toks, names, store), 0, 0, 0, 0)); continue
+            if key == WHERE: raise DeclError(24, t2)
             hits = [k for k, n in enumerate(names) if n == t2] if key == DEC else []
             v = len(names) - hits[-1] if hits else unsigned(t2, 8)   # the top-most input of that name
             out.append((key, v, 0, 0, 0, 0))
@@ -201,22 +282,28 @@ def tags(toks, ranges, names=()):
 
 
 # ---- a whole declaration ------------------------------------------------------------
-def declaration(text, ranges):
+def declaration(text, ranges, store=None):
     """-> (n_in, n_out, items, tags); n_in is None when there is no --, and
-    then the whole declaration is tags."""
+    then the whole declaration is tags. Formulas go into `store`."""
+    store = store if store is not None else Terms()
     toks = tokens(text)
     for t in toks:
         if '--' in t and t != '--': raise DeclError(14, t)
-    bar = toks.index('|') if '|' in toks else len(toks)
+    toks = group(toks)
+    bar = next((j for j, t in enumerate(toks) if t == '|'), len(toks))
     left, right = toks[:bar], toks[bar + 1:]
-    if left.count('--') > 1: raise DeclError(15)
+    if sum(1 for t in left if t == '--') > 1: raise DeclError(15)
     if '--' not in left:
-        return None, 0, [], tags(left + right, ranges)
+        return None, 0, [], tags(left + right, ranges, (), store)
     k = left.index('--')
-    ins = [item(t, ranges) for t in left[:k]]
-    outs = [item(t, ranges) for t in left[k + 1:]]
+    ins = []
+    for t in left[:k]:
+        if isinstance(t, Formula): raise DeclError(24, t.head + '[')
+        ins.append(item(t, ranges))
     names = [item_name(t, ranges) for t in left[:k]]
-    return len(ins), len(outs), ins + outs, tags(right, ranges, names)
+    outs = [(formula(t.toks, names, store), 0, FORMULA) if isinstance(t, Formula) else item(t, ranges)
+            for t in left[k + 1:]]
+    return len(ins), len(outs), ins + outs, tags(right, ranges, names, store)
 
 
 def range_decl(text, ranges):
@@ -283,21 +370,25 @@ class Table:
                 rmap[name] = rule
         self.rmap = rmap
         self.words, self.pw = {}, []
+        self.terms = Terms()                                   # one term store for the whole table
         for at, owner, off, text in notes(cells):              # pass 2: everything else
             if owner is None and is_range(text): continue
             try:
                 if owner in self.words: raise DeclError(13)
-                r = declaration(text, rmap)
+                r = declaration(text, rmap, self.terms)
             except DeclError as e: e.at = at; raise
             if owner is None: self.pw.append(r)
             else: self.words[owner] = r
         self._order = [(at, owner) for at, owner, _, text in notes(cells)
                        if not (owner is None and is_range(text))]
 
-    def image(self, log, index, recs, pw, rng):
+    def image(self, log, index, recs, pw, rng, terms=0x6e000):
         """The cells decl.fs writes: {address: value}. `log` is where the log
-        copy starts (range names point into it)."""
-        m = {}
+        copy starts (range names point into it); `terms`, the term store: the
+        count of nodes, then 3 cells each."""
+        m = {terms: len(self.terms.nodes)}
+        for j, node in enumerate(self.terms.nodes):
+            for q, v in enumerate(node): m[terms + 4 + 12 * j + 4 * q] = v
         for i in range(self.n): m[index + 4 * i] = 0
         a, k = recs, 0
         addrs = []
@@ -337,17 +428,18 @@ class Decls:
                 except DeclError as e: e.where = 'declaration %d' % (i + 1); raise
                 self.rmap[name] = rule
         self.words, self.order = {}, []
+        self.terms = Terms()
         for w in prog:
             r = None
             if w.get('comment') is not None:
-                try: r = declaration(w['comment'], self.rmap)
+                try: r = declaration(w['comment'], self.rmap, self.terms)
                 except DeclError as e: e.where = label(w); raise
             self.words[w['key']] = r
             self.order.append((label(w), r))
         self.pw = []
         for i, text in enumerate(texts):
             if is_range(text): continue
-            try: self.pw.append(('declaration %d' % (i + 1), declaration(text, self.rmap)))
+            try: self.pw.append(('declaration %d' % (i + 1), declaration(text, self.rmap, self.terms)))
             except DeclError as e: e.where = 'declaration %d' % (i + 1); raise
 
     def effect(self, key):

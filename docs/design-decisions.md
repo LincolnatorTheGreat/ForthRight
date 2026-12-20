@@ -550,3 +550,9 @@ Today the Python model plays the seed and the HAL translator.
 - **Storage:** fixed-size records plus one term store of interned postfix nodes in the walker's own layout; an item or tag argument is a range or a formula's root (option C, over a token area or variable-length records).
 - **Formula use is substitution, so it comes with Law 8** (the kernel library). Until then the table stores formulas and the walker reports "needs Law 8".
 - **Why not look into callees:** each word is checked once against its declaration; callers see only the declaration. That keeps certificates incremental, cost linear, and loops free of fixpoints. Facts cross a call only through a declaration (later, an output formula).
+
+## 2026-12-20: Formulas and the term store, built
+
+- decl_table.py and decl.fs parse `[ … ]` formulas into one interned term store and agree cell for cell (crosscheck_decl, with formulas generated); new errors 21–25, code 20 retired.
+- law1.hal (and its mirror) counts a formula as one item.
+- Every checker refuses formulas with a message naming Law 8 (term_check.py, law3.fs error 17, range_check.py): formula use is substitution, which comes with the proof kernel.

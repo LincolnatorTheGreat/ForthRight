@@ -126,7 +126,9 @@ def check_word(ops, name, entry, tags, effects, info, obligations, propose=None)
     names a slot to try where no `dec N` is declared. Its answer is checked by
     measure_rules like a declared one."""
     def fail(msg): raise TermLawError('%s: %s' % (name, msg))
-    from decl_table import FOREVER, DEC, MAY_END
+    from decl_table import FOREVER, DEC, MAY_END, DECF
+    if DECF in tags:
+        fail('its measure is a formula, dec [ ... ]: using a formula needs Law 8 (the proof kernel)')
     forever = FOREVER in tags
     may_end = MAY_END in tags
     open_ended = forever or may_end

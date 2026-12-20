@@ -199,7 +199,7 @@ Step 2 is complete: no checker parses declaration text any more, except law1.hal
 - **`dec` may name its input,** `([ x n:..9 -- y | dec n ])`, as well as give its position (1 = top). The top-most input of that name is meant; the table stores the position as before. Error 8 still covers a word that is neither a name nor a number.
 - **`dec [ … ]` is reserved** (error 20) for measures written as RPN formulas over data, requirement 2 for Memory safety.
 
-## 13. Formulas and the term store (decided 2026-12-20, to build)
+## 13. Formulas and the term store (decided and built 2026-12-20)
 
 **Notation** (Forth names, for readability):
 1. A formula is `[ … ]`, tokens separated by spaces; `]` and `])` stay distinct.
@@ -216,3 +216,11 @@ Step 2 is complete: no checker parses declaration text any more, except law1.hal
 **Storage, option C:** records keep their fixed sizes, so reading item k is still one multiply and add. Formulas live in one **term store** beside the records: interned postfix nodes, `tag a b`, the walker's own layout (tags: 0 constant, 1 input k, 3 the A register, 16 + opcode an operation; 4 is reserved for memory). An item or a tag argument is either a range or a formula's root node. Chosen over a separate token area (a second, flat format to translate) and over variable-length records (no direct indexing, still flat formulas).
 
 **Use comes with Law 8** (walker-design §9.7): substituting the arguments into a formula is the proof kernel library's job. Until then formulas are parsed and stored, and the walker reports that a declaration needs Law 8 rather than ignoring it.
+
+**Built (2026-12-20):**
+- **decl_table.py and decl.fs** parse formulas into one shared term store (count, then 3 cells a node, at `dt-terms`, default `$6e000`), interned, in log order. An output formula item is `root 0 $ffffffff`; `dec [ … ]` is the tag key 11 (it still counts as `dec` for "given twice"); `where [ … ]` is key 10. `select` takes three operands: its node is `40 x pair`, where `pair` is a node `5 y f`.
+- **Errors:** 21 a formula needs `]`; 22 not an input name, a number or an operation; 23 a formula must leave exactly one value (or holds more than 32 at once); 24 a formula where none may go (an input item, a memory rule, `A:`, `rec`, a tag position, or `where` without one); 25 the term store is full (680 nodes). Code 20 is retired.
+- **Passes:** the pass that finds the bar and `--` skips a formula's insides, and reports a missing `]` (21) before a second `--` (15), as the reference does.
+- **law1.hal** counts a formula as one item: the token that opens it counts, the tokens inside don't, and a `|` or `--` inside isn't the bar or the separator. Its Python mirror (`parse_comment`) does the same; a direct test runs law1.hal on declarations with formulas.
+- **The checkers refuse formulas,** naming Law 8: term_check.py and law3.fs (error 17) for `dec [ … ]`; range_check.py for an output formula or `where`. Nothing is silently ignored.
+- **Tests:** test_decl_table (unit cases for every new error, the node layouts, select's pair, law1.hal on formulas); crosscheck_decl now generates formulas, good and malformed, in items and tags, and compares every cell, the term store included; every error code agrees, 21–25 among them. decl.fs's own words still pass Laws 1–4.

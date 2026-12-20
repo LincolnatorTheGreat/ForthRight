@@ -40,8 +40,21 @@ def rng_tok(r):
 def rule(r):
     if CLEAN[0]: return r.choice(['cell', 'u8', 'sh', '0..31', '..$ff', '1..', '-5..+5', '+0..', '..-1'])
     return r.choice(['cell', rng_tok(r), rng_tok(r), 'u8', 'sh', 'i8', 'nope', ''])
+def fml(r):
+    toks = []
+    for _ in range(r.randint(1, 5)):
+        toks.append(r.choice(['a', 'n', 'p', 'x', 'A', '0', '1', '$ff', '-1', '+', '-', 'and', 'or', '=', 'u<', '<',
+                              'invert', 'select', 'lshift'] + ([] if CLEAN[0] else ['zz', '--', '$100000000', '['])))
+    named = [['a', '0', '='], ['n', '1', '-'], ['a', 'n', 'u<'], ['a', 'n', 'p', 'select'], ['x', 'invert'],
+             ['n', '0', '=', 'a', '9', 'u<', 'or']]
+    fixed = [['1', '2', '+'], ['A', '4', 'and'], ['0', 'invert'], ['A', '$ff', 'A', 'select'], ['-1', '3', 'lshift']]
+    good = r.choice(fixed if CLEAN[0] and r.random() < .7 else named + fixed)
+    body = good if CLEAN[0] or r.random() < .6 else toks
+    end = [']'] if CLEAN[0] or r.random() < .9 else []
+    return ' '.join(['['] + body + end)
 def item(r):
     k = r.random()
+    if k < .1: return r.choice(['f:', 'y:', '']) + fml(r)
     if k < .35: return r.choice(['a', 'b', 'x', 'n', 'cell', 'y2'])
     if k < .7: return r.choice(['a', 'n', 'p']) + ':' + rule(r)
     if k < .9: return r.choice([rng_tok(r), 'u8', 'sh', 'i8'])
@@ -54,7 +67,8 @@ def mem(r):
 def tag(r):
     k = r.random()
     if k < .2: return r.choice(['rec', 'dec']) + ' ' + pick(r, ['3', '#13', '$d'], ['x', '-1'])
-    if k < .25: return 'dec ' + pick(r, ['a', 'n', 'p', 'x', 'cell', '1'], ['zz', '[', '[n'])
+    if k < .25: return 'dec ' + pick(r, ['a', 'n', 'p', 'x', 'cell', '1', fml(r)], ['zz', '[n'])
+    if k < .3: return 'where ' + pick(r, [fml(r)], ['n', ''])
     if k < .5: return r.choice(['forever', 'a:keep', 'part', 'may-end'])
     if k < .6: return 'A:' + pick(r, ['cell', rule(r), 'u8'], ['', 'zz'])
     if k < .9: return mem(r)
@@ -113,7 +127,9 @@ if __name__ == '__main__':
             10: '([ @$2000 ])', 11: '([ @$2002:=0 ])', 12: '([ @$2004..$2000:=0 ])',
             14: ':aa ([ a--b ]) ;', 15: ':aa ([ a -- b -- c ]) ;', 16: '([ range r 0..3 ]) ([ range r 0..4 ])',
             17: '([ range r ])', 18: ':aa ([ a -- @$2000:..9 ]) ;', 19: '([ @$2000+4:=0 ])',
-            20: ':aa ([ n -- | dec [ n ] ]) ;'}
+            21: ':aa ([ n -- f:[ n 0 = ]) ;', 22: ':aa ([ n -- f:[ m ] ]) ;', 23: ':aa ([ n -- f:[ n n ] ]) ;',
+            24: ':aa ([ x:[ 1 ] -- ]) ;',
+            25: ':aa ([ -- f:[ 0 ' + ' '.join('%d +' % i for i in range(1, 400)) + ' ] ]) ;'}
     for code, src in EACH.items():
         assert compare(run(src), src) == 'error %d' % code, (code, src)
     print('every error code agrees: %s' % sorted(EACH))

@@ -74,7 +74,7 @@ ERRORS = [('stack inputs', 1), ("'X'", 2), ('unknown op', 3), ('is given, but in
           ('cannot show its recursion ends', 8), ('is too small: proven bound is 33', 9),
           ('calls or jumps to a word that may never finish', 10), ('may never finish', 11),
           ("is declared `forever`, but it can return", 12), ('but rec', 13),
-          ('rec bound must be at least 1', 16)]
+          ('rec bound must be at least 1', 16), ('its measure is a formula', 17)]
 CLASSES = {'ends': 0, 'may-end': 1, 'forever': 2}
 
 

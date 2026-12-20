@@ -270,11 +270,13 @@ class Checker:
         self.words = {w['key']: w for w in prog}
         self.label = {w['key']: label(w) for w in prog}
         self.con, self.arule, self.keep = {}, {}, set()
-        from decl_table import KEEP
+        from decl_table import KEEP, WHERE, FORMULA
         for w in prog:
             a = tab.a_rule(w['key'])
             if a is not None: self.arule[w['key']] = arc_rule(a)
             if KEEP in tab.tags(w['key']): self.keep.add(w['key'])
+            if WHERE in tab.tags(w['key']):
+                raise RangeLawError('%s: where [ ... ]: using a formula needs Law 8 (the proof kernel)' % label(w))
         for w in prog:                     # contracts: the rules on the stack items
             con, r = {}, tab.words.get(w['key'])
             if r is not None and r[0] is not None:
@@ -282,6 +284,9 @@ class Checker:
                 texts = item_texts(w['comment'])
                 for k, it in enumerate(items):
                     if it == ANY_ARC: continue                  # a plain name: any value
+                    if it[2] == FORMULA:
+                        raise RangeLawError('%s: item %d is declared by a formula: using a formula needs '
+                                            'Law 8 (the proof kernel)' % (label(w), k + 1))
                     pos = ('in', n_in - 1 - k) if k < n_in else ('out', n_in + n_out - 1 - k)
                     con[pos] = arc_rule(it, texts[k] if k < len(texts) else None)
             self.con[w['key']] = con

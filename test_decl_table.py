@@ -80,6 +80,16 @@ assert d.declaration(' -- | @$9000..$9004:cell ', R)[3] == [(6, 0x9000, 0x9008, 
 assert d.declaration(' x n:..9 -- y | dec n ', R)[3] == [(2, 1, 0, 0, 0, 0)]      # dec by name
 assert d.declaration(' a b n -- | dec a ', R)[3] == [(2, 3, 0, 0, 0, 0)]
 assert d.declaration(' n n -- | dec n ', R)[3] == [(2, 1, 0, 0, 0, 0)]             # the top-most
+# formulas: interned postfix nodes in one store; an output item points at its root
+T = d.Terms()
+assert d.declaration(' n -- f:[ n 0 = n 100 u< 0 = or ] ', R, T) == (1, 1, [ANY, (6, 0, d.FORMULA)], [])
+assert T.nodes == [(1, 0, 0), (0, 0, 0), (37, 0, 1), (0, 100, 0), (38, 0, 3), (37, 4, 1), (31, 2, 5)]
+T = d.Terms()
+assert d.declaration(' src dst n -- | where [ src dst u< ] dec [ n 1 - ] ', R, T)[3] == \
+    [(d.WHERE, 2, 0, 0, 0, 0), (d.DECF, 5, 0, 0, 0, 0)]
+T = d.Terms(); d.declaration(' a b f -- x:[ a b f select ] ', R, T)
+assert T.nodes[-2:] == [(5, 1, 2), (40, 0, 3)]                                   # select: x, then (y f)
+err(d.declaration, 9, ' n -- | dec 1 dec [ n ] ', R)                              # one dec, either form
 assert d.declaration(' n -- | dec 1 a:keep ', R)[3] == [(2, 1, 0, 0, 0, 0), (4, 0, 0, 0, 0, 0)]
 assert d.declaration(' n -- | A:cell may-end ', R)[3] == [(9, 0, d.M32, 2, 0, 0), (8, 0, 0, 0, 0, 0)]
 assert d.declaration('| A:0..99', R)[3] == [(9, 0, 99, 0, 0, 0)]
@@ -87,7 +97,10 @@ for text, code in [(' a--b ', 14), (' a -- b -- c ', 15), (' cell ', 7), (' -- |
                    (' -- | rec ', 8), (' -- | rec x ', 8), (' -- | rec -3 ', 8), (' -- | rec 2 rec 3 ', 9),
                    (' @$2002:..9 ', 11), (' @$2004..$2000:..9 ', 12), (' @$2000 ', 10), (' @:..9 ', 10),
                    (' @$2000: ', 10), (' @-4:=0 ', 1), (' @$fffffffc..$1ffffffff:=0 ', 2),
-                   (' @$2000+$10:..9 ', 19), (' n -- | dec [ n 1 - ] ', 20), (' n -- | dec m ', 8),
+                   (' @$2000+$10:..9 ', 19), (' n -- | dec m ', 8),
+                   (' n -- f:[ n 0 = ', 21), (' n -- f:[ m ] ', 22), (' n -- f:[ n n ] ', 23), (' n -- f:[ = ] ', 23),
+                   (' x:[ 1 ] -- ', 24), (' n -- | where n ', 24), (' n -- | where ', 24), (' n -- | rec [ 1 ] ', 24),
+                   (' n -- f:[ $100000000 ] ', 2), (' n -- | [ 1 ] ', 24), (' -- | @$2000:[ 1 ] ', 24),
                    (' x:..1f -- ', 1), (' -- y:5..2 ', 3)]:
     err(d.declaration, code, text, R)
 
@@ -158,8 +171,10 @@ assert parts > 20, parts
 
 # random declarations: the table and the checkers' parsers agree whenever the table accepts
 rng = random.Random(7)
-ITEMS = ['a', 'b', 'x:u8', 'n:sh', '0..31', 'u8', 'cell', 'p:cell', 'y:-5..+5', '..$ff', '1..', 'z:#10..#20']
-TAGS = ['rec 3', 'dec 1', 'forever', 'a:keep', 'part', '@$2000:..9', '@$2000:=1', 'may-end', 'A:cell', 'A:u8']
+ITEMS = ['a', 'b', 'x:u8', 'n:sh', '0..31', 'u8', 'cell', 'p:cell', 'y:-5..+5', '..$ff', '1..', 'z:#10..#20',
+         'f:[ a b + ]', '[ a 0 = ]', 'q:[ $ff a and ]']
+TAGS = ['rec 3', 'dec 1', 'forever', 'a:keep', 'part', '@$2000:..9', '@$2000:=1', 'may-end', 'A:cell', 'A:u8',
+        'where [ a b u< ]', 'dec [ a 1 - ]', 'dec a']
 ok = rej = 0
 for _ in range(400):
     ins = rng.sample(ITEMS, rng.randint(0, 3)); outs = rng.sample(ITEMS, rng.randint(0, 2))
@@ -172,3 +187,16 @@ for _ in range(400):
 print('test_decl_table: meet agrees with sets on all %d arc pairs; %d random declarations: the log table, '
       'the checkers\' view and law1.hal\'s count agree; %d rejected'
       % (n, ok, rej))
+
+# law1.hal itself counts a formula as one item: run it on words whose declarations hold formulas
+import law1_hal_harness as L1
+from stack_check import check as l1_check, program as l1_program
+for src in [':aa ([ n -- f:[ n 0 = n 100 u< 0 = or ] ]) " $00000000 = % $00000064 < $00000000 = L| ;',
+            ':bb ([ a b -- c:[ a b + ] ]) + ;  :cc ([ x -- y | where [ x 5 u< ] dec [ x 1 - ] ]) ;',
+            ':dd ([ a b f -- x:[ a b f select ] ]) C? ;  :ee ([ a -- [ a 1 - ] ]) ;']:
+    h = run(src)
+    hal_words, hal_err = L1.hal_check(src)
+    py = l1_check(l1_program(h))
+    for w in l1_program(h):
+        assert hal_words[w['num']] == py[w['key']], (src, w['num'], hal_words[w['num']], py[w['key']])
+print('law1.hal counts formulas as one item each, as the table does')

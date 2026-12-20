@@ -51,7 +51,8 @@ CASES = [':zz $00000000 + ;',
          ':zz ;  :ff ([ n -- n | dec 1 rec 0 ]) " Uzz $00000001 - ff ;',
          ':zz ;  :ff ([ n -- n | dec 1 rec 5 ]) " Uzz $00000001 - ff ;  :gg $00000005 ff ;  :hh $00000004 ff ;',
          ':ee ([ n -- n | forever ]) " Uee ;',
-         ':zz ;  :ff ([ n -- n | may-end ]) " Uzz $00000001 - ff ;']
+         ':zz ;  :ff ([ n -- n | may-end ]) " Uzz $00000001 - ff ;',
+         ':zz ;  :ll ([ n -- n | dec [ n 1 - ] ]) " Uzz $00000001 - Jll ;']
 seen = set()
 for s in CASES:
     p = run(s); prog = from_log(p); e = l1(prog)

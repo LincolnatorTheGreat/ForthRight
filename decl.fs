@@ -145,7 +145,7 @@ CTEXT range$ range   CTEXT cell$ cell
 : KEYWORD   ([ key takes -- ]) kw-tab @ 44 * kw-tab + 4 + dup >r 4 + ! r@ !
    word tok dup 32 u< 0 = IF drop 32 THEN dup r@ 8 + ! r> 12 + swap cmove  1 kw-tab +! ;
 1 1 KEYWORD rec   2 1 KEYWORD dec   3 0 KEYWORD forever   4 0 KEYWORD a:keep   5 0 KEYWORD part
-8 0 KEYWORD may-end
+8 0 KEYWORD may-end   10 1 KEYWORD where
 
 ( ---- one rule, and one stack item ---- )
 0 VARIABLE sr ([ cell ])   0 VARIABLE ir ([ cell ])
@@ -165,7 +165,8 @@ CTEXT range$ range   CTEXT cell$ cell
 ( ---- tags ---- )
 0 VARIABLE ntg   0 VARIABLE seen   0 VARIABLE pend   0 VARIABLE pkey
 : seen-check ([ key -- ]) 31 and 1 swap lshift dup seen @ and IF 9 fail THEN seen @ or seen ! ;
-: kw-hit    ([ e:cell -- ]) dup @ dup pkey ! dup seen-check r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
+0 VARIABLE kat ([ cell ])
+: kw-hit    ([ e:cell -- ]) dup @ dup pkey ! dup seen-check  dt-here @ kat !  r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
 : kw-tag    ([ a n -- ]) kw-find dup IF kw-hit ELSE drop 7 fail THEN ;
 ( the inputs' names, deepest first, 2 cells each, so  dec n  can name one;
   the top-most input of that name is meant. A bare rule has no name )
@@ -179,9 +180,68 @@ CTEXT range$ range   CTEXT cell$ cell
 : nm-find   ([ a n -- k f ]) nm-tn ! nm-ta ! -1 nhit !  n-names FOR n-names r@ - nm-step NEXT
    nhit @ dup -1 = 0 = ;
 : dec-name  ([ a n -- ]) over over nm-find IF nip nip nin @ swap - r, ELSE drop 8 unsigned-as r, THEN ;
-( a formula after dec is reserved for measures over data, later )
-: dec-arg   ([ a n -- ]) over c@ 91 = IF drop drop 20 fail 0 r, ELSE dec-name THEN ;
-: tag-num   ([ a n -- ]) pkey @ 2 = IF dec-arg ELSE 8 unsigned-as r, THEN 4 zeros, 0 pend ! ;
+: tag-num   ([ a n -- ]) pkey @ 2 = IF dec-name ELSE pkey @ 10 = IF drop drop 24 fail 0 r, ELSE 8 unsigned-as r, THEN THEN
+   4 zeros, 0 pend ! ;
+
+( ---- formulas: [ ... ] in Forth names: input names, numbers, operations. Each
+  is stored in the term store as interned postfix nodes, tag a b, as in
+  decl_table.py's Terms: 0 a constant, 1 input a with 0 the top, 3 the A
+  register, 5 a pair for select's last two operands, 16 + opcode an
+  operation, b being -1 for invert. The store: its count, then 3 cells a node ---- )
+$6e000 VARIABLE dt-terms ([ cell ])
+0 VARIABLE ft-hit   0 VARIABLE ft-t   0 VARIABLE ft-a   0 VARIABLE ft-b
+: ft-node   ([ i -- a ]) 12 * dt-terms @ + 4 + ;
+: ft-same?  ([ i -- f ]) ft-node dup @ ft-t @ =  over 4 + @ ft-a @ = and  swap 8 + @ ft-b @ = and ;
+: ft-look   ([ -- ]) -1 ft-hit !  dt-terms @ @ FOR dt-terms @ @ r@ - dup ft-same? IF ft-hit ! ELSE drop THEN NEXT ;
+: ft-add    ([ -- i ]) dt-terms @ @ dup 680 u< IF
+      dup ft-node >r  ft-t @ r@ !  ft-a @ r@ 4 + !  ft-b @ r> 8 + !  1 dt-terms @ +!
+   ELSE drop 25 fail 0 THEN ;
+: ft-intern ([ t a b -- i ]) ft-b ! ft-a ! ft-t !  ft-look  ft-hit @ -1 = IF ft-add ELSE ft-hit @ THEN ;
+
+( the operations: 24 bytes each: opcode, operands, length, 12 bytes of text )
+0 400 BUFFER: fop-tab
+: FOP       ([ op k -- ]) fop-tab @ 24 * fop-tab + 4 + dup >r 4 + ! r@ !
+   word tok dup 12 u< 0 = IF drop 12 THEN dup r@ 8 + ! r> 12 + swap cmove  1 fop-tab +! ;
+8 2 FOP +   9 2 FOP -   10 2 FOP *   14 2 FOP and   15 2 FOP or   16 2 FOP xor   17 1 FOP invert
+18 2 FOP lshift   19 2 FOP rshift   20 2 FOP arshift   21 2 FOP =   22 2 FOP u<   23 2 FOP <   24 3 FOP select
+: fo-match? ([ e:cell -- f ]) dup 12 + swap 8 + @ fa @ fn @ str= ;
+: fo-step   ([ e:cell -- ]) dup fo-match? fe @ 0 = and IF fe ! ELSE drop THEN ;
+: fo-loop   ([ e:cell k -- ]) FOR ([ x1:cell -- y1 ]) dup fo-step 24 + NEXT drop ;
+: fop-find  ([ a n -- e ]) fn ! fa ! 0 fe ! fop-tab 4 + fop-tab @ fo-loop fe @ ;
+
+( the formula being read: its stack of nodes, what it is for -- 0 nothing,
+  after an error or where none may go, 1 an output item, 2 dec, 3 where --
+  and the cell its root goes into )
+0 128 BUFFER: fm-stk   0 VARIABLE fm-sp   0 VARIABLE fm-on   0 VARIABLE fm-kind   0 VARIABLE fm-at ([ cell ])
+0 VARIABLE fm-x   0 VARIABLE fm-y   0 VARIABLE fm-f   0 VARIABLE fm-o
+: fm-quit   ([ code -- ]) fail 0 fm-kind ! ;
+: fm-push   ([ i -- ]) fm-sp @ 32 u< IF fm-sp @ 4 * fm-stk + ! 1 fm-sp +! ELSE drop 23 fm-quit THEN ;
+: fm-pop    ([ -- i ]) -1 fm-sp +!  fm-sp @ 4 * fm-stk + @ ;
+: fm-in     ([ k -- ]) nin @ swap - 1 -  1 swap 0 ft-intern fm-push ;
+: fm-reg    ([ -- ]) 3 0 0 ft-intern fm-push ;
+: fm-op1    ([ op -- ]) 16 + fm-pop -1 ft-intern fm-push ;
+: fm-op2    ([ op -- ]) fm-o !  fm-pop fm-y !  fm-pop fm-x !  fm-o @ 16 + fm-x @ fm-y @ ft-intern fm-push ;
+: fm-op3    ([ op -- ]) fm-o !  fm-pop fm-f !  fm-pop fm-y !  fm-pop fm-x !
+   5 fm-y @ fm-f @ ft-intern >r  fm-o @ 16 + fm-x @ r> ft-intern fm-push ;
+: fm-op     ([ e:cell -- ]) dup 4 + @ fm-sp @ swap u< IF drop 23 fm-quit ELSE
+   dup @ swap 4 + @ CASE 1 OF fm-op1 ENDOF 2 OF fm-op2 ENDOF 3 OF fm-op3 ENDOF swap drop ENDCASE THEN ;
+: fm-num    ([ a n -- ]) num dup IF nip nip 2 = IF 2 ELSE 22 THEN fm-quit
+   ELSE drop 2 = IF 0 swap - THEN 0 swap 0 ft-intern fm-push THEN ;
+: fm-a?     ([ a n -- f ]) 1 = IF c@ 65 = ELSE drop 0 THEN ;
+: fm-word   ([ a n -- ]) over over nm-find IF nip nip fm-in ELSE drop
+   over over fm-a? IF drop drop fm-reg ELSE
+   over over fop-find dup IF nip nip fm-op ELSE drop fm-num THEN THEN THEN ;
+: is-close? ([ a n -- f ]) 1 = IF c@ 93 = ELSE drop 0 THEN ;
+: opens?    ([ a n -- f ]) dup IF + 1 - c@ 91 = ELSE drop drop 0 THEN ;
+: fm-open   ([ kind at:cell -- ]) fm-at ! fm-kind ! 0 fm-sp ! 1 fm-on ! ;
+: fm-close  ([ -- ]) 0 fm-on !  fm-kind @ IF fm-sp @ 1 = IF fm-pop fm-at @ ! ELSE 23 fail THEN THEN ;
+: fm-token  ([ a n -- ]) over over is-close? IF drop drop fm-close ELSE fm-kind @ IF fm-word ELSE drop drop THEN THEN ;
+( an output item that is a formula: its root, 0, and -1 in the tz cell )
+: fm-item   ([ -- ]) dt-here @  0 r, 0 r, -1 r,  1 swap fm-open ;
+( dec [ ... ] becomes the tag key 11, where [ ... ] stays 10; anything else is an error )
+: tf-ok     ([ -- ]) pkey @ 2 = IF 11 kat @ ! THEN  dt-here @ 0 r, 4 zeros,  0 pend !
+   pkey @ 2 = IF 2 ELSE 3 THEN swap fm-open ;
+: tag-formula ([ -- ]) pend @ pkey @ 2 = pkey @ 10 = or and IF tf-ok ELSE 24 fail 0 0 fm-open THEN ;
 
 ( memory tags: @addr:rule  @lo..hi:rule  @addr:=v  @lo..hi:=v. A region is an
   inclusive range of byte addresses, written like a value range; it covers
@@ -206,7 +266,7 @@ CTEXT range$ range   CTEXT cell$ cell
 : a-tag?    ([ a n -- f ]) 2 u< IF drop 0 ELSE dup c@ 65 = swap 1 + c@ 58 = and THEN ;
 : a-tag     ([ a n -- ]) 9 seen-check 9 r, 2 - swap 2 + swap rule-t read-rule rule-t rule, 2 zeros, 1 ntg +! ;
 : tag-kind  ([ a n -- ]) over c@ 64 = IF mem-tag ELSE over over a-tag? IF a-tag ELSE kw-tag THEN THEN ;
-: read-tag  ([ a n -- ]) pend @ IF tag-num ELSE tag-kind THEN ;
+: read-tag  ([ a n -- ]) over over opens? IF drop drop tag-formula ELSE pend @ IF tag-num ELSE tag-kind THEN THEN ;
 
 ( ---- the token handlers, one per mode. A value kept with >r can't be read
   inside IF: ForthRight makes each branch its own word, so variables hold it ---- )
@@ -221,20 +281,25 @@ CTEXT range$ range   CTEXT cell$ cell
   the -- before it )
 : pre-dash  ([ a n -- ]) over tk-a ! is-dd? bar-at @ te @ = and IF ndash @ 0 = IF tk-a @ dash-at ! THEN
    1 ndash +! THEN ;
+0 VARIABLE p3-f
+: pre-out   ([ a n -- ]) over over opens? IF drop drop 1 p3-f ! ELSE
+   over over is-bar? bar-at @ te @ = and IF drop dup bar-at ! 1 + bar-end ! ELSE pre-dash THEN THEN ;
 : pre-tok   ([ a n -- ]) over over has-dd? >r over over is-dd? 0 = r> and IF 14 fail THEN
-   over over is-bar? bar-at @ te @ = and IF drop dup bar-at ! 1 + bar-end ! ELSE pre-dash THEN ;
+   p3-f @ IF is-close? IF 0 p3-f ! THEN ELSE pre-out THEN ;
 ( mode 4: range NAME rules... )
 : t-range   ([ a n -- ]) tk-i @ dup 1 = IF drop nm-n ! nm-a ! ELSE IF rs read-rule rule-t rs meet
    ELSE drop drop THEN THEN ;
 ( mode 5: a declaration: items before and after --, then tags after the bar;
   with no --, every token but the first lone bar is a tag )
 : t-item    ([ a n -- ]) rule-t read-item rule-t rule, ;
-: t-outs    ([ a n -- ]) over bar-at @ u< IF t-item 1 nout +! ELSE over bar-at @ = IF drop drop
+: t-out1    ([ a n -- ]) over over opens? IF drop drop fm-item ELSE t-item THEN ;
+: t-outs    ([ a n -- ]) over bar-at @ u< IF t-out1 1 nout +! ELSE over bar-at @ = IF drop drop
    ELSE read-tag THEN THEN ;
-: t-typed   ([ a n -- ]) over dash-at @ u< IF over over in-name! t-item 1 nin +! ELSE over dash-at @ = IF drop drop
+: t-in1     ([ a n -- ]) over over opens? IF drop drop 24 fail 0 0 fm-open ELSE over over in-name! t-item 1 nin +! THEN ;
+: t-typed   ([ a n -- ]) over dash-at @ u< IF t-in1 ELSE over dash-at @ = IF drop drop
    ELSE t-outs THEN THEN ;
 : t-untyped ([ a n -- ]) over bar-at @ = IF drop drop ELSE read-tag THEN ;
-: t-decl    ([ a n -- ]) ndash @ IF t-typed ELSE t-untyped THEN ;
+: t-decl    ([ a n -- ]) fm-on @ IF fm-token ELSE ndash @ IF t-typed ELSE t-untyped THEN THEN ;
 : on-token  ([ a n -- ]) tk-mode @ CASE 1 OF t-first ENDOF 2 OF drop drop ENDOF 3 OF pre-tok ENDOF
    4 OF t-range ENDOF 5 OF t-decl ENDOF >r drop drop r> ENDCASE  1 tk-i +! ;
 
@@ -258,9 +323,9 @@ CTEXT range$ range   CTEXT cell$ cell
 : reg       ([ r0 -- ]) owned? IF slot ! ELSE pw-add THEN ;
 : decl      ([ -- ]) owned? IF slot @ IF 13 fail THEN THEN
    dt-here @ dup hd ! reg  12 dt-here +!
-   0 ntg ! 0 seen ! 0 pend ! 0 nin ! 0 nout !
-   te @ bar-at ! te @ bar-end ! 0 ndash !  3 scan  1 ndash @ u< IF 15 fail THEN
-   5 scan  pend @ IF 8 fail 4 zeros, THEN
+   0 ntg ! 0 seen ! 0 pend ! 0 nin ! 0 nout !  0 p3-f ! 0 fm-on !
+   te @ bar-at ! te @ bar-end ! 0 ndash !  3 scan  p3-f @ IF 21 fail THEN  1 ndash @ u< IF 15 fail THEN
+   5 scan  pend @ IF pkey @ 10 = IF 24 ELSE 8 THEN fail 4 zeros, THEN
    ndash @ IF nin @ nout @ ELSE -1 0 THEN hd @ 4 + ! hd @ !  ntg @ hd @ 8 + ! ;
 
 ( ---- the log, one cell at a time ---- )
@@ -280,7 +345,7 @@ CTEXT range$ range   CTEXT cell$ cell
 : zero-index ([ -- ]) dt-index @ ndef @ FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop ;
 
 ( pass 0 counts definitions, pass 1 reads RANGE names, pass 2 the rest )
-: decl-table ([ -- ]) 0 dt-err ! 0 dt-at ! 0 ndef ! dt-recs @ dt-here !
+: decl-table ([ -- ]) 0 dt-err ! 0 dt-at ! 0 ndef ! dt-recs @ dt-here !  0 dt-terms @ !
    0 walk zero-index  0 dt-pw @ !  0 dt-rng @ !  1 walk 2 walk ;
 
 ( ---- reading the table: for the checkers ----

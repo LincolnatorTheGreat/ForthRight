@@ -83,21 +83,25 @@ def parse_comment(text):
 
     Read one character at a time, exactly as law1.hal reads it: blanks end a
     token; the first two dashes in a row are the separator, and also end the
-    token they're in; a token that is a lone | ends the items."""
+    token they're in; a token that is a lone | ends the items. A formula,
+    from a token ending in [ to the token ], is one item: the token that
+    opens it counts, the tokens inside don't."""
     if text is None: return None
-    counts, cur, sep, bar, prev_dash = [0, 0], [], False, False, False
+    counts, cur, sep, bar, prev_dash, inf = [0, 0], [], False, False, False, False
     def end():
-        nonlocal bar
+        nonlocal bar, inf                    # inf: inside a formula [ ... ]
         t = ''.join(cur); cur.clear()
-        if t == '|': bar = True
-        elif t and not bar: counts[sep] += 1
+        if t == '|' and not inf: bar = True
+        elif t and not bar and not inf: counts[sep] += 1
+        if inf: inf = t != ']'
+        else: inf = t.endswith('[')
     for c in text:
         if bar: break
         if c in BLANKS:
             prev_dash = False; end(); continue
-        if c == '-' and prev_dash and not sep:
+        if c == '-' and prev_dash and not sep and not inf:
             cur.pop(); end(); sep, prev_dash = True, False; continue
-        prev_dash = c == '-' and not sep
+        prev_dash = c == '-' and not sep and not inf
         cur.append(c)
     end()
     return tuple(counts) if sep else None

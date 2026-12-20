@@ -39,7 +39,8 @@
               shift rule   10 calls a word that may not finish   12 forever,
               but it can return   13 a constant argument above a rec limit
               14 the checker's own tables are full   15 the declaration table
-              is malformed   16 rec N below 1                                  )
+              is malformed   16 rec N below 1   17 a measure that is a formula,
+              dec [ ... ]: using a formula needs Law 8                        )
 
 $20000 CONSTANT tm-cls    $21000 CONSTANT tm-meas   $22000 CONSTANT tm-rk
 $23000 CONSTANT tm-rc     $24000 CONSTANT tm-recn   $25000 CONSTANT tm-np
@@ -259,7 +260,8 @@ $50000 CONSTANT tm-st     $51000 CONSTANT tm-in     $52000 CONSTANT tm-out
 : tm-finish ([ -- ]) tm-err @ 0 = IF tm-final THEN  0 tm-dead ! ;
 
 ( ---- a word starts: its tags from the declaration table ---- )
-: tm-tags  ([ -- ]) tm-this @ record  dup 2 find-tag drop tm-want !  dup 3 find-tag nip tm-fe !
+: tm-tags  ([ -- ]) tm-this @ record  dup 11 find-tag nip IF 17 tm-bad THEN
+   dup 2 find-tag drop tm-want !  dup 3 find-tag nip tm-fe !
    dup 8 find-tag nip tm-me !  1 find-tag tm-recf ! tm-rec !  dt-bad @ IF 15 tm-bad THEN ;
 : tm-new-def ([ pay -- ]) $fffff and tm-this !  64 tm-sp !  0 tm-base !  0 tm-nf !  0 tm-rsp !
    0 tm-ng !  64 tm-tn !  0 tm-loops !  0 tm-recs !  1 tm-ok !  -1 tm-ms !  0 tm-mnf !  0 tm-dead !
