@@ -85,7 +85,7 @@ CTEXT range$ range   CTEXT cell$ cell
 : unsigned-as   ([ a n code -- v ]) ucode ! num or IF ucode @ fail THEN ;
 
 ( ---- rules: lo hi tz, 3 cells ---- )
-0 12 BUFFER: rt   0 12 BUFFER: rs
+0 12 BUFFER: rule-t   0 12 BUFFER: rs
 : rule-set  ([ lo hi tz r:cell -- ]) >r r@ 8 + ! r@ 4 + ! r> ! ;
 : rule-any  ([ r:cell -- ]) >r 0 -1 0 r> rule-set ;
 : rule-cell ([ r:cell -- ]) >r 0 -1 2 r> rule-set ;
@@ -96,13 +96,13 @@ CTEXT range$ range   CTEXT cell$ cell
 : bound   ([ a n sg -- v ]) >r read-number r> IF sbound ELSE drop THEN ;
 
 ( lo..hi, either end left out; a bound written with + or - makes it signed )
-0 VARIABLE ar ([ cell ])   0 VARIABLE ra   0 VARIABLE ran   0 VARIABLE rb   0 VARIABLE rbn   0 VARIABLE rsg
+0 VARIABLE ar ([ cell ])   0 VARIABLE ra   0 VARIABLE ran   0 VARIABLE r-bound   0 VARIABLE rbn   0 VARIABLE rsg
 : signed?  ([ a n -- f ]) sign-of nip nip 0 = 0 = ;
 : lo-of    ([ -- lo ]) ran @ IF ra @ ran @ rsg @ bound ELSE rsg @ IF $80000000 ELSE 0 THEN THEN ;
-: hi-of    ([ -- hi ]) rbn @ IF rb @ rbn @ rsg @ bound ELSE rsg @ IF $7fffffff ELSE -1 THEN THEN ;
+: hi-of    ([ -- hi ]) rbn @ IF r-bound @ rbn @ rsg @ bound ELSE rsg @ IF $7fffffff ELSE -1 THEN THEN ;
 : below?   ([ hi lo -- f ]) rsg @ IF < ELSE u< THEN ;
-: a-range  ([ a n r:cell -- ]) ar !  over over 46 pair dup ran ! >r over ra ! r> 1 + after rbn ! rb !
-   ra @ ran @ signed?  rb @ rbn @ signed? or rsg !
+: a-range  ([ a n r:cell -- ]) ar !  over over 46 pair dup ran ! >r over ra ! r> 1 + after rbn ! r-bound !
+   ra @ ran @ signed?  r-bound @ rbn @ signed? or rsg !
    lo-of hi-of over over swap below? IF 3 fail THEN 0 ar @ rule-set ;
 
 ( the values both rules allow. Each rule is an arc on the circle of 2**32
@@ -183,13 +183,13 @@ CTEXT range$ range   CTEXT cell$ cell
 : m-head    ([ -- ]) wa @ wn @ read-unsigned ma !  m-size msz !  ma @ 3 and IF 11 fail THEN
    msz @ 0 = IF 12 fail THEN  ma @ msz @ m-end mend ! ;
 : m-start   ([ -- ]) 7 r, ma @ r, mend @ r, sa @ 1 + sn @ 1 - read-number 2 = IF 0 swap - THEN r, 0 r, 0 r, ;
-: m-rule    ([ -- ]) 6 r, ma @ r, mend @ r, sa @ sn @ rt read-rule rt rule, ;
+: m-rule    ([ -- ]) 6 r, ma @ r, mend @ r, sa @ sn @ rule-t read-rule rule-t rule, ;
 : m-body    ([ -- ]) m-where m-bad? IF 10 fail ELSE m-head sa @ c@ 61 = IF m-start ELSE m-rule THEN
    1 ntg +! THEN ;
 : mem-tag   ([ a n -- ]) over over 58 index found? IF m-split m-body ELSE drop drop drop 10 fail THEN ;
 ( A:rule, the rule on the A register: key 9, the rule in its first 3 arguments )
 : a-tag?    ([ a n -- f ]) 2 u< IF drop 0 ELSE dup c@ 65 = swap 1 + c@ 58 = and THEN ;
-: a-tag     ([ a n -- ]) 9 seen-check 9 r, 2 - swap 2 + swap rt read-rule rt rule, 2 zeros, 1 ntg +! ;
+: a-tag     ([ a n -- ]) 9 seen-check 9 r, 2 - swap 2 + swap rule-t read-rule rule-t rule, 2 zeros, 1 ntg +! ;
 : tag-kind  ([ a n -- ]) over c@ 64 = IF mem-tag ELSE over over a-tag? IF a-tag ELSE kw-tag THEN THEN ;
 : read-tag  ([ a n -- ]) pend @ IF tag-num ELSE tag-kind THEN ;
 
@@ -209,11 +209,11 @@ CTEXT range$ range   CTEXT cell$ cell
 : pre-tok   ([ a n -- ]) over over has-dd? >r over over is-dd? 0 = r> and IF 14 fail THEN
    over over is-bar? bar-at @ te @ = and IF drop dup bar-at ! 1 + bar-end ! ELSE pre-dash THEN ;
 ( mode 4: range NAME rules... )
-: t-range   ([ a n -- ]) tk-i @ dup 1 = IF drop nm-n ! nm-a ! ELSE IF rs read-rule rt rs meet
+: t-range   ([ a n -- ]) tk-i @ dup 1 = IF drop nm-n ! nm-a ! ELSE IF rs read-rule rule-t rs meet
    ELSE drop drop THEN THEN ;
 ( mode 5: a declaration: items before and after --, then tags after the bar;
   with no --, every token but the first lone bar is a tag )
-: t-item    ([ a n -- ]) rt read-item rt rule, ;
+: t-item    ([ a n -- ]) rule-t read-item rule-t rule, ;
 : t-outs    ([ a n -- ]) over bar-at @ u< IF t-item 1 nout +! ELSE over bar-at @ = IF drop drop
    ELSE read-tag THEN THEN ;
 : t-typed   ([ a n -- ]) over dash-at @ u< IF t-item 1 nin +! ELSE over dash-at @ = IF drop drop
@@ -233,10 +233,10 @@ CTEXT range$ range   CTEXT cell$ cell
 ( ---- one declaration ---- )
 0 VARIABLE cur   0 VARIABLE hd ([ cell ])
 : rule=     ([ r s -- f ]) 12 bytes= ;
-: rng-add   ([ -- ]) dt-rng @ dup @ 20 * + 4 + >r nm-a @ r@ ! nm-n @ r@ 4 + ! rt r> 8 + 12 cmove
+: rng-add   ([ -- ]) dt-rng @ dup @ 20 * + 4 + >r nm-a @ r@ ! nm-n @ r@ 4 + ! rule-t r> 8 + 12 cmove
    1 dt-rng @ +! ;
-: rng-def   ([ -- ]) nm-a @ nm-n @ rng-find dup IF 8 + rt rule= 0 = IF 16 fail THEN ELSE drop rng-add THEN ;
-: range-decl ([ -- ]) 2 scan tk-i @ 3 u< IF 17 fail ELSE rt rule-any 4 scan rng-def THEN ;
+: rng-def   ([ -- ]) nm-a @ nm-n @ rng-find dup IF 8 + rule-t rule= 0 = IF 16 fail THEN ELSE drop rng-add THEN ;
+: range-decl ([ -- ]) 2 scan tk-i @ 3 u< IF 17 fail ELSE rule-t rule-any 4 scan rng-def THEN ;
 : pw-add    ([ r0 -- ]) dt-pw @ dup @ 1 + over ! dup @ 4 * + ! ;
 : owned?    ([ -- f ]) cur @ -1 = 0 = ;
 : slot      ([ -- a ]) dt-index @ cur @ 4 * + ;
