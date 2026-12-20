@@ -441,3 +441,12 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
   - **Operators use the HAL spellings,** so a formula over machine values is ordinary Forthright text: `in1 #13 <` for "input 1 is at most 12" (unsigned `<`, so below 13), and `$9000 @` for "the cell at $9000". Connectives the HAL lacks (`and`, `or`, `implies`, `forall`) are a few named words in a small fixed vocabulary.
   - **A formula can therefore be run:** on concrete values it evaluates to a flag. Obligations can be tested by the fuzzers before anything tries to prove them, and the kernel proves the same text the machine runs.
 - **Debug library: prove first, search for a counterexample on failure (2026-12-19).** Checking is one pass per word and takes milliseconds for whole programs; fuzzing takes thousands of model runs. So the checker always runs first. When a law refuses, an untrusted debug library runs a fuzzer targeted at the refusal point, using what the refusal records: the word, the call path, the value ranges the law saw, and the failed condition in RPN. A counterexample means a real bug, and is shown as concrete inputs that reproduce it in the model. Finding none suggests the law needs a witness, a guard or a proof, and the witness tool takes over. Refusals should therefore carry that context as structured data, alongside the message.
+
+### Memory model for Memory safety (decided 2026-12-19)
+1. **No general pointers in the foundation.** Concrete regions, plus **declared tables**: one mechanism for a read-only table chosen by a proven index. It covers dispatch sets (tables of words), several identical peripherals (tables of base addresses) and arena sets.
+2. **A descriptor cell may be stored to while its arena is inactive,** with a value meeting its pointer rule. That makes release and mark-and-release one store, as in Goose. While the arena is switched in, the cell can't be touched.
+3. **Arena items are read and written by index from P,** and walked with A:
+   - **bounds:** the address is tested against `hi`, a constant, with plain range reasoning;
+   - **freshness:** a value tagged "P + something non-negative" (P's identity, carried through a non-wrapping add or A stepping) must match the arena's current P at the access. The tag is dropped once the arena is pushed or popped, here or by a callee (ArenaUse).
+   
+   Goose can't index its growable arrays, because their elements vary in size. Ours are cells, so item k is at P + 4k.
