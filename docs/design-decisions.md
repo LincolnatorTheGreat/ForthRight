@@ -437,3 +437,6 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
   1. purity in certificates (empty footprint), coming with Memory safety;
   2. **obligations as structured terms** rather than English strings, starting with Memory safety, so that whatever a law leaves open can become a kernel goal unchanged;
   3. each HAL operation's meaning written once as an equation (spec as data), the kernel's axioms about the machine.
+- **Standard: every formula is RPN (2026-12-19).** Obligations, kernel goals, theorems and the HAL operation equations are all written in postfix, read with the same tokenizer as declarations (only blanks separate tokens). Readable infix is a library on top, never something the trusted parser reads.
+  - **Operators use the HAL spellings,** so a formula over machine values is ordinary Forthright text: `in1 #12 1+ <` for "input 1 is at most 12" (an unsigned compare), and `$9000 @` for "the cell at $9000". Connectives the HAL lacks (`and`, `or`, `implies`, `forall`) are a few named words in a small fixed vocabulary.
+  - **A formula can therefore be run:** on concrete values it evaluates to a flag. Obligations can be tested by the fuzzers before anything tries to prove them, and the kernel proves the same text the machine runs.
