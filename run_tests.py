@@ -5,8 +5,9 @@
     python3 run_tests.py full       also the cross-checks and soundness fuzzers.
                                     For changes to a checker's analysis, and at
                                     milestones.
-                                    native_law2 runs the Law 2 checker natively
-                                    under QEMU, if qemu-system-riscv32 is there.
+                                    native_law2 and native_law3 run those checkers
+                                    natively under QEMU, if qemu-system-riscv32
+                                    is there.
     python3 run_tests.py NAME...    just these (e.g. fuzz_range_check)
     -j N                            run N processes at a time (e.g. full -j 24).
                                     The fuzzers and cross-checks are split into
@@ -21,15 +22,15 @@ import time
 
 QUICK = ['test_hal_model', 'test_stack_check', 'test_depth_check', 'test_term_check',
          'test_range_check', 'test_emission_log', 'test_merkle', 'test_halforth',
-         'test_forthright', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith', 'test_dictionary', 'test_rv_batch']
+         'test_forthright', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith', 'test_dictionary', 'test_rv_batch', 'test_law3_forth']
 FULL = ['crosscheck_law1', 'crosscheck_law2', 'crosscheck_decl', 'crosscheck_parts', 'fuzz_stack_check', 'fuzz_depth_check',
-        'fuzz_term_check', 'fuzz_range_check', 'native_law2']
+        'fuzz_term_check', 'fuzz_range_check', 'native_law2', 'crosscheck_law3', 'native_law3']
 
 
 # Suites that run independent random cases: these can be split into shards.
 # The number is each one's relative cost, which sets how many shards it gets.
 SHARDABLE = {'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_decl': 3, 'crosscheck_law2': 3,
-             'fuzz_term_check': 1, 'crosscheck_law1': 1, 'native_law2': 4, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
+             'fuzz_term_check': 1, 'crosscheck_law1': 1, 'native_law2': 4, 'native_law3': 4, 'crosscheck_law3': 2, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
 
 
 # Suites with once-per-suite work big enough to deserve its own shard.

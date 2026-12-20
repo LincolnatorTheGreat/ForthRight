@@ -6,7 +6,8 @@ and memory become the image; every case starts from that same state.
 
     law2_system()                      -> (model, entry)
     law2_case(prog_model, effects)     -> Case
-    law2_result(raw, n)                -> (peaks, (err, err_word or None)), as forth_law2
+    law2_result(raw)                   -> (peaks, (err, err_word or None)), as forth_law2
+    law3_system(), law3_case(...), law3_result(raw)   the same for law3.fs
     run_batch(model, entry, cases)     -> raw results, by QEMU if installed, else rv_emu
 """
 import copy, os, tempfile
@@ -88,3 +89,44 @@ def run_batch(h, entry, cases, timeout=None):
     else:
         text = rv_batch.run_emu(h, entry, cases)
     return rv_batch.parse(text, len(cases))
+
+
+# ---- Law 3: law3.fs with decl.fs, as law3_forth_harness runs it -------------------
+_l3 = None
+OBL_MAX = 64          # obligations read back per case
+
+
+def law3_system():
+    global _l3
+    if _l3 is None:
+        import law3_forth_harness as T
+        T.system()                                   # builds and checks the cached system
+        _l3 = (T._sys, entry_of(T._sys, 'l3-native'))
+    return _l3
+
+
+def law3_case(prog_model, effects):
+    import law3_forth_harness as T
+    loads = []
+    end = T.rd(prog_model, SYSVARS + 8)
+    log = bytes(prog_model.mem[LOG_LO:end])
+    loads.append((T.BUF, log))
+    for k, e in effects.items():
+        if e == DIVERGES: loads.append((T.ST + 4 * k, word32(2)))
+        else: loads += [(T.ST + 4 * k, word32(1)), (T.IN + 4 * k, word32(e[0])), (T.OUT + 4 * k, word32(e[1]))]
+    n = T.rd(prog_model, SYSVARS + 12)
+    outs = [(t, n) for t in (T.CLS, T.MEAS, T.RK, T.RC, T.RECN, T.NP, T.NL)] + [(T.OBL, 1 + 4 * OBL_MAX)]
+    return Case([len(log) // 4], loads, outs)
+
+
+def law3_result(raw):
+    """-> (words, obligations, (err, err_word or None)), as forth_law3."""
+    stack, cols = raw
+    err_word, err, derr = stack
+    assert derr == 0, ('the declaration table refused this program', derr)
+    n = len(cols[0])
+    words = {k: tuple(cols[c][k] for c in range(7)) for k in range(n)}
+    ob = cols[7]
+    assert ob[0] <= OBL_MAX, 'more obligations than a case reads back'
+    obl = [tuple(ob[1 + 4 * i: 5 + 4 * i]) for i in range(ob[0])]
+    return words, obl, (err, err_word if err else None)

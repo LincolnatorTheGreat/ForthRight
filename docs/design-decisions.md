@@ -528,3 +528,9 @@ Today the Python model plays the seed and the HAL translator.
 - **Why the full reset:** it makes "fresh state" a guarantee rather than an assumption about what the checker writes. It costs about 90% of a Law 2 case, which is still about 1–2 ms under QEMU. It can be narrowed to a word's write footprint once Memory safety exists.
 - **First user:** law2.fs. `native_law2.py` cross-checks it natively against the Python prototype on 20,000 programs per full run, against 600 in the model. The quick suite checks the driver and law2.fs natively in the RISC-V emulator.
 - **Found on the way:** law2.fs redefined decl.fs's `sr`, so every load of the Law 2 system printed `? sr` (renamed `self-rp`).
+
+## 2026-12-19: Law 3 in Forthright, on a term arena
+
+- **Decision:** symbolic terms live in one append-only arena of postfix nodes (`tag a b`, operands are earlier nodes), with constants and operations interned. Terms are RPN with shared steps, and equality is one compare. Chosen over copied RPN sequences, which grow exponentially under `dup`, and presented as the meeting point of the two: optimizing RPN in an arena (lengths, hashes, references instead of copies, interning) ends at exactly this structure. Metamath's compressed proofs use the same form, so it serves Law 8 too.
+- **Process change (the user's question):** designs start from the list of operations a structure must serve and their frequency, and the representation is chosen from that, not from data-structure labels.
+- **law3.fs** cross-checks against term_check.py in the model (crosscheck_law3) and natively (native_law3); its own words pass Laws 1–4. Obligations are written as records (caller, callee, argument, limit).
