@@ -562,3 +562,7 @@ Today the Python model plays the seed and the HAL translator.
 - walker.fs: Value ranges on nodes with ranges (hash interning, the trail, facts with `and`/`or`, back-narrowing, constants from single-value ranges), cross-checked against the frozen range_check.py by regression, soundness (model runs) and precision; natively too. Five kinds of correct code the old Law 4 refuses are now accepted. Its own words pass Laws 1–4.
 - Two bugs found by the oracles: arcs.fs's join (sound, never precise: test_arcs now checks exactness), and swapped operands for u/mod (caught by a model run).
 - Next: Law 3 folded in, then memory, arenas, inline parts (walker-design §7).
+
+## 2026-12-20: Arc joins of unsigned ranges use the hull
+
+- native_walker found one regression in 20,000 programs: an arc join picked the smaller, wrapping cover of $fffffffc and $1f, which held 0 after `1 +`. **Decision:** two non-wrapping arcs join as the unsigned hull; otherwise the smallest arc. Arcs are never less precise than the old unsigned ranges; joins of non-wrapping values lose signed precision. A second, unsigned range per node stays an option if needed.

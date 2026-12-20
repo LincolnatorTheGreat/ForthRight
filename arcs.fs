@@ -137,9 +137,16 @@
 0 VARIABLE b-lo   0 VARIABLE b-hi
 : try-c    ([ lo hi -- ]) over over both-in? IF over over ar-w b-lo @ b-hi @ ar-w u< IF b-hi ! b-lo ! ELSE drop drop THEN
    ELSE drop drop THEN ;
-: ar-join  ([ -- ]) 0 b-lo ! -1 b-hi !
+( Two values usually have two covering arcs, and neither is always better.
+  When X and Y both go up without wrapping, the join does too: the unsigned
+  hull, as an unsigned interval would give, so arcs are never less precise
+  than plain unsigned ranges. Otherwise, the smallest arc that holds both. )
+: x-up?    ([ -- f ]) ax-hi @ ax-lo @ u< 0 = ;
+: y-up?    ([ -- f ]) ay-hi @ ay-lo @ u< 0 = ;
+: ar-join  ([ -- ]) x-up? y-up? and IF ax-lo @ ay-lo @ ar-min  ax-hi @ ay-hi @ ar-max ELSE
+   0 b-lo ! -1 b-hi !
    ax-lo @ ax-hi @ try-c  ay-lo @ ay-hi @ try-c  ax-lo @ ay-hi @ try-c  ay-lo @ ax-hi @ try-c
-   b-lo @ b-hi @ ax-tz @ ay-tz @ ar-min z-set ;
+   b-lo @ b-hi @ THEN  ax-tz @ ay-tz @ ar-min z-set ;
 : x-in-y?  ([ -- f ]) ay-lo @ c-lo ! ay-hi @ c-hi ! ax-lo @ ax-hi @ in-c? ;
 : y-in-x?  ([ -- f ]) ax-lo @ c-lo ! ax-hi @ c-hi ! ay-lo @ ay-hi @ in-c? ;
 ( the overlap of X and Y; two pieces give the smaller arc; none sets ar-empty )

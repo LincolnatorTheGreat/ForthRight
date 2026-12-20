@@ -48,6 +48,9 @@ CASES = [
     ('a callee summary', ':kk ([ x -- y ]) $0000000O L& ;  :aa ([ y -- r:..15 ]) kk ;', True, True),
     ('A kept by a:keep', ':aa ([ x -- x | a:keep ]) ;', True, True),
     ('A changed under a:keep', ':aa ([ x -- | a:keep ]) A> ;', False, False),
+    # found by native_walker: a join of $fffffffc and $1f must not wrap through 0 (then 1 + would reach 0)
+    ('a join stays unsigned', ':ff ([ x:4.. -- r ]) { $00000007 $OOOOOOOL $0000001O Sr Sr < Sr Sr = L& C? $00000001 + N/ Sn } _ ;',
+     True, True),
     ('a formula needs Law 8', ':aa ([ n -- f:[ n 0 = ] ]) " $00000000 = % _ ;', False, False),
 ]
 

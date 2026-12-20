@@ -145,11 +145,15 @@ def check(cases, results, rng):
         where = (op, x, y, z, w, f)
         if op == 'join':
             for v in samples(x, rng) + samples(y, rng): assert member(v, z), ('join misses', v, where)
-            # and it is the smallest arc that holds both (alignment aside)
-            def holds(c, a): return subset((a[0], a[1], 0), (c[0], c[1], 0))
-            best = min(((c[1] - c[0]) & M) for c in [x, y, (x[0], y[1]), (y[0], x[1]), (0, M)]
-                       if holds(c, x) and holds(c, y))
-            assert ((z[1] - z[0]) & M) == best, ('join is not the smallest arc', best, where)
+            # two arcs going up without wrapping join as unsigned intervals do (the hull),
+            # so arcs are never less precise than plain unsigned ranges; else the smallest arc
+            if x[0] <= x[1] and y[0] <= y[1]:
+                assert (z[0], z[1]) == (min(x[0], y[0]), max(x[1], y[1])), ('join is not the hull', where)
+            else:
+                def holds(c, a): return subset((a[0], a[1], 0), (c[0], c[1], 0))
+                best = min(((c[1] - c[0]) & M) for c in [x, y, (x[0], y[1]), (y[0], x[1]), (0, M)]
+                           if holds(c, x) and holds(c, y))
+                assert ((z[1] - z[0]) & M) == best, ('join is not the smallest arc', best, where)
             continue
         if op == 'meet':
             small = size(*x) <= 64 and size(*y) <= 64
