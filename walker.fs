@@ -13,13 +13,13 @@
   entry, 16 + opcode an operation on nodes a and b, b being -1 for invert.
   Nodes 0..63 are the inputs and node 64 is A at entry, written per word.
 
-  Not yet in this core: Law 3, memory rules and values, arenas, inline
+  Not yet in this core: memory rules and values, arenas, inline
   parts. A word that needs them is refused with its own error.
 
   Inputs:   wk-log wk-n               the log copy and its length in cells
             $50000 $51000 $52000      Law 1 status, in, out per word
             the declaration table     decl.fs, with decl-table already run
-  Outputs:  $20000, 16 cells a word: 4 outputs as lo hi tz, A's range at
+  Outputs:  $20000, 24 cells a word: 4 outputs as lo hi tz, A's range at
             the exits, and 1 if A is left as found
             wk-err wk-errw   the first error and its word:
               1 more than 64 inputs   2 X   3 an unknown operation
@@ -276,7 +276,6 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
 : any-fm?  ([ t -- f ]) 0 fm-seen !  record dup IF dup @ -1 = IF drop ELSE
    dup @ over 4 + @ + FOR ([ x1:cell -- y1 ]) dup r@ 1 - 12 * + 12 + f-item NEXT drop THEN ELSE drop THEN fm-seen @ ;
 
-( ---- summaries: 16 cells a word ---- )
 ( 24 cells a word: 4 outputs, A's range, A kept; then Law 3: class, measure,
   rule, its c, rec N, what callers must respect, finishes )
 : sum      ([ t -- a ]) 96 * wk-sum + ;
