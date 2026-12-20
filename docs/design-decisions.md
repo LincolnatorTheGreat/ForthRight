@@ -425,3 +425,9 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **An arena's pointer rule is an ordinary memory rule on its descriptor cell.** Overflow and underflow are checked against it, and room is tested by reading the cell before switching in.
 - **Left for later:** unguarded filling loops (needs pass counts), the `ARENA:` library word, `Sx` in law1.hal and in the witness tool.
 - **The red-team snapshot** now records the versions of the model and the Forth checkers, so a stale snapshot is rebuilt rather than loaded.
+
+### Purity is declared, not imposed; concatenation is composition (2026-12-19)
+- **A word is a function from stack to stack.** Writing two words in a row composes their functions, which is the idea behind concatenative languages (Joy, Factor). Stack effects already uses this algebra on counts. The proof kernel (Functional correctness) should use the same idea on meanings: a word's meaning is the composition of its operations' meanings, each one a small equation from the HAL spec.
+- **Purity is explicit:** a word whose footprint (Memory safety) is empty is pure, and its certificate says so. A word made only of pure parts is an algebraic function of its inputs. Impure words are functions of (stack, memory), with footprints giving the frame.
+- **Caveats the kernel must carry:** arithmetic is modulo 2^32, so `n*n` equals the integer square only where Value ranges proves no overflow. A branch gives a piecewise function, and a loop needs induction on its `dec N` measure.
+- **Style guidance for Forthright programs:** a functional core and an imperative shell. Most words are pure, and few touch memory or devices.
