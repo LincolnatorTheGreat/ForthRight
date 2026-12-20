@@ -171,7 +171,9 @@ def translate_gen2(text, gen2=None):
     data = text.encode('latin-1')
     drv, _ = assemble(rv_emit.driver_text(tm, [GEN2_CODE, len(data)]) + '\n' + rv_emit.RUNTIME, GEN2_DRIVER,
                       symbols={'w_%x' % tm: tm})
-    img = rv_batch.elf([(GEN2_DRIVER, drv), (MAIN_CODE, code), (rv_emit.MEM_AT, bytes(MEMSIZE)), (INPUT_AT, data or b'\0')])
+    jump = assemble('jal x0, %d' % (GEN2_DRIVER - rv_emit.CODE_AT), rv_emit.CODE_AT)[0]   # QEMU starts at RAM's base
+    img = rv_batch.elf([(GEN2_DRIVER, drv), (rv_emit.CODE_AT, jump), (MAIN_CODE, code), (rv_emit.MEM_AT, bytes(MEMSIZE)),
+                        (INPUT_AT, data or b'\0')])
     fd, path = tempfile.mkstemp(suffix='.elf'); os.close(fd)
     dump = path + '.mem'
     try:

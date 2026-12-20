@@ -145,7 +145,9 @@ def segments_built(b, cases, reset=(DATA_LO, DATA_HI)):
     blob_ = blob(cases)
     assert DRIVER_AT + len(drv) <= MEM_AT and len(b.code) <= DRIVER_AT - CODE_AT
     assert BATCH_AT + len(blob_) <= RAM_END, 'the cases need more than the default 128 MB'
-    return [(DRIVER_AT, drv), (CODE_AT, b.code), (MEM_AT, b.mem), (PRISTINE_AT, b.mem), (BATCH_AT, blob_)]
+    # QEMU starts at the base of RAM: the first word jumps to the driver
+    code = assemble('jal x0, %d' % (DRIVER_AT - CODE_AT), CODE_AT)[0] + b.code[4:]
+    return [(DRIVER_AT, drv), (CODE_AT, code), (MEM_AT, b.mem), (PRISTINE_AT, b.mem), (BATCH_AT, blob_)]
 
 
 def batch_image(h, entry, cases, reset=(DATA_LO, DATA_HI)):

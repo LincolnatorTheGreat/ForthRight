@@ -8,8 +8,9 @@
        transmitter is ready, and data ready while stdin has bytes; RBR (+0)
        reads stdin.
      SiFive test device at 0x100000: 0x5555 passes; (code << 16) | 0x3333 fails.
-   Memory is one flat block from 0x80000000. FENCE and FENCE.I are no-ops
-   (there are no caches to flush here).
+   Memory is one flat block from 0x80000000. Execution starts at 0x80000000,
+   as QEMU's does with -bios none, not at the ELF's entry point. FENCE and
+   FENCE.I are no-ops (there are no caches to flush here).
 
      rvemu image.elf [step-limit]
    Exit status: 0 on pass; the failure code on fail; 100 for an emulator
@@ -95,7 +96,9 @@ static void load_elf(const char *path) {
         if (va < BASE || va - BASE + msz > SIZE) die("segment outside memory", va);
         memcpy(mem + (va - BASE), e + off, fsz);
     }
-    pc = entry;
+    (void)entry;
+    pc = BASE;          /* as QEMU's virt machine with -bios none: it starts at the base
+                           of RAM, whatever the ELF's entry point says */
     free(e);
 }
 
