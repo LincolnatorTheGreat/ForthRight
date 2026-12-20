@@ -65,3 +65,9 @@ What each piece is, in machine terms:
 - Each definition's code starts with a header word, its definition number, just before the entry. The translator uses it to log references by number; the cross-emitter lays out the same.
 - **Preconditions stay unchecked natively,** as everywhere: `Tr` or `X` on an address that isn't a definition is undefined behaviour, which the laws rule out. The model checks them.
 - The cross-emitter builds the first tr.hal image. That's a bootstrap convenience until the seed exists (step 5), never something trusted: the fixed point (step 4) and the seed comparison (step 5) check it.
+
+## 6. The seed: decisions (2026-12-20)
+
+- **The seed emits the same code as tr.hal,** from a full emitter table: every HAL operation's template, used or not. The templates are what each port proves, so they should all be plainly present in the one table the seed carries, not added later by tr.hal. A bigger table adds data, not logic: the seed is a lookup on raw character codes either way. The check is direct: the seed's output for tr.hal equals the self-built translator, byte for byte.
+- **The hex text is the source of record.** One 32-bit word per line, its mnemonic as a comment. An assembler or disassembler is used only to check the hex against its comments, outside the chain, never to produce it.
+- **The seed's subset is syntax, not vocabulary.** tr.hal grows by defining words and using them, which needs nothing new from the seed. Only new syntax (`B E [ ] #`, the `T` operations, the log) would. tr.hal uses none of these today; a test keeps it that way, and the seed gains any of them only if tr.hal needs them.
