@@ -17,7 +17,7 @@ from crosscheck_walker import case, within, inputs, member, VALUE_RULES
 from hal_model import hx, HAL, SpecViolation
 
 if __name__ == '__main__':
-    if not native.have_qemu() and os.environ.get('NATIVE_EMU') != '1':
+    if not native.have_native() and os.environ.get('NATIVE_EMU') != '1':
         print('skipped: qemu-system-riscv32 is not installed'); sys.exit(0)
     seed, count = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (5, 20000)
     st = collections.Counter()

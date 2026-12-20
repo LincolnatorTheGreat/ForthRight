@@ -76,14 +76,24 @@ def have_qemu():
     return rv_batch.qemu() is not None
 
 
+def have_native():
+    """QEMU, or rvemu.c built here: fast enough for full native runs."""
+    import rvc
+    return have_qemu() or rvc.available()
+
+
 def run_batch(h, entry, cases, timeout=None):
     """Raw results per case: (stack top first, [cells of each output])."""
     if not cases: return []
-    if have_qemu():
+    import rvc
+    if have_qemu() or rvc.available():
         fd, path = tempfile.mkstemp(suffix='.elf')
         try:
             with os.fdopen(fd, 'wb') as f: f.write(rv_batch.batch_image(h, entry, cases))
-            text = rv_batch.run_qemu(path, timeout)
+            if have_qemu(): text = rv_batch.run_qemu(path, timeout)
+            else:
+                text, st = rvc.run_elf(path, timeout=timeout)
+                assert st == 0, ('rvemu exit status', st, text[-300:])
         finally:
             os.unlink(path)
     else:

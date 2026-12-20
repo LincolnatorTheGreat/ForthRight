@@ -14,7 +14,7 @@ from crosscheck_law3 import prototype, tally
 import law3_forth_harness as T
 
 if __name__ == '__main__':
-    if not native.have_qemu() and os.environ.get('NATIVE_EMU') != '1':
+    if not native.have_native() and os.environ.get('NATIVE_EMU') != '1':
         print('skipped: qemu-system-riscv32 is not installed'); sys.exit(0)
     seed, count = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (3, 20000)
     st = collections.Counter()
