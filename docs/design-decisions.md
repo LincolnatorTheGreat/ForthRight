@@ -576,5 +576,5 @@ Today the Python model plays the seed and the HAL translator.
 
 - The measure is checked on node structure at each jump back or self-call, using the ranges known on that path; dead passes don't count, so results are equal to law3.fs's or sharper. The shape of the word still decides whether a witness is needed.
 - Single-value ranges no longer turn nodes into constants; the value is read from the range, so operations stay visible to Law 3.
-- `rec N` by subtraction needs the input rule to bound the measure at (N − 1)·c (error 47); call sites are then checked by the input rules. `dec N` beyond the inputs is error 4.
+- `rec N` by subtraction needs the input rule to bound the measure at `N 1 - c *` (error 47); call sites are then checked by the input rules. `dec N` beyond the inputs is error 4.
 - Next: memory rules in the walker (step 4).
