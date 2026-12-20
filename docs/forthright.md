@@ -1,10 +1,10 @@
-# Forthright Stage B: Control Structures (Draft 0)
+# Forthright ForthRight: Control Structures (Draft 0)
 
 > **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. `hal_prefix_convert.py` converts old text exactly, and hal-underlayer-spec §5 has the full table.
 
-Stage B is written **in Forth** and compiled by stage A. It provides the real `:` and `;`, with `IF ELSE THEN`, the two loops `FOR … NEXT` and `BEGIN … AGAIN` (each with any number of `WHILE` exits, §6e), `CASE`, `RECURSE` and `EXIT`.
+ForthRight is written **in Forth** and compiled by HALforth. It provides the real `:` and `;`, with `IF ELSE THEN`, the two loops `FOR … NEXT` and `BEGIN … AGAIN` (each with any number of `WHILE` exits, §6e), `CASE`, `RECURSE` and `EXIT`.
 
-**Files:** `stageB.fs` (about 115 definitions) and `test_stageB.py`.
+**Files:** `forthright.fs` (about 115 definitions) and `test_forthright.py`.
 
 ---
 
@@ -63,19 +63,19 @@ Every branch, CASE arm and loop pass is its own helper word, and HAL makes every
 - **A `FOR` pass starts with the count on R, and the count is read-only.** `r@` reads it, but `r>` may not take it, and so it can't be changed either: `FOR r> 1 + >r NEXT` is refused. That's what makes the pass's `dec 1` witness true by construction (§6e). Inside an `IF` in the pass, the count can't be read, as with any value saved before an IF.
 - **At every `WHILE`, the pass has taken back what it saved,** because a jump may not leave anything on R; in a `FOR` pass, only the count is there.
 
-Stage B counts `>r`, `r>` and `r@` through each definition before emitting it. A definition that breaks the rule is refused with **`?rstack`**, and its dictionary entry is removed, so the name is free and a later use reports `? name`. Before this check, the same mistakes stopped the translator itself (HAL's `{ }` rule), which ended the whole session.
+ForthRight counts `>r`, `r>` and `r@` through each definition before emitting it. A definition that breaks the rule is refused with **`?rstack`**, and its dictionary entry is removed, so the name is free and a later use reports `? name`. Before this check, the same mistakes stopped the translator itself (HAL's `{ }` rule), which ended the whole session.
 
 This is stricter than standard Forth, where only `DO … LOOP` limits the return stack, because there IF and loops compile in place. It's the price of keeping every word a single straight-line pass (see design-decisions.md, 2026-11-24). Values that must cross a structure go on the data stack, in a VARIABLE, or in A.
 
 ## 3. Written in tail-call style
 
-Stage A only compiles straight-line words, so stage B is written the way `law1.hal` is, using two bootstrap words:
+HALforth only compiles straight-line words, so ForthRight is written the way `law1.hal` is, using two bootstrap words:
 - `J0 name`: tail-jump. It's HAL's `J`.
 - `U0 name`: jump to `name` if the flag is zero. It's HAL's `U`.
 
-Conditionals are chains of small words, and loops are words that jump back to themselves. Stage B also uses these stage A parts, published in the dictionary: `word find number error header decl-text skip-comment compile,`. It adds `' ['] execute lit, ref, char, begin-def decl,`.
+Conditionals are chains of small words, and loops are words that jump back to themselves. ForthRight also uses these HALforth parts, published in the dictionary: `word find number error header decl-text skip-comment compile,`. It adds `' ['] execute lit, ref, char, begin-def decl,`.
 
-**Stage B is untrusted, like stage A.** It uses `execute` (HAL `X`) to run immediate words. Only its output is checked.
+**ForthRight is untrusted, like HALforth.** It uses `execute` (HAL `X`) to run immediate words. Only its output is checked.
 
 ## 4. Results
 
@@ -109,7 +109,7 @@ HAL: rot ([ a b c -- b c a ]) >r swap r> swap ;HAL    ( inline-only words are fi
 ```
 The tests cover all of these, and the compiled words pass Laws 1–3, with Law 1 confirming each `HAL:` word's stack comment.
 
-**Naming:** `HAL: … ;HAL` for readable HAL in full Forth, and `hal0: … ;hal0` / `hal0-inline:` for raw HAL characters in stage A. These were renamed from `CODE:` and `c0de:`, since they aren't direct assembly as in a traditional Forth.
+**Naming:** `HAL: … ;HAL` for readable HAL in full Forth, and `hal0: … ;hal0` / `hal0-inline:` for raw HAL characters in HALforth. These were renamed from `CODE:` and `c0de:`, since they aren't direct assembly as in a traditional Forth.
 
 ## 6. `CONSTANT`, `VARIABLE`, `BUFFER:`
 
@@ -123,7 +123,7 @@ The tests cover all of these, and the compiled words pass Laws 1–3, with Law 1
 - **`VARIABLE` and `BUFFER:` take their memory from the heap,** aligned to whole cells.
 - **Both take their starting value from the stack:** `5 VARIABLE d` starts at 5. `0 16 BUFFER: buf` fills all 16 bytes' cells with 0, so the stack picture is `( v n -- )`. Making sure the right value is there is the programmer's job. With nothing on the stack, it's a stack underflow. Once prompt lines are checked, Law 1 will report it before the line runs. This differs from standard Forth, where `VARIABLE` takes nothing and `BUFFER:` takes only a size.
 - **They take an optional list of memory rules** for Law 4, in parentheses after the name: `5 VARIABLE d ([ 1..10 ])`, `0 8 BUFFER: ptrs ([ cell ])`. See §6a.
-- **Written with stage B's own `:`.** These are the first stage B words that don't need the tail-call bootstrap style.
+- **Written with ForthRight's own `:`.** These are the first ForthRight words that don't need the tail-call bootstrap style.
 
 **Note for Law 5 (memory safety):** a buffer's *size* isn't recorded anywhere a checker can see yet. Law 5 will need that, probably as a region table kept alongside the dictionary.
 
@@ -145,14 +145,14 @@ v VARIABLE x ([ rules ])                        is  4 BUFFER:
 
 - **Each rule and each start becomes an unnamed word** whose declaration is the checker's form, `-- @$addr+$len:rule` or `-- @$addr+$len:=$v`. It's never called. The checker reads it from the log.
 - **The compiler never interprets a rule's text.** A new kind of rule, such as a secrecy tag for Law 7, needs only checker support.
-- **The optional list needs a peek at the next token.** Stage A gained one base feature for that, **unread**: a flag at `#70040` that makes the next `word` give back the token already read. Stage B's `unread` sets it. If the token after a VARIABLE's name isn't `(`, it's unread and the interpreter handles it as usual.
+- **The optional list needs a peek at the next token.** HALforth gained one base feature for that, **unread**: a flag at `#70040` that makes the next `word` give back the token already read. ForthRight's `unread` sets it. If the token after a VARIABLE's name isn't `(`, it's unread and the interpreter handles it as usual.
 - **The starting value always comes from the stack.** Every VARIABLE and BUFFER: records one, so any rule added later, by `holds` or a user's defining word, already has a start to check.
 
 ## 6b. Declarations, `[ … ]` and `LITERAL`
 
 - **A declaration is `([ … ])`, and `( … )` is only a comment.** `: f ([ a b -- c ]) + ;`. The rules after a VARIABLE or BUFFER: name use the same brackets: `5 VARIABLE d ([ 1..10 ])`.
 - **At top level, `([ … ])` is a program-wide declaration.** The word `([` reads the text and records it with `W` while no definition is open. `holds` and `starts` record memory rules this way, so there are no fake words in the log any more.
-- **`[ … ]` inside a definition runs its words while compiling,** and `LITERAL` compiles the number on the stack, as in standard Forth: `: f ([ -- n ]) [ 3 4 * ] LITERAL 1 + ;` compiles `#c #1 + ;`. `[` loops over tokens up to `]` and hands each to stage A's `interpret`.
+- **`[ … ]` inside a definition runs its words while compiling,** and `LITERAL` compiles the number on the stack, as in standard Forth: `: f ([ -- n ]) [ 3 4 * ] LITERAL 1 + ;` compiles `#c #1 + ;`. `[` loops over tokens up to `]` and hands each to HALforth's `interpret`.
 
 ## 6c. `RANGE` and typed declarations
 
@@ -179,25 +179,25 @@ RANGE u32 ([ 0..$ffffffff ])      RANGE i8 ([ -128..+127 ])      RANGE ptr ([ 0.
 : dots ([ n -- ]) TIMES 46 emit END-TIMES ;          3 dots  →  ...
 ```
 
-- **`POSTPONE ;` is refused:** ending some other definition from inside a structure word would leave stage B's item list in an unknown state.
+- **`POSTPONE ;` is refused:** ending some other definition from inside a structure word would leave ForthRight's item list in an unknown state.
 - **A postponed word must exist when the structure word is defined,** as in standard Forth.
-- **How it works:** it compiles `v k add`, which adds the item (value v, kind k) to the item list of the definition being read when the structure word runs. Stage B then builds helpers for those items exactly as if they'd been typed.
+- **How it works:** it compiles `v k add`, which adds the item (value v, kind k) to the item list of the definition being read when the structure word runs. ForthRight then builds helpers for those items exactly as if they'd been typed.
 - **Nothing new to trust:** the words it produces are compiled and checked like any others. `dots` and its helpers pass Laws 1–3, and Law 3 proves its loop ends.
-- Stage B also gains `1+` and `1-`, as `HAL:` words.
+- ForthRight also gains `1+` and `1-`, as `HAL:` words.
 
 ## 6e. The two loops: `FOR … NEXT` and `BEGIN … AGAIN` (2026-11-27)
 
-There are exactly two kinds of loop (design-decisions.md, 2026-11-27). Both are stage B's own primitive structures, not expansions of each other.
+There are exactly two kinds of loop (design-decisions.md, 2026-11-27). Both are ForthRight's own primitive structures, not expansions of each other.
 
 **Iterative: `n FOR pass NEXT`.** Runs the pass n times; `0` runs none.
 - One loop word: `" U noop { pass } $1 - J self ;`. The count is tested on the data stack, then sits on the return stack for the pass, so the pass has the data stack to itself and `r@` reads n down to 1. The caller drops the count the loop word leaves.
-- **The count is read-only** (§2a), so every pass shrinks it by exactly 1. Stage B tags the loop word `([ | part dec 1 ])`: its witness for Law 3, true by construction, which Law 3 checks.
+- **The count is read-only** (§2a), so every pass shrinks it by exactly 1. ForthRight tags the loop word `([ | part dec 1 ])`: its witness for Law 3, true by construction, which Law 3 checks.
 - **Early exits:** any number of `WHILE`s in the pass. Each compiles to `} % U noop {`: the count comes off R, under the flag; a zero flag leaves the loop with the count on the stack (dropped by the caller as at the normal end), and otherwise the count goes back. "Until" is `flag 0= WHILE`.
 - Every iterative loop descends from `FOR`. `BEGIN … UNTIL` and `BEGIN … WHILE … REPEAT` are gone; a loop that once used them with a counter is a `FOR`.
 
 **Forever: `BEGIN pass AGAIN`.** For control loops and anything that waits on the outside world.
 - One loop word: `pass J self ;`. Each `WHILE` is `U noop`, an exit.
-- With no `WHILE`, stage B tags the loop word `forever`: it never returns. With one or more, `may-end`: it may run forever, but if it returns, it does so with its declared effect.
+- With no `WHILE`, ForthRight tags the loop word `forever`: it never returns. With one or more, `may-end`: it may run forever, but if it returns, it does so with its declared effect.
 - **What's proven:** each pass balances, and at every `WHILE` the stack is as it was at `BEGIN` (Law 1 sees the exits and the jump back agree), so the loop leaves the stack as it found it however many passes run. Each pass's depth is bounded (Law 2). Law 3 doesn't claim the loop ends; see termination-law.md.
 - **Named words declare it too.** A word containing a `may-end` loop must itself say `may-end` (or `forever` if it can't return); Law 3 checks the claim, and the tag spreads to callers. If Law 3 can show a `may-end` loop ends anyway (a countdown written with `BEGIN`), the word counts as ending, and its tag is just a weaker claim than needed.
 
@@ -215,8 +215,8 @@ The study behind `FOR` is for-next-study.md.
 : cd2 ([ n -- ]) BEGIN ([ | dec 1 ]) dup WHILE 1 - AGAIN drop ;     proven to end: no may-end
 : wq ([ -- | may-end ]) BEGIN ([ | A:cell ]) key 113 = 0 = WHILE AGAIN ;
 ```
-- **The loop helper's declaration is made from it.** In a FOR the count isn't written: stage B adds `count` on both sides, on top, with `dec 1`. Every loop gets `part`, and a BEGIN loop also gets `forever` or `may-end`. `sum`'s helper declares `s:0..100 count -- s count | part dec 1`.
-- **The rules are copied, never read.** Stage B only finds the `--` and the lone `|` to add its own items and tags.
+- **The loop helper's declaration is made from it.** In a FOR the count isn't written: ForthRight adds `count` on both sides, on top, with `dec 1`. Every loop gets `part`, and a BEGIN loop also gets `forever` or `may-end`. `sum`'s helper declares `s:0..100 count -- s count | part dec 1`.
+- **The rules are copied, never read.** ForthRight only finds the `--` and the lone `|` to add its own items and tags.
 - **Law 1 checks the effect;** Law 4 checks the invariant where the loop is entered and at every jump back (range-law.md).
 - **Kept apart from the word's own declaration:** the word's declaration is saved at `:` time, since reading a loop's reuses the same buffer.
 - A loop made by a POSTPONE word (`TIMES`) can't take a declaration yet.
@@ -237,7 +237,7 @@ HLPR: sq ([ n:..$ffff -- n ]) dup * ;HLPR
 - **Targets:** a helper of the same group, the word itself, or any earlier named word.
 - **A helper's declaration gets the tag `part`,** and holds its witnesses: `dec 1` for a loop, input rules for its invariant or contract. It's flagged 32 in the dictionary, and unlinked when its parent definition ends, so its name is free again.
 - **The next definition must be its parent,** since a part's parent is the next definition that isn't one: no CONSTANT, VARIABLE or `HAL:` word in between.
-- **Checked like stage B's own helpers:** a helper that loops is checked once from its declaration; one that doesn't is checked inline in its parent. `sq`'s rule is checked where `f` calls it.
+- **Checked like ForthRight's own helpers:** a helper that loops is checked once from its declaration; one that doesn't is checked inline in its parent. `sq`'s rule is checked where `f` calls it.
 
 
 ## 7. `CASE … OF … ENDOF … ENDCASE`

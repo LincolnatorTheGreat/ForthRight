@@ -34,11 +34,11 @@ Measures are unsigned 32-bit values, which can't keep getting smaller forever, s
 - `" Ux`: a nonzero n falls through.
 - `#c O < Ux`: falling through means c < n.
 - `#0 =` tests, in either jump direction.
-- `(n < c) == 0` being true, which means n ≥ c. Added for stage B's inverted tail `IF`s, as in `fib`.
+- `(n < c) == 0` being true, which means n ≥ c. Added for ForthRight's inverted tail `IF`s, as in `fib`.
 
 Anything else is treated as "unknown", which is safe: the checker gives up rather than guessing.
 
-**The measure is a witness (2026-11-28).** The checker doesn't search: a word with a loop or recursive call names its measure with `dec N`, where N = 1 means the top of the stack at entry, and the checker tests that one slot against the rules above. A FOR pass gets `dec 1` from stage B. Without one, the word is refused (*its loop needs a witness: `dec N` … witness.py can propose one*), unless it's `may-end` or `forever` (§4). The untrusted `witness.py` tries every slot and writes the first that works into the source; the Law 3 fuzzer, run through it, proves exactly the loops the old search did.
+**The measure is a witness (2026-11-28).** The checker doesn't search: a word with a loop or recursive call names its measure with `dec N`, where N = 1 means the top of the stack at entry, and the checker tests that one slot against the rules above. A FOR pass gets `dec 1` from ForthRight. Without one, the word is refused (*its loop needs a witness: `dec N` … witness.py can propose one*), unless it's `may-end` or `forever` (§4). The untrusted `witness.py` tries every slot and writes the first that works into the source; the Law 3 fuzzer, run through it, proves exactly the loops the old search did.
 
 **Callees must finish too.** Words are checked in definition order, so every callee's status is already known.
 
@@ -86,7 +86,7 @@ A word whose loop can't be shown to end is rejected unless its declaration says 
 - **A weaker claim than needed is fine.** If a `may-end` word can be shown to finish after all, it counts as finishing, and callers aren't held to its tag.
 - **A given `dec N` must hold.** If the declaration names input N as the measure and it doesn't shrink on every pass, the word is refused, whatever its other tags.
 - **The tags excuse loops, never recursion (2026-12-04, red-team issue #7).** A jump back reuses the same return-stack level, so a loop can run forever in fixed space. A recursive call pushes a return address each time, so recursion that never stops overflows the return stack, and a `rec N` that nothing proves would be a claim Law 2 believes. So a recursive word needs a `dec N` whose input shrinks on every recursive call, whatever its class: *its recursion needs a witness … may-end and forever excuse loops, not recursion*. Before this, `:ff ([ -- | forever rec 2 ]) ff ff Jff ;` was accepted and overflowed the return stack.
-- **Stage B writes the tags for its loop helpers** (stageB.md §6e): a `FOR` pass `dec 1`, a `BEGIN … AGAIN` loop `forever`, and one with `WHILE` exits `may-end`. A named word still declares its own.
+- **ForthRight writes the tags for its loop helpers** (forthright.md §6e): a `FOR` pass `dec 1`, a `BEGIN … AGAIN` loop `forever`, and one with `WHILE` exits `may-end`. A named word still declares its own.
 
 The rule of thumb: if a bound can be named, the loop is a `FOR` and is proven to end; if it waits on the outside world, it's a `BEGIN` loop and is proven correct whenever it does exit.
 

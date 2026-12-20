@@ -6,13 +6,13 @@ its declared effect -- a loop waiting on the outside world), or `forever` (it
 never returns: a main control loop, a reset). `forever` is itself checked: no
 path through the word may return. Either tag spreads upward: a word that calls
 or jumps to one that may not finish must carry one of the two as well.
-Stage B tags its own loop helpers: a FOR pass `dec 1`, a BEGIN loop `forever`
+ForthRight tags its own loop helpers: a FOR pass `dec 1`, a BEGIN loop `forever`
 with no WHILE and `may-end` with one. For recursive words,
 the recursion depth is proven, not assumed: this turns Law 2's rec N from an
 assumption into either a proven fact or an explicit obligation on callers.
 
 Witness: a word with a loop or a recursive call names its MEASURE with `dec N`
-(stage B writes `dec 1` for every FOR pass itself). The checker tests that one
+(ForthRight writes `dec 1` for every FOR pass itself). The checker tests that one
 slot and never searches; witness.py proposes `dec N` where it's missing.
 
 Method: a word body is straight-line code with exits, so each path through it

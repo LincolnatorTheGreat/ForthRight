@@ -146,9 +146,9 @@ def agree(h):
 law1 = run(open(_HERE + '/law1.hal').read())
 print('law1.hal: %d word declarations, %d program-wide' % agree(law1))
 from forth_harness import forth_on
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 hf = forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read())
-print('stage B + law2.fs: %d word declarations, %d program-wide' % agree(hf))
+print('ForthRight + law2.fs: %d word declarations, %d program-wide' % agree(hf))
 parts = sum(1 for r in d.table(hf).words.values() if (5, 0, 0, 0, 0, 0) in r[3])
 assert parts > 20, parts
 

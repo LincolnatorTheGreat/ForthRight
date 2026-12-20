@@ -6,9 +6,9 @@ import copy
 from hal_model import HAL, run, LOG_LO, SYSVARS
 from program import from_log
 from stack_check import check as l1, DIVERGES
-from forth_harness import STAGE_A, PRIMS
+from forth_harness import HALFORTH, PRIMS
 
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 D = open(_HERE + '/decl.fs').read()          # law2.fs reads rec N from its table
 L2 = open(_HERE + '/law2.fs').read()
 BUF, ST, IN, OUT, P, R = 0x58000, 0x50000, 0x51000, 0x52000, 0x53000, 0x54000
@@ -23,7 +23,7 @@ def system():
     global _sys
     if _sys is None:
         from build_cache import translated
-        _sys = translated(STAGE_A + PRIMS + B + D + L2)
+        _sys = translated(HALFORTH + PRIMS + B + D + L2)
         assert _sys.ld32(0x7000c) < BUF, 'the heap has grown into the log copy'
     return copy.deepcopy(_sys)
 
@@ -36,8 +36,8 @@ def forth_law2(prog_model, effects):
     for n, e in effects.items():
         if e == DIVERGES: wr(h, ST + 4 * n, 2)
         else: wr(h, ST + 4 * n, 1); wr(h, IN + 4 * n, e[0]); wr(h, OUT + 4 * n, e[1])
-    # back into stage A's interpreter (HAL word aa), then run the checker
-    # back into stage A's interpreter (HAL word aa): build the declaration
+    # back into HALforth's interpreter (HAL word aa), then run the checker
+    # back into HALforth's interpreter (HAL word aa): build the declaration
     # table, then run the checker on the same log
     h.inp += (' aa $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
               'decl-table dt-err @ $%x log-addr ! %d log-n ! law2 err @ err-word @ '

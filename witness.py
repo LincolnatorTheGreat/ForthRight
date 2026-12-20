@@ -172,7 +172,7 @@ def propose_ranges(h, decls=None):
         fr = loop and is_for_part(tags)
         vals = {}
         for i in range(len(S)):
-            if fr and i == 0: continue               # a FOR's count: written by stage B
+            if fr and i == 0: continue               # a FOR's count: written by ForthRight
             if ('in', i) in c.con[k]: continue        # already has a rule
             if rule_text(S[-1 - i], {}): vals[i] = S[-1 - i]
         Aval = None
@@ -259,7 +259,7 @@ def forth_definitions(src):
 
 
 def loop_openers(body):
-    """The loops of a definition in the order stage B emits their helpers:
+    """The loops of a definition in the order ForthRight emits their helpers:
     the order their NEXT or AGAIN comes. -> [(opener token, declaration token or None)]"""
     stack, order = [], []
     for n, (t, s, e) in enumerate(body):

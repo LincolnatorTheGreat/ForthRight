@@ -7,13 +7,13 @@
 **Answers so far (2026-11-24):**
 - `[ ]` at both levels, with ranges inside declarations.
 - No removals just for being unused. The HAL operation set gets its own review, by criteria.
-- Stage A switches to the HAL's own allocator.
+- HALforth switches to the HAL's own allocator.
 - The order in §5 is agreed.
 
 **Bottom line.** Most of the system already fits. The misfits cluster in three places:
 1. **Comments do double duty as declarations.** The checker reads text that looks like a comment.
 2. **Dead or duplicated pieces in the HAL base:** `[ ]`, `,` and `$` are never used, and there are two heap pointers.
-3. **Two places where the trusted or base part grew features that could live a layer up:** "checked at use" inference inside the trusted Law 4 checker, and control structures hard-wired into stage B.
+3. **Two places where the trusted or base part grew features that could live a layer up:** "checked at use" inference inside the trusted Law 4 checker, and control structures hard-wired into ForthRight.
 
 Each item below is marked **keep**, **change** (recommended), or **decide** (your call).
 
@@ -25,7 +25,7 @@ Each item below is marked **keep**, **change** (recommended), or **decide** (you
 
 **Change: separate them.** `( … )` is only ever a comment. The translator skips it and nothing reads it. A distinct bracket holds what the checkers read.
 
-**Is `[ ]` free in HAL?** Not formally. `[ … ]` is defined as "run once during translation", but **nothing uses it**: law1.hal, stage A, the primitives and law2.fs have zero uses. Stage B's `[']` is an unrelated Forth word.
+**Is `[ ]` free in HAL?** Not formally. `[ … ]` is defined as "run once during translation", but **nothing uses it**: law1.hal, HALforth, the primitives and law2.fs have zero uses. ForthRight's `[']` is an unrelated Forth word.
 - **Change:** drop the translation-time `[ ]` and reuse the characters for declarations. That's one translator mode fewer, so a simpler base, and it frees two kernel characters for a cleaner purpose.
 - **"Not emitted" needs one correction.** A declaration produces no native code, but it **must still go into the emission log**, since that's how the checkers see it. So `[ … ]` is "logged, never emitted", exactly as declarations are today.
 
@@ -54,7 +54,7 @@ Each item below is marked **keep**, **change** (recommended), or **decide** (you
 | Item | Verdict | Why |
 |---|---|---|
 | `[ ]` translation-time run | **change: remove** | Never used. Frees the characters for declarations (§1). |
-| `,` data comma and DHERE | **change: remove, or make stage A use it** | Never used, because stage A keeps its own heap pointer at `#7000c`. Two allocators for one job. Simplest: drop `,` and DHERE from the HAL, so allocation is a Forth-level matter. |
+| `,` data comma and DHERE | **change: remove, or make HALforth use it** | Never used, because HALforth keeps its own heap pointer at `#7000c`. Two allocators for one job. Simplest: drop `,` and DHERE from the HAL, so allocation is a Forth-level matter. |
 | `$` SYSVARS | **decide** | Never used. It's how a program could find CHERE, LOGHERE and the definition count, which `see` and the checkers will want. Keep if `see`/`seeHAL` will use it soon, otherwise remove. |
 | `( … )` as declaration | **change** | §1 |
 | `N` nip, `O` over | keep | Both can be built from the others (`% _`, `{ " } %`), but each is one instruction or two natively against four characters, and each costs only one small emitter proof per CPU. That's a fair trade, noted honestly. |
@@ -70,12 +70,12 @@ Each item below is marked **keep**, **change** (recommended), or **decide** (you
 
 | Item | Verdict | Why |
 |---|---|---|
-| Stage A minimal, stage B in Forth | keep | Already the principle. |
+| HALforth minimal, ForthRight in Forth | keep | Already the principle. |
 | `unread` | keep | A base feature for any future syntax. |
 | `holds`, `starts`, then `holds-range`, then VARIABLE sugar | keep, re-spelled | The right layering. With §1, the fake-word records become program-wide `[ ]` declarations. |
 | `HAL:`, `hal0:` | keep | Small, built from inline words. |
-| **Control structures hard-wired into stage B** | **decide: the biggest Forth-level misfit** | In classic Forth, `IF` is just an immediate word, and anyone can add a new control structure. In stage B, IF, loops and CASE are kinds 2–15 inside the compiler's own dispatch chains, so a user can't add one without editing stage B. **Fix:** make the base `:` a small engine: read items, find matching opener and closer, emit helpers bottom-up. Then let each control word register its own builder through a published API. IF, loops and CASE become the first users of that API. It's real work, but it's the extensibility Forth is known for. |
-| Fixed-cell scratch in stage B | keep for now | A known bootstrap leftover. It goes away naturally if stage B is restructured as above. |
+| **Control structures hard-wired into ForthRight** | **decide: the biggest Forth-level misfit** | In classic Forth, `IF` is just an immediate word, and anyone can add a new control structure. In ForthRight, IF, loops and CASE are kinds 2–15 inside the compiler's own dispatch chains, so a user can't add one without editing ForthRight. **Fix:** make the base `:` a small engine: read items, find matching opener and closer, emit helpers bottom-up. Then let each control word register its own builder through a published API. IF, loops and CASE become the first users of that API. It's real work, but it's the extensibility Forth is known for. |
+| Fixed-cell scratch in ForthRight | keep for now | A known bootstrap leftover. It goes away naturally if ForthRight is restructured as above. |
 | Defining words top-level only; values from the stack | keep | Just decided, and Forth-native. |
 
 ## 4. Checkers (the trusted core)
@@ -84,7 +84,7 @@ Each item below is marked **keep**, **change** (recommended), or **decide** (you
 |---|---|---|
 | Laws on the compiled HAL, compiler untrusted | keep | The core idea. Small trusted surface. |
 | Obligations handed to later laws | keep | Nothing is silently assumed. |
-| **Law 4 "checked at use" inference inside the trusted checker** | **decide: recommend moving it up a layer** | Re-running callees on actual arguments and inferring loop invariants works well: law1.hal went from 30 errors to 2. But it **grew the trusted checker**. The project already has a better pattern: **untrusted tools propose, a small trusted checker verifies.** An inference tool, untrusted and outside the trusted core, could *write* the contracts, including for stage B's generated helpers. The trusted Law 4 would then check only declared contracts, which is smaller and simpler. A wrong inference can only cause a rejection, never a false pass. It's the same split as compiler vs laws. |
+| **Law 4 "checked at use" inference inside the trusted checker** | **decide: recommend moving it up a layer** | Re-running callees on actual arguments and inferring loop invariants works well: law1.hal went from 30 errors to 2. But it **grew the trusted checker**. The project already has a better pattern: **untrusted tools propose, a small trusted checker verifies.** An inference tool, untrusted and outside the trusted core, could *write* the contracts, including for ForthRight's generated helpers. The trusted Law 4 would then check only declared contracts, which is smaller and simpler. A wrong inference can only cause a rejection, never a false pass. It's the same split as compiler vs laws. |
 | Contract grammar by accretion (`rec:` `dec:` `a:keep` `u:..31` `a:cell` `@A+N:`) | **change** | One grammar inside `[ ]` (§1). Each law claims its keywords. |
 | Memory rules as fake words in the log | **change** | A program-wide declaration record (§1). This also helps Merkle: declarations get hashes of their own, and certificates can cite them. |
 | Law checkers written in Python | keep for now | Prototypes. Rewritten in HAL or Forthright and cross-checked, as law1.hal and law2.fs show. |
@@ -94,6 +94,6 @@ Each item below is marked **keep**, **change** (recommended), or **decide** (you
 1. **Declarations (§1):** drop HAL `[ ]` translation-time code, `[ … ]` becomes the declaration, `( )` becomes only a comment, plus a program-wide declaration record in the log. Then update the translator, model, log format, all three declaration parsers (Python, law1.hal, law2.fs), stages A and B, and the sources. This is mostly mechanical, with cross-checks to confirm nothing changed.
 2. **Remove `,` and DHERE,** and settle `$` and `~`. Small.
 3. **Move Law 4 inference out of the trusted checker** into an untrusted contract-writing tool.
-4. **Restructure stage B's control structures as registered builders.** Do this before porting more checkers to Forthright, since every new Forthright program benefits.
+4. **Restructure ForthRight's control structures as registered builders.** Do this before porting more checkers to Forthright, since every new Forthright program benefits.
 
 Items 1–2 change the HAL, so each port's proof list changes. Doing them now, before any real port exists, costs nothing in proofs. Later it would.

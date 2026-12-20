@@ -1,11 +1,11 @@
-( stageB.fs -- Forthright stage B, compiled by stage A.
+( forthright.fs -- Forthright ForthRight, compiled by HALforth.
 
   Adds the real : and ; with IF ELSE THEN, the two loops FOR NEXT and
   BEGIN AGAIN, each with any number of WHILE exits, CASE, RECURSE and EXIT. A definition is read whole into a list of items first,
   then emitted bottom-up, so that every jump goes to a word that already
   exists: branches and loops become unnamed helper words, emitted first.
 
-  Stage A can only compile straight-line words, so this file is written in
+  HALforth can only compile straight-line words, so this file is written in
   tail-call style: J0 name jumps to a word, U0 name jumps to it if the flag
   is zero. A word may jump only to itself or to an earlier word.
 
@@ -24,7 +24,7 @@
     40 scratch for the tail scan   48 to 54 the CASE scan
   CASE arms are noted at $73000, three cells each: test start, OF, ENDOF.     )
 
-( ---- stage A access and bootstrap control ---- )
+( ---- HALforth access and bootstrap control ---- )
 :0 state   ([ -- a ]) $70000 ;0
 :0 latest  ([ -- a ]) $70004 ;0
 :0 tok     ([ -- a n ]) $70100 $70008 @ ;0
@@ -339,7 +339,7 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
   nothing: the value or address is compiled straight into the caller. The
   stack comment, -- n, is written for it. VARIABLE and BUFFER: take their
   memory from the heap, aligned to whole cells; fresh memory is zero.
-  From here on, stage B's own colon is used. )
+  From here on, ForthRight's own colon is used. )
 : note-n  ([ -- ]) 32 $70200 c!  45 $70201 c!  45 $70202 c!  32 $70203 c!  110 $70204 c!  5 $70020 ! ;
 : const,  ([ n -- ]) 2 header  note-n  begin-def latest @ 4 + !  note decl,
    hp @ latest @ 12 + !  num,  hp @ latest @ 12 + @ - latest @ 16 + !

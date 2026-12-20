@@ -1,6 +1,6 @@
 # Foundation Review (2026-11-24)
 
-**Why this review.** Recent work keeps hitting the same kind of conflict. The latest: moving Law 4's inference out of the trusted checker turned out to clash with stage B's IF helpers, and with the "safe as used" label. This review goes back over the early decisions, made before the guiding principle (*a minimal base, with comfort built on it, at every level*), to find the root causes and see whether a better foundation removes them.
+**Why this review.** Recent work keeps hitting the same kind of conflict. The latest: moving Law 4's inference out of the trusted checker turned out to clash with ForthRight's IF helpers, and with the "safe as used" label. This review goes back over the early decisions, made before the guiding principle (*a minimal base, with comfort built on it, at every level*), to find the root causes and see whether a better foundation removes them.
 
 **Summary.** The early foundation is mostly sound. Almost every recent conflict traces to four roots:
 1. **R1, checkers that search** inside the trusted core.
@@ -58,12 +58,12 @@ A HAL word is both:
 - **the unit of control flow.** There are no forward branches, so every IF arm, join point and loop is its own word;
 - **the unit of contracts and certificates.** Each word is checked and certified separately.
 
-Stage B splits one Forth definition into several HAL words. The helpers have no declarations, and they lose the context their parent established. That's exactly the IF-helper problem: the flag was computed in the parent and tested in the helper, so the link between them is gone. Every fix so far (re-running callees, keeping value identities across calls, "checked at use") has added trusted code to patch over the split.
+ForthRight splits one Forth definition into several HAL words. The helpers have no declarations, and they lose the context their parent established. That's exactly the IF-helper problem: the flag was computed in the parent and tested in the helper, so the link between them is gone. Every fix so far (re-running callees, keeping value identities across calls, "checked at use") has added trusted code to patch over the split.
 
 **Two ways to fix the foundation:**
 
 **(a) Mark helpers as parts of their parent.** *(smaller change)*
-- When stage B emits a helper, it also records in the log that it's **part of definition N**: one extra record, a tag the translator copies without reading.
+- When ForthRight emits a helper, it also records in the log that it's **part of definition N**: one extra record, a tag the translator copies without reading.
 - Checkers then treat a part as **inlined into its parent, by rule.** A part has exactly one caller, its parent. It's checked only there, and its certificate is the parent's certificate.
 - No search, no cache keyed on argument shapes, and no relational contracts.
 - Loop parts still need an invariant, and that's a witness (R1).
@@ -72,7 +72,7 @@ Stage B splits one Forth definition into several HAL words. The helpers have no 
 **(b) Structured control in the HAL.** *(bigger change)*
 - Add WebAssembly-style blocks to the translator: `if … else … end` and `loop … end`, each with a declared stack effect, and forward branches patched *inside the open definition*. Code is still write-once once `;` seals the word.
 - WebAssembly shows that structured control stays one-pass checkable.
-- It removes the helpers entirely: one Forth word is one HAL word and one certificate, and stage B gets much simpler.
+- It removes the helpers entirely: one Forth word is one HAL word and one certificate, and ForthRight gets much simpler.
 - **Cost:** every port's emitters must patch forward offsets within the open definition, which is a new, bounded proof per CPU. The laws must handle join points, where the arms meet. That partly reverses the 2026-11-22 "tail calls only" decision.
 
 **Recommendation: (a).** It keeps the proven, minimal HAL, which is the model case for the principle. It turns today's heuristic ("checked at use") into a simple rule ("parts are inlined"). (b) remains available if helpers keep causing trouble.
@@ -124,7 +124,7 @@ The docs grew as a log, and many files describe something and then supersede it 
 | `overview.md`: goal, layers, trust chain, principle | parts of design-decisions, forth-design §1–3 |
 | `hal-spec.md`: the HAL as it is now | hal-underlayer-spec, kernel-specs |
 | `emission-log.md`: the log format | (rewritten) |
-| `forthright.md`: the language reference (stages A and B, declarations, VARIABLE, RANGE, control structures) | forth-design, stageA.md, stageB.md |
+| `forthright.md`: the language reference (stages A and B, declarations, VARIABLE, RANGE, control structures) | forth-design, halforth.md, forthright.md |
 | `laws.md`: each law as it is now, with its witness and its obligations | stack-effect-law, depth-law, termination-law, range-law, law-roadmap |
 | `checkers-on-system.md`: law1.hal, law2.fs and the declaration parser | law1-hal-checker, law2-forth-checker |
 | `merkle.md`: hashes and certificates | (rewritten) |

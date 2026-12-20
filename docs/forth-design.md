@@ -28,13 +28,13 @@ The goal is a **simple base Forth** with the law checkers and the Bend-like proo
 | Layer | Written in | Contents |
 |---|---|---|
 | 0 HAL | native, per port | done |
-| 1 Stage A | **HAL, by hand** (**built**, see `stageA.md`) | tokenizer, number parsing, dictionary, `:0` `;0` for **straight-line** definitions, `hal0: … ;hal0` (raw-HAL words, inlined, and also callable), `hal0-inline:` (inline only, for `>r r> r@`), `( )` comments, `immediate`. **No primitive table:** primitives are `hal0:` words in `prims.fs`. |
-| 2 Stage B | **Forth**, compiled by stage A (**control structures built**, see `stageB.md`) | `IF ELSE THEN`, `BEGIN UNTIL`, `BEGIN WHILE REPEAT`, `RECURSE`, `EXIT`, `CONSTANT`, `BUFFER:`. These are written as immediate words, as in classic Forth. |
+| 1 HALforth | **HAL, by hand** (**built**, see `halforth.md`) | tokenizer, number parsing, dictionary, `:0` `;0` for **straight-line** definitions, `hal0: … ;hal0` (raw-HAL words, inlined, and also callable), `hal0-inline:` (inline only, for `>r r> r@`), `( )` comments, `immediate`. **No primitive table:** primitives are `hal0:` words in `prims.fs`. |
+| 2 ForthRight | **Forth**, compiled by HALforth (**control structures built**, see `forthright.md`) | `IF ELSE THEN`, `BEGIN UNTIL`, `BEGIN WHILE REPEAT`, `RECURSE`, `EXIT`, `CONSTANT`, `BUFFER:`. These are written as immediate words, as in classic Forth. |
 | 3 Libraries | Forth | strings, sane floats, SHA-256, … |
 | 4 Laws | Forth | the L1–L7 checkers reading the log; certificates |
 | 5 Proof checker | Forth | `LAW:`, `PROOF:`, the rewrite kernel |
 
-Stage A is the only new hand-written HAL. Control structures are ordinary Forth code that uses the translator-access characters (`D C Z` `` ` ``), so they need no special support in HAL.
+HALforth is the only new hand-written HAL. Control structures are ordinary Forth code that uses the translator-access characters (`D C Z` `` ` ``), so they need no special support in HAL.
 
 ## 4. Base vocabulary
 
@@ -74,7 +74,7 @@ HAL: sum3 ([ a b c -- n ]) + + ;HAL
 - **Primitives are not special.** `dup`, `+`, `@` and the rest are one-line HAL: words in Forth source, so there's no built-in primitive table.
 - **The words inside a `HAL:` body are just the inline Forth words:** the primitives (`dup`, `+`, …), `hal0:` words and other `HAL:` words, plus numbers. There's no separate mnemonic vocabulary. A colon word inside a `HAL:` body is an error.
 - **Inside a HAL: word, only straight-line HAL is allowed:** simple instructions, literals and `{ }`. No `: ; J U ' [ ] B E`.
-- **Stage A has the same thing with raw HAL characters:** `hal0: name ( … ) raw-HAL ;hal0`. Stage A stores the raw text and replays it through the translator at each use, which is how it inlines.
+- **HALforth has the same thing with raw HAL characters:** `hal0: name ( … ) raw-HAL ;hal0`. HALforth stores the raw text and replays it through the translator at each use, which is how it inlines.
 
 ## 5. How control structures compile
 
@@ -136,7 +136,7 @@ Forthright has **no local variables**. Values within a word live on the data and
   - code that relies on A across a call only calls `a:keep` words.
 
   The same idea, at the port level, covers which HAL scratch registers each emitter uses.
-- **Stage B's internals don't follow this yet.** They use fixed memory cells as scratch, a leftover of how stage B was bootstrapped. That's acceptable in untrusted bootstrap code, but new code, the checkers especially, shouldn't copy it.
+- **ForthRight's internals don't follow this yet.** They use fixed memory cells as scratch, a leftover of how ForthRight was bootstrapped. That's acceptable in untrusted bootstrap code, but new code, the checkers especially, shouldn't copy it.
 
 ## 8. Flexibility kept and given up (compared with DuskOS Forth)
 
@@ -152,7 +152,7 @@ Forthright has **no local variables**. Values within a word live on the data and
 | # | Question | Decision |
 |---|---|---|
 | 1 | `RECURSE`/`EXIT` inside `IF` (§5) | **Accepted**, as a known quirk of this Forth |
-| 2 | How the full compiler replaces the bootstrap `:` `;` | Stage A's words are named `:0` `;0`. Stage B's words take the real names. |
+| 2 | How the full compiler replaces the bootstrap `:` `;` | HALforth's words are named `:0` `;0`. ForthRight's words take the real names. |
 | 3 | Modules | **Prefixed imports**, Python-like: `import sha256`, or `import sha256 as h`. Words become `sha256:round`. A library marks its exports; the rest are hidden, as in `B … E`. A library's identity is the hash of its exports. Optional pinning, `import sha256 @<hash>`, fails the build if the content changed. Shared dependencies are compiled once (same hashes). At first, imports are resolved by the host build tool, which feeds the library source into the input stream. |
 | 4 | Strings | **address + length** on the stack |
 | 5 | Run-time errors | **No exceptions.** Words that can fail return a flag. `ABORT` exists only in the interactive interpreter. |
@@ -161,5 +161,5 @@ Forthright has **no local variables**. Values within a word live on the data and
 | 8 | `select` flag | Must be exactly 0 or 1. Law 4 proves it. |
 | 9 | Translator errors and limits | Halt with an error code. Limits are set once the bootstrap's size is known. |
 | 10 | Interrupts | Deferred until a port needs them. Each emitter's scratch registers stay documented. |
-| 11 | HAL in Forth | **Named HAL: words, inlined automatically:** `HAL: name ( … ) words ;HAL`, and in stage A `hal0: name ( … ) raw ;hal0`. There are no HAL blocks inside colon definitions. Primitives are defined this way, so the primitive table goes away. |
+| 11 | HAL in Forth | **Named HAL: words, inlined automatically:** `HAL: name ( … ) words ;HAL`, and in HALforth `hal0: name ( … ) raw ;hal0`. There are no HAL blocks inside colon definitions. Primitives are defined this way, so the primitive table goes away. |
 | 12 | HAL character choice | **Revisited 2026-11-24:** 13 single-character operations, 8 prefix tables (`S N L C M A I T`, one level, a prefix is never an operation itself), and lowercase letters reserved as two-character user-name prefixes. See hal-underlayer-spec §5. |

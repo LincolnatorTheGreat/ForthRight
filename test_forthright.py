@@ -1,5 +1,5 @@
-"""Tests for stageB.fs: the real : ; with control structures, compiled by
-stage A. The compiled user words, with all their helper words, are then
+"""Tests for forthright.fs: the real : ; with control structures, compiled by
+HALforth. The compiled user words, with all their helper words, are then
 checked by Laws 1-3, the Merkle layer and the HAL-written Law 1 checker."""
 import os as _os
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
@@ -11,7 +11,7 @@ from term_check import check as l3, TermLawError
 from merkle import check_incremental, Store
 from law1_hal_harness import hal_check_log
 
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 def run(src): h = forth_on(B, src); return signed(h), ''.join(h.out)
 
 # ---- behaviour -------------------------------------------------------------
@@ -129,7 +129,7 @@ for src, stack, out in cases:
     got = run(' ' + src + ' ')
     assert got == (stack, out), (src, got, (stack, out))
 
-# ---- the laws on what stage B produced ---------------------------------------
+# ---- the laws on what ForthRight produced ---------------------------------------
 def user_words(h, first):
     """The user's words (definition `first` on, with their helpers) plus every
     earlier word they reference, directly or not. The compiler's own words are
@@ -282,6 +282,6 @@ assert 'may never finish' in l3_error(': wait ([ -- ]) BEGIN key 113 = 0 = WHILE
 assert 'can return' in l3_error(': wait ([ -- | forever ]) BEGIN key 113 = 0 = WHILE AGAIN ;')
 assert 'may never finish' in l3_error(': spin ([ -- | forever ]) BEGIN AGAIN ;  : go ([ -- ]) spin ;')
 
-print('stage B: %d behaviour cases pass; %d user words + %d helper words pass Laws 1-3 '
+print('ForthRight: %d behaviour cases pass; %d user words + %d helper words pass Laws 1-3 '
       'with certificates; the HAL Law 1 checker agrees; FOR passes carry dec 1, and Law 3 '
       'sorts BEGIN loops into forever and may-end' % (len(cases), len(want), helpers))

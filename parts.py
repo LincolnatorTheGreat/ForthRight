@@ -1,6 +1,6 @@
 """Grouping parts with their parent: reference implementation.
 
-Stage B tags each helper word it makes with  part . A part belongs to its
+ForthRight tags each helper word it makes with  part . A part belongs to its
 parent, the next definition in the log that isn't a part. This writes one
 cell per definition: its parent's definition number, or its own number if
 it isn't a part. It also checks the three rules that make it safe to analyse

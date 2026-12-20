@@ -7,7 +7,7 @@ from forth_harness import forth_on, signed, dictionary_names
 from program import from_log
 from merkle import check_incremental, Store
 
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 A = open(_HERE + '/arith.fs').read()
 M32 = 0xFFFFFFFF
 r = random.Random(5)

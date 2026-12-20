@@ -10,7 +10,7 @@ from term_check import check as l3
 from hal_model import run
 from law2_forth_harness import forth_law2
 
-B = open(_HERE + '/stageB.fs').read(); L = open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()   # law2.fs builds on decl.fs
+B = open(_HERE + '/forthright.fs').read(); L = open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()   # law2.fs builds on decl.fs
 first = len(forth_on(B, "").defs)
 h = forth_on(B, L)
 prog = from_log(h)

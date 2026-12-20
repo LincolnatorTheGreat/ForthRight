@@ -4,9 +4,9 @@ import os as _os
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 import copy
 from hal_model import HAL, LOG_LO, SYSVARS
-from forth_harness import STAGE_A, PRIMS
+from forth_harness import HALFORTH, PRIMS
 
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 D = open(_HERE + '/decl.fs').read()
 P = open(_HERE + '/parts.fs').read()
 LOG, INDEX, RECS, PW, RNG, PARENT = 0x40000, 0x50000, 0x52000, 0x5e000, 0x5f000, 0x60000
@@ -18,7 +18,7 @@ def system():
     global _sys
     if _sys is None:
         from build_cache import translated
-        _sys = translated(STAGE_A + PRIMS + B + D + P)
+        _sys = translated(HALFORTH + PRIMS + B + D + P)
         assert _sys.ld32(0x7000c) < LOG, 'the heap has grown into the log copy'
     return copy.deepcopy(_sys)
 

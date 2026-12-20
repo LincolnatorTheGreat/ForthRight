@@ -20,7 +20,7 @@ This note set out what counts as a witness, how it's written, where it lives, an
 ## 2. What counts as a witness
 
 1. **A word's contract:** the rules on its stack items, inputs and outputs: `([ off:cell -- addr:cell ])`. Exactly today's typed declaration.
-2. **A loop's invariant:** the rules on the stack at the top of every pass, plus A's rule if the loop uses A. A loop is a self-jumping word: a stage B loop helper, or a hand-written HAL word that jumps to itself.
+2. **A loop's invariant:** the rules on the stack at the top of every pass, plus A's rule if the loop uses A. A loop is a self-jumping word: a ForthRight loop helper, or a hand-written HAL word that jumps to itself.
 3. **A loop's or recursion's measure:** `dec N`, the stack position (1 = top at entry) that gets smaller on every pass.
 
 Ordinary IF and CASE helpers need no witness: they are parts, analysed inside their parent with the values it passes (R2). Only loop parts need one, because a loop's body runs many times.
@@ -29,7 +29,7 @@ Ordinary IF and CASE helpers need no witness: they are parts, analysed inside th
 
 **Proposal: one grammar, one parser.** A witness is declaration text, read by the declaration table like any other. Two small additions:
 
-- **A loop's declaration, in Forthright, goes right after `BEGIN`.** Stage B attaches it to the loop helper it makes, together with the tag `part`:
+- **A loop's declaration, in Forthright, goes right after `BEGIN`.** ForthRight attaches it to the loop helper it makes, together with the tag `part`:
   ```
   : sum ([ n -- s ]) 0 swap BEGIN ([ s n -- s | dec 1 ]) dup WHILE swap over + swap 1 - REPEAT drop ;
   ```
@@ -104,15 +104,15 @@ Asked: should every memory address go through A, as the user remembered DuskOS d
 
 ## 9. Built (2026-11-28)
 
-**Loop declarations** (stageB.md §6e). Right after `FOR` or `BEGIN`, in the usual form, describing one pass as if it were a word: `0 swap FOR ([ s:0..100 -- s ]) r@ + NEXT`. The `--` is needed, since a declaration without one is all tags. In a FOR, the count isn't written: stage B adds it on both sides, on top, so the helper's declaration is `s:0..100 count -- s count | part dec 1`. A loop with tags only is fine: `BEGIN ([ | A:cell ])`. Law 1 checks the effect like any declaration's.
+**Loop declarations** (forthright.md §6e). Right after `FOR` or `BEGIN`, in the usual form, describing one pass as if it were a word: `0 swap FOR ([ s:0..100 -- s ]) r@ + NEXT`. The `--` is needed, since a declaration without one is all tags. In a FOR, the count isn't written: ForthRight adds it on both sides, on top, so the helper's declaration is `s:0..100 count -- s count | part dec 1`. A loop with tags only is fine: `BEGIN ([ | A:cell ])`. Law 1 checks the effect like any declaration's.
 
 **`A:rule`** is tag key 9 in both parsers, its rule in the first three arguments; decl.fs and decl_table.py agree.
 
-**Law 3 never searches.** A loop or recursive call needs `dec N` (FOR passes get `dec 1` from stage B), or the word is `may-end` or `forever`. Otherwise: *its loop needs a witness: `dec N` … (witness.py can propose one)*. The trusted check is `measure_rules(p, passes)`, one slot.
+**Law 3 never searches.** A loop or recursive call needs `dec N` (FOR passes get `dec 1` from ForthRight), or the word is `may-end` or `forever`. Otherwise: *its loop needs a witness: `dec N` … (witness.py can propose one)*. The trusted check is `measure_rules(p, passes)`, one slot.
 
 **Law 4 checks each word once,** from its declaration:
 - a named word from its input rules, or from any input if it has none;
-- a loop (a stage B loop part, or any word that jumps to itself) from its invariant: its declaration's input rules and `A:rule`. `into` checks them where the loop is entered and at every jump back: *at the jump back, input 2 may be 0..20, but the invariant says ..10*;
+- a loop (a ForthRight loop part, or any word that jumps to itself) from its invariant: its declaration's input rules and `A:rule`. `into` checks them where the loop is entered and at every jump back: *at the jump back, input 2 may be 0..20, but the invariant says ..10*;
 - IF and CASE parts, with no loop, stay inline in their parent with its values;
 - A passes through a call when the callee's one check shows it leaves A as it found it. That's computed like an output range. `a:keep` promises it and is checked.
 

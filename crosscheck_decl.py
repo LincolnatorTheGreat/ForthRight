@@ -118,5 +118,5 @@ if __name__ == '__main__':
     if '--quick' not in sys.argv:
         from forth_harness import forth_on
         print('law1.hal:', compare(run(open(_HERE + '/law1.hal').read()), 'law1.hal'))
-        print('stage B + law2.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()), 'law2'))
-        print('stage B + decl.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read()), 'decl'))
+        print('ForthRight + law2.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()), 'law2'))
+        print('ForthRight + decl.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read()), 'decl'))

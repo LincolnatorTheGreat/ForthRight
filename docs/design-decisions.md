@@ -100,7 +100,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Names are unique** within a module (tentative).
 - **No code-as-values in the checked base.** Typed references come later as Law 6.
 - **Laws are equations between code fragments, proven by rewrite steps plus induction.** Law 3's measures supply the induction. Before/after laws about state come later.
-- **Stage A** (hand-written HAL) handles straight-line definitions only. **Stage B** (Forth) adds the control structures.
+- **HALforth** (hand-written HAL) handles straight-line definitions only. **ForthRight** (Forth) adds the control structures.
 - **IF/loops compile to unnamed helper words,** emitted bottom-up after the compiler has read the whole definition. RECURSE/EXIT inside an IF is only allowed when that IF ends the word.
 
 ### Forth design round 2 (see forth-design.md §9)
@@ -114,9 +114,9 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Little-endian; `select` flag exactly 0 or 1; translator halts with an error code; interrupts deferred.**
 - **Signed less-than is HAL character `T`.** `law1.hal`'s helpers `T` and `W` were renamed to `8` and `9`. Implemented in the model and all checkers, and all tests re-run clean.
 - **File access is a goal.** Raw ASCII into the input stream is enough for now. Next comes a file protocol over the host link, then storage on the target, all governed by the capability / I/O law.
-- **Inline HAL:** `CODE: … ;CODE` with readable mnemonic words in full Forth, and `c0de: … ;c0de` with raw HAL characters in stage A. This replaces `HAL: … ;`.
+- **Inline HAL:** `CODE: … ;CODE` with readable mnemonic words in full Forth, and `c0de: … ;c0de` with raw HAL characters in HALforth. This replaces `HAL: … ;`.
 - **HAL character choice is to be revisited for mnemonics.** The meanings are fixed; only the letters change.
-- **HAL in Forth is named CODE words, inlined automatically** (`CODE: name ( … ) mnemonics ;CODE`; in stage A, `c0de: … ;c0de` with raw characters). This replaces inline blocks.
+- **HAL in Forth is named CODE words, inlined automatically** (`CODE: name ( … ) mnemonics ;CODE`; in HALforth, `c0de: … ;c0de` with raw characters). This replaces inline blocks.
   - Every HAL fragment gets a name, a declaration and a certificate.
   - Colon definitions contain only Forth words.
   - Primitives are CODE words, so there's no built-in primitive table.
@@ -127,27 +127,27 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **The log and content hashes store fixed opcode numbers** (append-only `OPCODES` list), **not characters.** Reassigning a HAL character therefore changes no hash (tested in `test_merkle.py`). Weak single-character choices are acceptable; they only show up in rare `c0de:` words.
 - **Mnemonic changes:** over `V`→`O`, emit `O`→`.`, rshift `\`→`>`. Converted with `hal_convert.py`. All tests, fuzz runs and cross-checks give the same results as before.
 
-### Stage A built (see stageA.md)
-- **`stageA.hal`:** 64 words, about 1,580 HAL characters.
+### HALforth built (see halforth.md)
+- **`halforth.hal`:** 64 words, about 1,580 HAL characters.
   - Words: `:0 … ;0` (straight-line), `c0de: … ;c0de` (inlined, also callable), `c0de-inline:` (inline only, needed for `>r r> r@`), `immediate`, comments, and numbers in decimal, `$hex` and negative.
 - **New HAL operation `W ( addr len -- )`:** attaches a declaration NOTE to a `D` definition, right after `D`. Forth-compiled words carry checked stack comments through it.
 - **`prims.fs`:** 35 primitives as `c0de:` words, each with a stack comment that Law 1 checks.
-- **Results:** compiled Forth passes Laws 1–3 and gets certificates. The HAL Law 1 checker agrees with Python on every compiled word. Stage A itself is untrusted, since it uses `X`; only its output is checked.
+- **Results:** compiled Forth passes Laws 1–3 and gets certificates. The HAL Law 1 checker agrees with Python on every compiled word. HALforth itself is untrusted, since it uses `X`; only its output is checked.
 
-### Stage B control structures built (see stageB.md)
-- **`stageB.fs`:** 99 definitions, written in Forth in tail-call style with bootstrap `J0`/`U0`, compiled by stage A.
+### ForthRight control structures built (see forthright.md)
+- **`forthright.fs`:** 99 definitions, written in Forth in tail-call style with bootstrap `J0`/`U0`, compiled by HALforth.
   - The real `:` reads the whole definition into items, then emits bottom-up: helpers first, the main word last, with its declaration via `W`.
   - Non-tail `IF` becomes a called selector. A tail `IF` stays inline, and is inverted when its ELSE holds RECURSE. Loops become self-jumping helpers.
 - **Results:**
   - Compiled user words and their helpers pass Laws 1–3, with certificates; the HAL Law 1 checker agrees.
   - Law 3 rejected a test word (`fct`) that would loop about four billion times on input 0.
 - **Law 3 now understands the guard `(n < c) == 0`, meaning n ≥ c.**
-- **Stage A now publishes its internals for stage B.** Its start-up values are set at the top of the file.
+- **HALforth now publishes its internals for ForthRight.** Its start-up values are set at the top of the file.
 - **Not yet:** guard clauses (a possible rewrite is noted), `CODE:`, `CONSTANT`, `BUFFER:`, `import`, general tail calls.
 
 ### Renamed: `HAL: … ;HAL` (was CODE:) and `hal0: … ;hal0` (was c0de:)
 - **They aren't direct assembly as in a traditional Forth,** so they're named for HAL.
-- **`HAL:` is implemented in stage B.**
+- **`HAL:` is implemented in ForthRight.**
   - Its body may hold only inline words (primitives, hal0 words, other HAL: words) and numbers; their raw HAL is joined.
   - It's inlined at every use, and also compiled once as a callable word whose stack comment Law 1 checks.
 - **There's no separate mnemonic vocabulary:** `HAL:` bodies use the ordinary primitive names.
@@ -157,7 +157,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 ### No local variables
 - **Values within a word live on the stacks, with the A register as scratch.** Program state goes in VARIABLEs.
 - **The A register belongs to the word using it now;** any call may overwrite it.
-- **Stage B's fixed-cell scratch is a bootstrap leftover,** not a pattern for new code.
+- **ForthRight's fixed-cell scratch is a bootstrap leftover,** not a pattern for new code.
 - **A-register convention: `a:keep` in a stack comment** promises A is restored on every exit; untagged words may clobber A. To be checked by a later law. The same idea covers HAL scratch registers per port.
 
 ### Law 2 checker written in Forthright (see law2-forth-checker.md)
@@ -199,7 +199,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 ### Memory invariants and starting values (Forthright spelling: option 1, with buffers)
 - **Base primitives:** `holds` records a rule as text for a region; `starts` fills a region and records its starting value. Built on them: `holds-range` and `holds-cell`. Sugar: `0 VARIABLE x ( 0..99 )` and `0 n BUFFER: t ( cell )`. Users can build typed variables (`FLAG`) the same way.
 - **Every rule needs an explicit starting value that keeps the rule.** There's no hidden default of 0, which could otherwise have let 0 into a divisor that must never be 0.
-- **Stage A gained `unread`** (a token pushback) so stage B can peek for the optional rule list. It's a base feature for future syntax too.
+- **HALforth gained `unread`** (a token pushback) so ForthRight can peek for the optional rule list. It's a base feature for future syntax too.
 - **Boot duty, per port:** data space is zero except for the declared starts.
 - **Merkle, to do:** Law 4 certificates must record the memory invariants they relied on.
 - **Results:** law1.hal and law2.fs both pass Law 4, the latter with `0 VARIABLE log-addr ( cell )`.
@@ -214,14 +214,14 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **`[ … ]` is the declaration bracket at both levels, HAL and Forthright.** `( … )` is only ever a comment.
 - **Ranges are declarations, not values:** `5 VARIABLE d [ 1..10 ]` and `[ x u -- y  u 0..31 ]`.
 - **Unused HAL operations are not removed just for being unused.** The HAL is also for users writing efficient code by hand. Instead, review what the HAL's set of operations should be, by explicit criteria.
-- **The duplicated allocator is fixed by using the base, not by removing it.** Stage A should use the HAL's own DHERE (`$` and `,`) in place of its private heap pointer.
-- **Order agreed:** declarations, then the HAL operation review, then moving Law 4's inference into an untrusted tool, then stage B control structures as registered builders.
+- **The duplicated allocator is fixed by using the base, not by removing it.** HALforth should use the HAL's own DHERE (`$` and `,`) in place of its private heap pointer.
+- **Order agreed:** declarations, then the HAL operation review, then moving Law 4's inference into an untrusted tool, then ForthRight control structures as registered builders.
 
 ### Declarations are `([ … ])`; `( … )` is only ever a comment (step 1 of the review, done)
 - **One form at both levels:** `:f ([ a b -- c ]) + ;` in HAL, `: f ([ a b -- c ]) + ;` in Forthright, `5 VARIABLE d ([ 1..10 ])`.
 - **In HAL it's a comment whose first character is `[`.** So the translator needs one character of lookahead, and HAL's own `[ … ]` (run at translation time) keeps its meaning. `[( … )]` was ruled out because HAL `[` starts translation-time code.
 - **Logged, never emitted.** Right after a name, it's that word's declaration. Between definitions, it's a **program-wide declaration**: a NOTE record outside any definition. `W` with no definition open does the same at run time. Memory rules now use it, so the fake words in the log are gone.
-- **Forthright keeps standard `[ … ]` and `LITERAL`,** built from stage A's published `interpret`. `[ 3 4 * ] LITERAL` compiles `#c`.
+- **Forthright keeps standard `[ … ]` and `LITERAL`,** built from HALforth's published `interpret`. `[ 3 4 * ] LITERAL` compiles `#c`.
 - **The tokens inside a declaration are unchanged for now** (`rec:47`, `u:..31`, `cell`). A single grammar for them is a later, separate step, since it touches the HAL-written checkers' parsers.
 - **Converted:** every source and test, using `decl_convert.py`, which scans text the way the translator and Forth reader do. Every suite, fuzzer and cross-check passes unchanged.
 
@@ -244,19 +244,19 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Kernel characters: 54 → 32,** with about 2,400 two-character names available.
 - **New operations:** `Sd` depth, `Nd` um/mod (64/32 bits; d ≠ 0 and hi < d), `Ll`/`Lr` rotate (the amount taken mod 32, so no precondition), `Lz` count leading zeros (32 for 0), `Mw`/`MW` 16-bit fetch and store (even address), `Ab`/`AB` byte at A with A += 1. Opcodes 43–51 are appended, so no existing hash changes. Forth names: `depth um/mod rotl rotr clz w@ w! c@a+ c!a+`.
 - **Log:** a new cell kind, `A` NAME2, carries a name's second character after its DEF. The checkers written in HAL and Forthright skip it with no change, as an unknown kind.
-- **`Th`** (compile one character) feeds the translator exactly as source text does, so a prefix waits for its second character. Stage A's raw-HAL replay works unchanged.
-- **Converted:** stage A, law1.hal, the primitives and stage B's raw bodies, plus every test, using `hal_prefix_convert.py`. Older docs carry a spelling note on their examples.
+- **`Th`** (compile one character) feeds the translator exactly as source text does, so a prefix waits for its second character. HALforth's raw-HAL replay works unchanged.
+- **Converted:** HALforth, law1.hal, the primitives and ForthRight's raw bodies, plus every test, using `hal_prefix_convert.py`. Older docs carry a spelling note on their examples.
 
 ### Typed declarations (built)
 - **Grammar:** `items -- items [ | tags ]`. An item is a name, a rule (a range or a RANGE name), or `name:rule`. Tags are `rec N`, `dec N`, `forever`, `a:keep`, and memory rules. Law 1 counts every item and stops at a lone `|`.
 - **`RANGE name ([ rules ])`** records the program-wide declaration `range name rules`. The checker resolves names; the compiler never reads the text.
 - **Signed ranges** have a bound written with `+` or `-`. One that crosses zero is two unsigned intervals: checked exactly at calls and exits, treated as any value when assumed on entry, for now.
 - **A bare `cell` is a plain name,** as in Forth stack comments. Found when law1.hal's `cc ([ cell -- ])` was read as an alignment rule. Alignment is `a:cell`, or inside a RANGE.
-- **Law 4 now keeps the caller's test across a call.** Arguments keep their identity and how each flag was made. Found when law2.fs's new tag reader nested an IF in an ELSE, and stage B moved the test's `U` into a helper.
+- **Law 4 now keeps the caller's test across a call.** Arguments keep their identity and how each flag was made. Found when law2.fs's new tag reader nested an IF in an ELSE, and ForthRight moved the test's `U` into a helper.
 - **All four declaration readers agree:** Python Laws 1–4, law1.hal and law2.fs. Existing declarations were migrated with `decl_typed_convert.py`.
 
 ### Foundation review (foundation-review.md): decisions
-- **R2: helpers are marked as parts of their parent (option a).** Stage B records "part of definition N" for each helper, and checkers always treat parts as inlined into their parent, by rule. Their certificate is the parent's. The HAL and every per-CPU proof are unchanged.
+- **R2: helpers are marked as parts of their parent (option a).** ForthRight records "part of definition N" for each helper, and checkers always treat parts as inlined into their parent, by rule. Their certificate is the parent's. The HAL and every per-CPU proof are unchanged.
 - **R2 follow-on: "safe as used" is dropped.** Every named word gets a contract (written, or proposed by a tool), so every named word is "safe anywhere", and checking prompt lines needs no labels.
 - **R3: one declaration parser,** a Forthright library that turns declaration text into a fixed table. It is the standard: every checker on the system reads the table, never the text. The translator still copies text unparsed.
 - **R4: certificates cite, by hash, every program-wide declaration and witness they used.**
@@ -264,12 +264,12 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Build order:** (1) helpers marked as parts; (2) the shared declaration parser; (3) witnesses and the inference tool; (4) certificates citing what they used. Then the documentation rewrite.
 
 ### Step 1 built: helpers are parts
-- **Stage B tags every helper `([ | part ])`,** using `begin-part` in place of `begin-def`. The behaviour and the emitted code are unchanged; only the log's declaration cell is new.
+- **ForthRight tags every helper `([ | part ])`,** using `begin-part` in place of `begin-def`. The behaviour and the emitted code are unchanged; only the log's declaration cell is new.
 - **Law 4 groups parts with their parent,** the next definition that isn't a part. It checks that only the group references a part, that no part's address is taken, and that every part has a parent. Parts are analysed only inline.
 - **Laws 1–3 still check parts standalone.** Their results don't depend on the values passed, so inlining wouldn't change them.
 
 ### Declaration table (decl-table.md): decided
-- **One number syntax:** `$` hex, `#` decimal, no prefix decimal, a sign first (`-$80`, `+#127`). This matches the Forth 2012 standard. **HAL's hex literal is now `$1f`,** and `#` is reserved in HAL code, so `#` never means hex anywhere. Memory rules too: `@$2000+$10:..9`. The log stores the value, so no hash changes. Converted with `hal_dollar_convert.py`. Stage A's number reader accepts `#` and `+`.
+- **One number syntax:** `$` hex, `#` decimal, no prefix decimal, a sign first (`-$80`, `+#127`). This matches the Forth 2012 standard. **HAL's hex literal is now `$1f`,** and `#` is reserved in HAL code, so `#` never means hex anywhere. Memory rules too: `@$2000+$10:..9`. The log stores the value, so no hash changes. Converted with `hal_dollar_convert.py`. HALforth's number reader accepts `#` and `+`.
 - **law1.hal keeps its own small counter** (items on each side of `--`, up to a lone `|`), so Law 1 can check the parser before anything depends on it. Its counts are cross-checked against the table.
 - **Part grouping is its own small library,** beside the parser: parent cells and the reference check.
 - **Principle, restated for the parser:** Forth's strength is small words that each do one thing and can each be checked, composed into larger ones. Not large words with many options.
@@ -282,13 +282,13 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 
 ### HAL literals: `$1f` and `#31`; too big is an error
 - **HAL now has decimal literals too,** for readability: `#31` alongside `$1f`. `#` means decimal everywhere, so it never means hex anywhere.
-- **A literal that doesn't fit 32 bits is an error,** in the translator and in both of stage A's number readers (Forth numbers, and raw HAL replayed from `hal0:` bodies). Before, the translator silently kept the low 32 bits.
+- **A literal that doesn't fit 32 bits is an error,** in the translator and in both of HALforth's number readers (Forth numbers, and raw HAL replayed from `hal0:` bodies). Before, the translator silently kept the low 32 bits.
 
 ### Helper words stay; return-stack values don't cross control structures
 - **Considered: inline fragments.** A word's branches and loops become label-marked fragments inside its own code, laid out before its entry point, so every jump still goes backward and nothing is patched. The return stack then works as in standard Forth, and there are no helper calls.
 - **Rejected for now:** fragments bring loops and merge points inside a word. Helper words keep every word a single straight-line pass, each a closed Merkle node, which keeps the laws and the prover simpler. That's worth a known restriction.
-- **Also rejected: stage B moving saved values between the stacks at helper boundaries.** The compiler shouldn't insert hidden moves the programmer didn't write.
-- **The rule:** a value saved with `>r` is used and taken back inside the same branch, CASE arm or loop pass; the whole word takes back all it saved, before its end and before EXIT. Stage B checks it and refuses a definition with `?rstack`, leaving it out of the dictionary. Before, these mistakes stopped the translator and ended the session.
+- **Also rejected: ForthRight moving saved values between the stacks at helper boundaries.** The compiler shouldn't insert hidden moves the programmer didn't write.
+- **The rule:** a value saved with `>r` is used and taken back inside the same branch, CASE arm or loop pass; the whole word takes back all it saved, before its end and before EXIT. ForthRight checks it and refuses a definition with `?rstack`, leaving it out of the dictionary. Before, these mistakes stopped the translator and ended the session.
 
 ### Part grouping, built (decl-table.md §10)
 - **`parts.fs` (Forthright) and `parts.py` (reference)** write one parent cell per definition and check that a part has a parent, is used only from its own group, and never has its address taken. They agree cell for cell, and the reference agrees with Law 4's current grouping.
@@ -309,32 +309,32 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **New HAL operations:** `Ac`/`AC` fetch or store the cell at A without moving A, and `A+` adds to A. Forth: `@a !a a+`. Opcodes 52–54. Byte versions are left out: `A< Mb` costs the same.
 
 ### New loop and conditional words: what's possible, and what's planned
-- **Today:** an immediate Forthright word can add stage B's own structure items (BEGIN, WHILE, REPEAT, words, numbers) to the definition being read, so a new loop that can be written with the existing ones works now: `TIMES … END-TIMES` was tried.
+- **Today:** an immediate Forthright word can add ForthRight's own structure items (BEGIN, WHILE, REPEAT, words, numbers) to the definition being read, so a new loop that can be written with the existing ones works now: `TIMES … END-TIMES` was tried.
 - **Not in HAL alone:** a `HAL:` body is straight-line, with no jumps, so it can't hold a loop.
-- **Planned: structures as registered builders.** Stage B builds IF, loops and CASE from HAL's translator operations: `Td` for a helper word, `Tr` for calls and jumps, `Th` and `Tl` for code, plus compiling a range of the definition's items. Exposing that, with a registration table like decl.fs's `KEYWORD`, lets a library define a genuinely new structure, such as a counted FOR loop with its own helper shape, the same way stage B's own are made. The output is checked by the laws, so this adds no trust.
+- **Planned: structures as registered builders.** ForthRight builds IF, loops and CASE from HAL's translator operations: `Td` for a helper word, `Tr` for calls and jumps, `Th` and `Tl` for code, plus compiling a range of the definition's items. Exposing that, with a registration table like decl.fs's `KEYWORD`, lets a library define a genuinely new structure, such as a counted FOR loop with its own helper shape, the same way ForthRight's own are made. The output is checked by the laws, so this adds no trust.
 
 ### Metaprogramming: three layers, all built on checked output (decided 2026-11-25)
 - **Goal: no friction to extending the language.** New loops, conditionals and other structures can be defined by users, and everything they produce is ordinary HAL that the laws check.
-- **Layer 1, built: `POSTPONE` and `POSTPONE: … ;POSTPONE`** (stageB.md §6d), for new structure words that expand into existing ones.
+- **Layer 1, built: `POSTPONE` and `POSTPONE: … ;POSTPONE`** (forthright.md §6d), for new structure words that expand into existing ones.
 - **Layer 2, next, with witnesses: `HLPR: name … ;HLPR`**, helper words written by hand. Each is a part of the next named definition, and its name is freed at that definition's end. Inside, the readable jumps `JUMP name` (HAL `J`) and `0JUMP name` (HAL `U`). Its declaration carries witnesses.
 - **Jumps are allowed in ordinary `:` definitions too,** not only in `HLPR:` bodies. HAL already allows `J`/`U` anywhere, so checking isn't harder. Rules: the return stack must be empty at a jump, as at `EXIT`; the target is an `HLPR:` word of the same group, the word itself, or any earlier named word (a tail call); code after an unconditional `JUMP` in the same branch never runs.
-- **Layer 3, after that: registered builders,** for structures that aren't expansions. Stage B's own IF, loops and CASE could become builders too.
+- **Layer 3, after that: registered builders,** for structures that aren't expansions. ForthRight's own IF, loops and CASE could become builders too.
 - **`HAL:` stays straight-line and inlined.** A word that jumps can't be pasted into its callers without breaking part grouping. `HAL:` can still grow declarations and rules, since those are declaration text.
 
 ### FOR … NEXT: the count on R, inside the loop word (for-next-study.md)
 - **Studied Chuck Moore's F18A FOR … NEXT** (count in R; `next` tests, then decrements, after the body; c + 1 passes). A counter register was ruled out: more registers make the HAL less portable, and Moore himself kept the count on the return stack.
-- **Built, to the user's design:** the loop word stashes the count, runs the body inline, unstashes, decrements and jumps back. Tested before decrementing, so n passes and `0` runs nothing. `r@` in the body reads the count. Two POSTPONE words in stage B; no new HAL operation.
+- **Built, to the user's design:** the loop word stashes the count, runs the body inline, unstashes, decrements and jumps back. Tested before decrementing, so n passes and `0` runs nothing. `r@` in the body reads the count. Two POSTPONE words in ForthRight; no new HAL operation.
 
 ### Two loop classes: iterative from FOR, and forever loops (decided 2026-11-27)
 - **Only two kinds of loop.** Iterative loops, which end, all descend from `FOR … NEXT`, the canonical base loop because of its simplicity. Forever loops, for control loops on embedded systems, are their own structure, `BEGIN … AGAIN`, so they're easy to prove.
-- **`FOR … NEXT` is stage B's own primitive structure,** not an expansion of WHILE. Its count is read-only (`r@` reads it, `r>` may not take it), so each pass carries the witness `dec 1`, true by construction.
+- **`FOR … NEXT` is ForthRight's own primitive structure,** not an expansion of WHILE. Its count is read-only (`r@` reads it, `r>` may not take it), so each pass carries the witness `dec 1`, true by construction.
 - **`BEGIN … UNTIL` and `BEGIN … WHILE … REPEAT` are removed.** All existing code was moved over: counted loops became `FOR`, and loops that read input became `BEGIN … WHILE … AGAIN`.
 - **Exits: any number of `WHILE`s in a loop pass,** in either kind of loop, with the pieces of the pass between them setting up each flag. At every `WHILE` the stack must be as it was at the top of the pass, with nothing extra left; a reason for leaving goes in a variable.
 - **Law 3's classes:** a word ends, or is `may-end` (it may run forever; if it returns, its effect is right), or `forever` (it never returns, checked). A `BEGIN` loop with no `WHILE` is tagged `forever`, and one with exits `may-end`. The tags spread to callers, which must declare one too.
 - **Faults:** stopping a control loop on a fault can also be done by calling a word that never returns, such as a reset.
 
 ### Step 3 built: witnesses (witnesses.md §9, 2026-11-28)
-- **A loop's witness goes right after `FOR` or `BEGIN`,** in the full form `([ ins -- outs | tags ])`, describing one pass as if it were a word. The `--` is needed, since without it a declaration is all tags. In a FOR the count isn't written; stage B adds it.
+- **A loop's witness goes right after `FOR` or `BEGIN`,** in the full form `([ ins -- outs | tags ])`, describing one pass as if it were a word. The `--` is needed, since without it a declaration is all tags. In a FOR the count isn't written; ForthRight adds it.
 - **Law 3 never searches:** a loop or recursion needs `dec N`, or the word is `may-end` or `forever`.
 - **Law 4 checks every word once,** from its declaration, or from any input if it has no rules. A loop is checked from its invariant, at entry and at every jump back. Only IF and CASE parts stay inline. The fixpoint, widening and "checked at use" are gone.
 - **A passes through a call when the callee's one check shows it leaves A alone,** computed like an output range, so most words need no `a:keep`. `a:keep` itself is now checked.
@@ -375,8 +375,8 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **To look into later:** how the mark propagates to callers, how a certificate names the unsafe words it depends on, and what an unsafe word must still satisfy (probably Laws 1–2 at least).
 
 ### Testing: quick and full
-- **`run_tests.py`** runs the unit tests, stage A/B and the checkers on themselves, in under 3 minutes. **`run_tests.py full`** adds the cross-checks and soundness fuzzers, about 5 minutes more, for changes to a checker's analysis and at milestones.
-- **Stage B is compiled once and copied for each test** (`forth_on`). Same log and stack as compiling it fresh; stage B's suite went from 6 minutes to 20 seconds.
+- **`run_tests.py`** runs the unit tests, HALforth/B and the checkers on themselves, in under 3 minutes. **`run_tests.py full`** adds the cross-checks and soundness fuzzers, about 5 minutes more, for changes to a checker's analysis and at milestones.
+- **ForthRight is compiled once and copied for each test** (`forth_on`). Same log and stack as compiling it fresh; ForthRight's suite went from 6 minutes to 20 seconds.
 
 ### Goal: once the HAL is final, ASCII spelling replaces opcode numbers
 - **The translator already dispatches Quarter-style:** the character code indexes a table of emitter addresses (`table + c*4`, then an indirect jump). A prefix character's entry points to its own second table, indexed by the next character. Opcode numbers are never used in dispatch.
@@ -465,14 +465,23 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **HAL addresses are kept abstract through a base register (x9),** so programs and declarations need no relocation.
 
 ### Seed mechanics and a smaller instruction set (2026-12-19)
-- **Seed (stage 0) design, decided:**
+- **Seed (the HAL seed) design, decided:**
   - the raw character code indexes the table, and op prefixes and name prefixes share one second-table mechanism;
   - calls and jumps are absolute (`lui` + `jalr`), so one patch routine serves literals, calls and both tail jumps;
   - no top-level execution: the seed compiles definitions, then runs the last one;
   - `(` skips to `)`, which skips declarations too.
 - **Retired from the instruction set (built):** `Sd` (depth: a debugging aid that arenas made meaningless), `Nd` (64/32 division) and `Lz` (count leading zeros). The last two have no instruction on small CPUs, so each port would have needed a routine and a proof. They are now Forthright words in `arith.fs` (branchless `clz`; restoring-division `um/mod`), checked by Laws 1–4 and proven once for every port. Their opcode numbers (43, 44, 47) are retired, never reused, and law1.hal refuses them.
-- **Decided, to be carried out with stage 1:** compiling leaves the instruction set. The `T` operations, `'` and `X`, `D … ;`, `[ ]` and `B … E` become stage-1 kernel words, and writing code space becomes a kernel privilege under Memory safety. Raw HAL keeps operations, prefixes, names, `:` `;`, `J`/`U`, the two literals, `(` comments and `{ }`.
+- **Decided, to be carried out with the HAL translator:** compiling leaves the instruction set. The `T` operations, `'` and `X`, `D … ;`, `[ ]` and `B … E` become stage-1 kernel words, and writing code space becomes a kernel privilege under Memory safety. Raw HAL keeps operations, prefixes, names, `:` `;`, `J`/`U`, the two literals, `(` comments and `{ }`.
 - **Literals, decided:** `$` + exactly 8 digits from `0–9 J–O` (the low nybble of each character is its value), and `#` + exactly 10 decimal digits. Both run in one loop, `value × base + digit`. The model refuses any other digit character; the seed doesn't check.
-- **Literal migration built (2026-12-19).** The model reads only the fixed-width forms, and all raw HAL was converted by `hal_literal_convert.py`: law1.hal, stageA.hal, the examples, and the raw-HAL strings in the tests and tools. That converter reads text the way the translator does, so comments, declarations and names are untouched. Forthright source and declarations keep ordinary numbers, since stage B and the checkers read those, not the seed.
+- **Literal migration built (2026-12-19).** The model reads only the fixed-width forms, and all raw HAL was converted by `hal_literal_convert.py`: law1.hal, halforth.hal, the examples, and the raw-HAL strings in the tests and tools. That converter reads text the way the translator does, so comments, declarations and names are untouched. Forthright source and declarations keep ordinary numbers, since ForthRight and the checkers read those, not the seed.
 - **Fuzzers and cross-checks are sharded (2026-12-19, shard.py).** Each case is seeded from its own number, so any number of shards together runs exactly the cases of one run. `run_tests.py -j N` splits them by cost; at `-j 24` the costliest gets 16 shards. The wall time is then set by the slowest unsharded test, about two minutes.
-- **Shared build cache (2026-12-19, build_cache.py).** The sharded run showed every shard spending most of its time compiling stage B and the declaration system inside the model. Translated systems and whole-file Forthright compiles are now cached in `.cache/`, keyed by their source and the model's own source, with a lock so that one process builds while the others wait. Shards that took 170–450 s take 1–12 s. The once-per-suite comparisons of the cross-checks get a shard of their own.
+- **Shared build cache (2026-12-19, build_cache.py).** The sharded run showed every shard spending most of its time compiling ForthRight and the declaration system inside the model. Translated systems and whole-file Forthright compiles are now cached in `.cache/`, keyed by their source and the model's own source, with a lock so that one process builds while the others wait. Shards that took 170–450 s take 1–12 s. The once-per-suite comparisons of the cross-checks get a shard of their own.
+
+### Names for the layers (2026-12-19)
+From the bottom up:
+- **the HAL seed:** per-CPU machine code; raw HAL in, native code out, no checks;
+- **the HAL translator:** written in raw HAL, compiled once by the seed; adds the emission log, declarations, balance checks, scopes and the compiling words;
+- **HALforth:** the basic Forth compiler, written in raw HAL (was "stage A", `halforth.hal`);
+- **ForthRight:** the full Forthright compiler, written in basic Forth (was "stage B", `forthright.fs`).
+
+Today the Python model plays the seed and the HAL translator.

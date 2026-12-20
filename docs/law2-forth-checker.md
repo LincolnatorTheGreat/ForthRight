@@ -26,7 +26,7 @@
 
 ## 2. Checked by the laws it implements
 
-The Python Laws 1–3 were run on `law2.fs`, meaning all 60 of its words and the 57 helper words stage B compiled them into:
+The Python Laws 1–3 were run on `law2.fs`, meaning all 60 of its words and the 57 helper words ForthRight compiled them into:
 - **Law 1:** every word has a consistent effect matching its stack comment.
 - **Law 3:** every word provably finishes. The cell loop counts down, so the count is the measure. There are no open obligations.
 - **Law 2:** running the checker needs at most **8 data-stack and 12 return-stack cells**. It was 19 before the cell dispatcher used `CASE`.
@@ -48,7 +48,7 @@ The test programs come from two generators:
 
 ## 4. Notes
 
-- **About Forthright for writing checkers.** This checker took about the same effort as `law1.hal`, but it reads far better: names in place of single characters, `IF/ELSE/THEN` in place of `U` chains, `VARIABLE`s in place of `#1c v @`. Its cell dispatcher was first a nested `IF … ELSE IF …` chain, then rewritten with `CASE` (see `stageB.md` §7), which is flatter and shallower.
+- **About Forthright for writing checkers.** This checker took about the same effort as `law1.hal`, but it reads far better: names in place of single characters, `IF/ELSE/THEN` in place of `U` chains, `VARIABLE`s in place of `#1c v @`. Its cell dispatcher was first a nested `IF … ELSE IF …` chain, then rewritten with `CASE` (see `forthright.md` §7), which is flatter and shallower.
 - **Law 3 stays in Python for now,** until Law 4's design settles, as planned.
 - **Changed for Law 4:** `pre` used to re-read `tokst` after `tok-char` had already tested it, so Law 4 couldn't prove the shift amount `tokst*8` ≤ 31. Now the tested value is passed on the stack: `pre ( c t -- t:..3 )`. Behaviour, tests and the cross-check are unchanged. With one cell invariant, `log-addr` is `cell`, `law2.fs` passes Law 4. That invariant needs a Forthright spelling first; see range-law.md §4.
 - **Changed for typed declarations (2026-11-24):** the tag reader now finds the first `rec` after a lone `|` and reads the number in the next token. It's a small token state machine (`tokst`: rec matched, digits, a lone bar), with `bar` and `want` flags. It reads exactly as `stack_check.tag_value` does, and the cross-check confirms it.

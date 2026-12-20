@@ -47,9 +47,9 @@ Moore introduced FOR … NEXT to avoid the complications of standard Forth's `DO
 
 ## 5. Built: FOR … NEXT with the count on R (2026-11-26)
 
-> **Update (2026-11-27):** FOR … NEXT is now stage B's own primitive structure, no longer two POSTPONE words over BEGIN/WHILE/REPEAT, which are gone. The compiled shape is unchanged. It adds: a read-only count, an automatic `dec 1` witness, and any number of `WHILE` exits (`} % U noop {`). See stageB.md §6e. The POSTPONE version below is kept as history.
+> **Update (2026-11-27):** FOR … NEXT is now ForthRight's own primitive structure, no longer two POSTPONE words over BEGIN/WHILE/REPEAT, which are gone. The compiled shape is unchanged. It adds: a read-only count, an automatic `dec 1` witness, and any number of `WHILE` exits (`} % U noop {`). See forthright.md §6e. The POSTPONE version below is kept as history.
 
-**The user's design, which needs no new HAL operation.** The loop word pushes the count to R, runs the body, pops it back, decrements and jumps to itself. The count is on R during the body and on the data stack only for the test and between passes. In stage B it's two POSTPONE words:
+**The user's design, which needs no new HAL operation.** The loop word pushes the count to R, runs the body, pops it back, decrements and jumps to itself. The count is on R during the body and on the data stack only for the test and between passes. In ForthRight it's two POSTPONE words:
 
 ```
 : FOR  ([ -- ]) POSTPONE: BEGIN dup WHILE >r ;POSTPONE ; immediate

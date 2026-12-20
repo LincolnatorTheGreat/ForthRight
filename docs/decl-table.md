@@ -125,14 +125,14 @@ The parser becomes part of every law's trusted base, so:
 - **Every loop counts a stack value down to zero,** tested with `dup WHILE`, because that's the shape Law 3 can prove finishes. Searches look at every entry and keep the first hit, instead of stopping early.
 - **Text is read one byte at a time.** Each finished token goes to the handler for the current mode, as law2.fs reads its tags. A declaration is read in three passes: check `--` spelling and find the bar, then items and tags.
 - **The log is read one cell at a time,** with a count of text cells still to skip.
-- **A value saved with `>r` can't be read inside an `IF`,** because stage B makes each branch its own word (stageB.md §2a). Variables hold such values.
+- **A value saved with `>r` can't be read inside an `IF`,** because ForthRight makes each branch its own word (forthright.md §2a). Variables hold such values.
 - **The overlap of two rules** uses the arc form directly: a value v is in a rule when `v - lo <= hi - lo`, unsigned. The reference's version is checked against brute-force sets on every pair of arcs of a 16-value circle.
 
 **Results:**
-- **The Forthright and Python tables agree, cell for cell,** on 300 random programs (94 valid, the rest covering 15 error codes), on one program per error code, and on law1.hal, stage B + law2.fs (3,662 cells), and stage B + decl.fs itself.
+- **The Forthright and Python tables agree, cell for cell,** on 300 random programs (94 valid, the rest covering 15 error codes), on one program per error code, and on law1.hal, ForthRight + law2.fs (3,662 cells), and ForthRight + decl.fs itself.
 - **decl.fs passes Laws 1–4** from `decl-table` down: 284 words, at most 11 data-stack and 42 return-stack cells. That leaves 182 stores to computed addresses for Law 5.
-- **The reference agrees with the parsers the checkers use today** (Law 1's counts, Law 4's rules) on law1.hal, stage B + law2.fs, and 400 random declarations.
-- **Speed:** 36 million HAL steps for the 417 declarations of stage B + law2.fs, in the model.
+- **The reference agrees with the parsers the checkers use today** (Law 1's counts, Law 4's rules) on law1.hal, ForthRight + law2.fs, and 400 random declarations.
+- **Speed:** 36 million HAL steps for the 417 declarations of ForthRight + law2.fs, in the model.
 
 
 ## 10. Part grouping, built (2026-11-24)
@@ -144,7 +144,7 @@ The small library beside the parser (§7.3). It reads the table, not the text, s
 | `parts.fs` | Forthright, about 20 words. Entry point `part-table`; run `decl-table` first. |
 | `parts.py` | the reference |
 | `test_parts.py` | reference tests, and agreement with Law 4's current grouping (`range_check.check_parts`) on 400 random programs |
-| `crosscheck_parts.py` | Forthright vs reference, cell for cell: 300 random programs, plus stage B + law2.fs and stage B + decl.fs |
+| `crosscheck_parts.py` | Forthright vs reference, cell for cell: 300 random programs, plus ForthRight + law2.fs and ForthRight + decl.fs |
 
 **Output:** `pt-parent`, one cell per definition: its parent's number, or its own when it isn't a part. A part's parent is the next definition in the log that isn't a part.
 
@@ -160,7 +160,7 @@ The small library beside the parser (§7.3). It reads the table, not the text, s
 **Error 4 is a run-time check that also tells Law 4 something.** A record address fetched from the index can't be shown to be aligned, because nothing about memory written at run time is known statically. So parts.fs tests it, reports error 4 if it fails, and on the other path clears the low two bits. That changes nothing there, since they're already 0, but it lets Law 4 see the address is a cell.
 
 **Results:**
-- Forthright and reference agree on every parent cell, or on the error and its definition: on 300 random programs (all three real error codes), stage B + law2.fs (73 parts) and stage B + decl.fs (170 parts).
+- Forthright and reference agree on every parent cell, or on the error and its definition: on 300 random programs (all three real error codes), ForthRight + law2.fs (73 parts) and ForthRight + decl.fs (170 parts).
 - The reference agrees with Law 4's grouping on 400 random programs.
 - **decl.fs and parts.fs together pass Laws 1–4:** 328 words. `part-table` needs at most 7 data-stack and 9 return-stack cells. That leaves 210 stores to computed addresses for Law 5.
 

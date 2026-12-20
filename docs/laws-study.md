@@ -72,13 +72,13 @@ Going through the machine state, here's every way a running program can do somet
   - **Handlers are roots.** A handler is a named entry point. Law 2 adds its peak stack use to the worst point of the code it can interrupt.
   - **Everything else is private.** A handler may store only into shared regions; that's checked by Law 5.
 
-**Staging: nothing runs before it's checked.** HAL can compile new words at run time (`D`, `C`, `Z`, the translator ops). Stage B does this all the time, but stage B is the untrusted compiler, and only its output is checked. A *checked* program that compiles a word and then calls it would run code no checker saw.
+**Staging: nothing runs before it's checked.** HAL can compile new words at run time (`D`, `C`, `Z`, the translator ops). ForthRight does this all the time, but ForthRight is the untrusted compiler, and only its output is checked. A *checked* program that compiles a word and then calls it would run code no checker saw.
 - **Proposal: checked code may not use the translator operations at all.** Compiling is something done by the untrusted layer before checking. A program that really needs to generate code (a JIT, a loader) is a staged system: the generated code goes through the checkers before it can be reached. That's a later law, not part of the base.
 
 ### Law 6 can leave the minimal set
 
 `X` (execute a word from its address on the stack) is the only reason for Law 6. Checked code can already do without it:
-- **Dispatch on a number** is `CASE`, which compiles to a flat chain of tail jumps (stageB.md §7).
+- **Dispatch on a number** is `CASE`, which compiles to a flat chain of tail jumps (forthright.md §7).
 - **Callbacks and jump tables** are the real users of `X`, and those can wait.
 
 So the minimal base keeps `X` refused, and Law 6 becomes an extension, added when a program genuinely needs code as data. The proof checker's own term dispatch can be a `CASE` on term tags.

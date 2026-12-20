@@ -1,7 +1,7 @@
-( stageA.hal -- Forthright stage A: the bootstrap Forth compiler, in HAL.
+( halforth.hal -- Forthright HALforth: the bootstrap Forth compiler, in HAL.
 
   After this HAL text, the rest of the input is Forth source, read through I.
-  Stage A knows only:
+  HALforth knows only:
     :0 name <decl> words ;0      a colon definition, straight-line only
     hal0: name <decl> raw ;hal0  a word written in raw HAL, inlined at each use
     immediate                    mark the newest word immediate
@@ -13,7 +13,7 @@
   It goes into the emission log through W, so the law checkers see it. A
   plain comment in parentheses is only a comment.
   Everything else, including every primitive, is defined in Forth source.
-  For stage B, stage A also publishes its own parts under Forth names:
+  For ForthRight, HALforth also publishes its own parts under Forth names:
     word find number error header decl-text skip-comment compile, interpret
 
   Variables at $70000 + offset, through v:
@@ -190,7 +190,7 @@ E
 'cc $00000000 rr hal0:
 'ii $00000000 rr immediate
 'jj $00000000 rr hal0-inline:
-( published for stage B: stage A's own parts, under Forth names )
+( published for ForthRight: HALforth's own parts, under Forth names )
 'ww $00000000 rr word
 'ff $00000000 rr find
 'uu $00000000 rr number

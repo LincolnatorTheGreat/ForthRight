@@ -7,7 +7,7 @@ Usage, one request per process (the sandbox runs each in a fresh process
 with time and memory limits):
 
     echo '{"tool": "check", "lang": "hal", "source": ":ff ([ n -- n ]) $1 + ;"}' | python3 redteam.py
-    python3 redteam.py --prepare      # once, when the image is built: saves stage B's snapshot
+    python3 redteam.py --prepare      # once, when the image is built: saves ForthRight's snapshot
 
 Tools (each takes "lang": "hal" or "forthright", and "source"):
     check      run Laws 1-4; per word: effect, peaks, termination class, Law 4 result
@@ -57,7 +57,7 @@ KNOWN_GAPS = [
     'Interrupts and memory-mapped devices are not modelled; nothing changes memory but the program.',
     'Law 3 proves a word ends, not that it ends quickly: a FOR with a count of 4 billion is fine.',
     'Code run at top level while a source loads is not checked; only definitions are.',
-    'The compiler (stage A, stage B) is untrusted: it may produce bad code, and the laws must '
+    'The compiler (HALforth, ForthRight) is untrusted: it may produce bad code, and the laws must '
     'catch that, but a compiler crash on strange input is not a law failure.',
     'Arenas (Sx): law1.hal, the HAL Law 1 checker, refuses Sx for now, so crosscheck shows a '
     'disagreement on any program using it; that is expected. Arena reads at a computed index '
@@ -66,8 +66,8 @@ KNOWN_GAPS = [
 
 
 # ---- loading -------------------------------------------------------------------------
-def stage_b():
-    return open(os.path.join(HERE, 'stageB.fs')).read()
+def forthright_source():
+    return open(os.path.join(HERE, 'forthright.fs')).read()
 
 
 def snapshot_version():
@@ -75,16 +75,16 @@ def snapshot_version():
     the model, the HAL checker or the declaration system changes."""
     import hashlib
     h = hashlib.sha256()
-    for f in ('hal_model.py', 'law1.hal', 'decl.fs', 'parts.fs', 'stageB.fs'):
+    for f in ('hal_model.py', 'law1.hal', 'decl.fs', 'parts.fs', 'forthright.fs'):
         h.update(open(os.path.join(HERE, f), 'rb').read())
     return h.hexdigest()
 
 
 def prepare():
-    """Compile once, at image build time: stage B, the Forthright declaration
+    """Compile once, at image build time: ForthRight, the Forthright declaration
     system used by crosscheck, and the HAL Law 1 checker."""
     import decl_forth_harness, law1_hal_harness
-    B = stage_b()
+    B = forthright_source()
     h = forth(B)
     decl_forth_harness.system(); law1_hal_harness.checker()
     with open(SNAPSHOT, 'wb') as f:
@@ -96,9 +96,9 @@ _loaded_snapshot = [False]
 
 
 def base():
-    """Stage B, compiled: from the snapshot if there is one (it also holds the
+    """ForthRight, compiled: from the snapshot if there is one (it also holds the
     two checkers crosscheck runs)."""
-    B = stage_b()
+    B = forthright_source()
     if not _loaded_snapshot[0] and os.path.exists(SNAPSHOT):
         _loaded_snapshot[0] = True
         with open(SNAPSHOT, 'rb') as f:
@@ -132,7 +132,7 @@ def names_of(h, lang):
 
 def view(h, lang):
     """(the program to check, the whole log for program-wide declarations, names).
-    For Forthright, the words defined after stage B and everything they use."""
+    For Forthright, the words defined after ForthRight and everything they use."""
     whole = from_log(h)
     names = names_of(h, lang)
     for w in whole: w['name'] = names.get(w['num']) or w.get('name')

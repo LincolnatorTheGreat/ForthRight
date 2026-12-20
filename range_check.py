@@ -27,7 +27,7 @@ searches. Each word is checked ONCE, from its declaration:
   - a named word from its input rules, or from any input values if it has
     none; callers then get that one summary of its outputs, never a
     re-analysis on their own arguments;
-  - a loop -- a stage B loop part, or any word that jumps to itself -- from
+  - a loop -- a ForthRight loop part, or any word that jumps to itself -- from
     its invariant, the rules on its declaration's inputs and A:rule, which
     must hold where it is entered and again at every jump back;
   - IF and CASE parts, which have no loop, are the one exception: they are
@@ -357,7 +357,7 @@ class Checker:
 
     def inline_use(self, key, args, A0, path, desc):
         # Arguments keep their identities and how each flag was made, so a test
-        # made by the caller still narrows values inside the callee (stage B's
+        # made by the caller still narrows values inside the callee (ForthRight's
         # IF helpers receive the flag their caller computed). The cache key
         # includes that shape: which arguments are the same value, and what
         # each flag compares.

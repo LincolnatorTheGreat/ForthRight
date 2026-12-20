@@ -68,6 +68,6 @@ if __name__ == '__main__':
     print('seed %d: %s' % (seed, dict(sorted(tally.items()))))
     if '--quick' not in sys.argv and first:
         from forth_harness import forth_on
-        for name, src in [('stage B + law2.fs', open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()),
-                          ('stage B + decl.fs', open(_HERE + '/decl.fs').read())]:
+        for name, src in [('ForthRight + law2.fs', open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()),
+                          ('ForthRight + decl.fs', open(_HERE + '/decl.fs').read())]:
             print('%s: %s' % (name, compare(forth_on(B, src), name)))

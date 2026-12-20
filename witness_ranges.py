@@ -279,7 +279,7 @@ class Checker:
     # -- summary of one use: run `key` on entry values `args` (top last), A = A0
     def use(self, key, args, A0, path):
         # Arguments keep their identities and how each flag was made, so a test
-        # made by the caller still narrows values inside the callee (stage B's
+        # made by the caller still narrows values inside the callee (ForthRight's
         # IF helpers receive the flag their caller computed). The cache key
         # includes that shape: which arguments are the same value, and what
         # each flag compares.

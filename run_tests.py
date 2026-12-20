@@ -1,6 +1,6 @@
 """Run the project's tests.
 
-    python3 run_tests.py            quick: unit tests, stage A/B, the checkers on
+    python3 run_tests.py            quick: unit tests, HALforth/B, the checkers on
                                     themselves. For every change.
     python3 run_tests.py full       also the cross-checks and soundness fuzzers.
                                     For changes to a checker's analysis, and at
@@ -18,8 +18,8 @@ import sys
 import time
 
 QUICK = ['test_hal_model', 'test_stack_check', 'test_depth_check', 'test_term_check',
-         'test_range_check', 'test_emission_log', 'test_merkle', 'test_stageA',
-         'test_stageB', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith']
+         'test_range_check', 'test_emission_log', 'test_merkle', 'test_halforth',
+         'test_forthright', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith']
 FULL = ['crosscheck_law1', 'crosscheck_law2', 'crosscheck_decl', 'crosscheck_parts', 'fuzz_stack_check', 'fuzz_depth_check',
         'fuzz_term_check', 'fuzz_range_check']
 

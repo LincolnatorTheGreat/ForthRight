@@ -22,7 +22,7 @@ The checkers only verify witnesses written in the source and never search; `witn
 ## Layout
 
 - `hal_model.py`: the HAL as an executable model, and its translator.
-- `stageA.hal`, `prims.fs`, `stageB.fs`: the Forth compiler, bootstrapped in HAL.
+- `halforth.hal`, `prims.fs`, `forthright.fs`: the Forth compiler, bootstrapped in HAL.
 - `stack_check.py`, `depth_check.py`, `term_check.py`, `range_check.py`: Laws 1–4 (reference checkers, Python).
 - `law1.hal`, `law2.fs`, `decl.fs`, `parts.fs`: checkers and the declaration table written in HAL and Forthright themselves, cross-checked against the Python references.
 - `merkle.py`: content hashes (SHA-256) and certificates.

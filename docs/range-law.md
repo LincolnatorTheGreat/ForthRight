@@ -64,14 +64,14 @@ Each op has a rule for its result. For example:
 
 **Output contracts are checked at every exit.**
 
-**Tests made by a caller still count inside a helper it calls** (since 2026-11-24). Arguments keep their identity and how each flag was made, so stage B's IF helpers, which receive their caller's flag, narrow values correctly.
+**Tests made by a caller still count inside a helper it calls** (since 2026-11-24). Arguments keep their identity and how each flag was made, so ForthRight's IF helpers, which receive their caller's flag, narrow values correctly.
 
 ## 3. Each word checked once, from its declaration (revised 2026-11-28, witnesses.md §9)
 
 > Until 2026-11-28 a word without a contract was checked at each use, on the values it was given, and a loop's invariant was found by repeating its body until the ranges settled, with widening after 3 rounds. That inference is now the untrusted `witness_ranges.py`, which `witness.py` uses to propose witnesses. The trusted checker only verifies them.
 
 - **A named word is checked once:** from its input rules, or from **any input values** if it has none. Its outputs are computed in that one check (the join over all exits), and every caller gets that one summary. A flag-returning word still hands `0..1` to its callers automatically.
-- **A loop is checked once, from its invariant.** A loop is a stage B loop part, an `HLPR:` helper, or any word that jumps to itself. Its invariant is its declaration's input rules plus `A:rule`, written after `FOR` or `BEGIN` (stageB.md §6e). It must hold:
+- **A loop is checked once, from its invariant.** A loop is a ForthRight loop part, an `HLPR:` helper, or any word that jumps to itself. Its invariant is its declaration's input rules plus `A:rule`, written after `FOR` or `BEGIN` (forthright.md §6e). It must hold:
   - where the loop is entered, checked in the parent like any call;
   - again at every jump back (*at the jump back, input 2 may be 0..20, but the invariant says ..10*).
 

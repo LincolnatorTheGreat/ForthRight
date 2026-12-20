@@ -149,7 +149,7 @@ print('law1.hal passes Law 4 (%d words); %d store sites left for Law 5' % (len(i
 # law2.fs, with its invariant written in Forthright: 0 VARIABLE log-addr ([ cell ])
 from forth_harness import forth_on, forth, dictionary_names
 from program import from_log
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 first = len(forth_on(B, "").defs); h = forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read())
 prog = from_log(h); names = dictionary_names(h)
 by = {w['key']: w for w in prog}

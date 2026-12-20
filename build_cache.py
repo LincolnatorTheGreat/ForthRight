@@ -1,6 +1,6 @@
 """A disk cache for translated HAL systems, shared by every test process.
 
-Compiling stage B, decl.fs, law2.fs and friends inside the Python model takes
+Compiling ForthRight, decl.fs, law2.fs and friends inside the Python model takes
 minutes on one core, and every fuzzer shard and test used to do it again.
 translated(text) returns a model that has translated `text`, loading it from
 .cache/ when an identical build exists. The key covers the text and the

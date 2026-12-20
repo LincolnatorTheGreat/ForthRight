@@ -1,4 +1,4 @@
-"""Tests for stageA.hal (the Forthright bootstrap compiler) and prims.fs.
+"""Tests for halforth.hal (the Forthright bootstrap compiler) and prims.fs.
 Every compiled Forth word is then checked by Laws 1-3, by the Merkle layer,
 and by the HAL-written Law 1 checker, which must agree with the Python one."""
 from forth_harness import forth, forth_words, signed
@@ -63,7 +63,7 @@ except StackLawError as e:
 words, err = hal_check_log(h)
 for w in prog:
     assert words[w['num']] == eff[w['key']], (w['fname'], words[w['num']], eff[w['key']])
-print('stage A: all tests passed; %d compiled Forth words pass Laws 1-3, '
+print('HALforth: all tests passed; %d compiled Forth words pass Laws 1-3, '
       'and the HAL Law 1 checker agrees on all of them' % len(prog))
 
 # a number that doesn't fit 32 bits is an error, never cut down; and raw HAL
@@ -73,4 +73,4 @@ assert run(' 4294967296 ')[1] != '' and run(' $100000000 ')[1] != ''
 assert run(' hal0: k31 ([ -- n ]) #31 $1f + ;hal0  k31 ') == ([62], '')
 assert run(' hal0: big ([ -- n ]) #4294967296 ;hal0 ')[1] != ''
 assert run(' $3000 >a 7 !a @a  4 a+ 9 !a  $3004 @ a> ') == ([7, 9, 0x3004], '')
-print('stage A: literals checked; @a !a a+ work')
+print('HALforth: literals checked; @a !a a+ work')

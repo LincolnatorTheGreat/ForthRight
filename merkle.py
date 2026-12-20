@@ -88,7 +88,7 @@ def checker_hash():
 
 WITNESS_LAW = {'dec': 'Law 3: measure', 'rec': 'Law 2 and Law 3: recursion bound',
                'forever': 'Law 3: never returns', 'may-end': 'Law 3: may not return',
-               'a:keep': 'Law 4: leaves A unchanged', 'part': 'stage B: part of a word'}
+               'a:keep': 'Law 4: leaves A unchanged', 'part': 'ForthRight: part of a word'}
 
 
 def witnesses(comment):

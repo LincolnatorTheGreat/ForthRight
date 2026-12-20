@@ -10,7 +10,7 @@ Read the whole brief before starting. The isolation rules in §2 are not optiona
 
 ## 1. What is being attacked, and what it runs on
 
-- **Everything is Python 3 today.** The HAL is an executable model (`hal_model.py`). The Forth compiler (stage A and stage B) runs inside that model. The law checkers are Python modules, plus two checkers written in HAL and Forthright that also run inside the model.
+- **Everything is Python 3 today.** The HAL is an executable model (`hal_model.py`). The Forth compiler (HALforth and ForthRight) runs inside that model. The law checkers are Python modules, plus two checkers written in HAL and Forthright that also run inside the model.
 - **There is no native machine code yet.** A RISC-V emitter is planned but not written. Nothing the attacker submits ever runs as native code; it runs inside the Python model.
 - So the realistic risks are not segfaults. They are:
   1. **the agent harness giving the model a shell, files or network:** prevented by giving it only the tools in §5;
@@ -37,7 +37,7 @@ The single entry point is **`redteam.py`**, already written and tested (`test_re
 - **Guest:** a minimal Linux, for example Alpine Linux x86_64, booted with KVM for speed (`-enable-kvm`). An x86_64 guest is right for now. Emulating a RISC-V guest would make Python many times slower, and there's no RISC-V code to test yet (§9).
 - **Python 3.12 or newer.** The code is developed on 3.13. Standard library only: no pip packages are needed.
 - **Code:** copy the project's `.py`, `.fs` and `.hal` files into `/opt/forthright`. The modules find their files relative to their own folder. Copy every `.md` file into `/opt/forthright/docs/`: these are what the `docs` and `doc` tools serve.
-- **At image build time,** run once inside the guest: `cd /opt/forthright && python3 redteam.py --prepare`. This compiles stage B (about 30 seconds) and saves `redteam_base.pkl`; every request then starts in well under a second. It must run inside the guest, with the guest's Python.
+- **At image build time,** run once inside the guest: `cd /opt/forthright && python3 redteam.py --prepare`. This compiles ForthRight (about 30 seconds) and saves `redteam_base.pkl`; every request then starts in well under a second. It must run inside the guest, with the guest's Python.
 - **Then make the root filesystem read-only** for the runner.
 - **Sizing:** 2 GB RAM and 2 CPUs is plenty for one request at a time. Several VMs can run in parallel if you want more throughput; each is independent.
 
@@ -71,7 +71,7 @@ basalt server  <-- HTTP, localhost -->  host harness  <-- UNIX socket -->  QEMU 
 
 ## 5. The six tools (JSON schemas to declare to the model)
 
-Every tool except `docs` and `doc` takes `lang`, which is `"hal"` (raw HAL text) or `"forthright"` (Forthright source, compiled by stage B), and `source`.
+Every tool except `docs` and `doc` takes `lang`, which is `"hal"` (raw HAL text) or `"forthright"` (Forthright source, compiled by ForthRight), and `source`.
 
 1. **`check`** `{lang, source}` → whether Laws 1–4 accept the program; for each word, its stack effect, stack peaks, termination class and how Law 4 checked it; or which law refused it and why.
 2. **`run`** `{lang, source, word, inputs: [int], step_limit?: int}` → loads the source, calls `word` once with `inputs` pushed (last = top of stack), and reports: the final stack, output, any spec violation, how high each stack rose, and steps.
@@ -124,7 +124,7 @@ When the RISC-V emitter exists, a second oracle becomes possible: run the same p
 > - **Law 3:** every word ends, unless declared `may-end` or `forever`; recursion depth is bounded.
 > - **Law 4:** every value precondition holds: shift ≤ 31, divisor ≠ 0, select flag 0 or 1, aligned addresses. Declared input and output rules, and memory rules, hold.
 >
-> Read `hal-underlayer-spec.md`, `stack-effect-law.md`, `depth-law.md`, `termination-law.md`, `range-law.md`, `decl-table.md`, `stageB.md` and `witnesses.md` before attacking.
+> Read `hal-underlayer-spec.md`, `stack-effect-law.md`, `depth-law.md`, `termination-law.md`, `range-law.md`, `decl-table.md`, `forthright.md` and `witnesses.md` before attacking.
 >
 > **What counts:**
 > - an `attack` result with `"verdict": "FINDING"`;

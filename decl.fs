@@ -194,7 +194,7 @@ CTEXT range$ range   CTEXT cell$ cell
 : read-tag  ([ a n -- ]) pend @ IF tag-num ELSE tag-kind THEN ;
 
 ( ---- the token handlers, one per mode. A value kept with >r can't be read
-  inside IF: stage B makes each branch its own word, so variables hold it ---- )
+  inside IF: ForthRight makes each branch its own word, so variables hold it ---- )
 0 VARIABLE tk-mode   0 VARIABLE tk-i   0 VARIABLE tk-open   0 VARIABLE tk-start
 0 VARIABLE ts   0 VARIABLE te   0 VARIABLE is-r   0 VARIABLE nm-a   0 VARIABLE nm-n
 0 VARIABLE ndash   0 VARIABLE dash-at   0 VARIABLE bar-at   0 VARIABLE bar-end

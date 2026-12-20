@@ -12,7 +12,7 @@ from range_check import check as l4
 from hal_model import run
 from crosscheck_decl import compare
 
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 h = forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/parts.fs').read())
 prog = from_log(h); names = dictionary_names(h)
 by = {w['key']: w for w in prog}

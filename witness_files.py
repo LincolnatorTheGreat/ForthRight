@@ -7,7 +7,7 @@ from forth_harness import forth_on, dictionary_names
 from program import from_log, Program
 from witness import witnesses_for
 
-B = open(_HERE + '/stageB.fs').read()
+B = open(_HERE + '/forthright.fs').read()
 SEP = '\n( ==== file boundary ==== )\n'
 
 
