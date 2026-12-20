@@ -95,4 +95,4 @@ Exactly one existing link changes.
 
 **Tested by `test_dictionary.py`:** the tree in memory must equal a Python reference crit-bit tree of the names on the list, node for node, and every leaf must be the newest entry of its name. It's checked for ForthRight, with decl.fs, after helpers are unlinked, after a failed definition, and with shadowing.
 
-decl.fs defines `rt` and `rb`, which ForthRight already uses, so every load prints `? rt` and `? rb`. This was there before; shadowing now handles it properly, and renaming them in decl.fs would silence it.
+A name defined twice is still reported (`? name`), and the new entry shadows the old. decl.fs once redefined ForthRight's `rt` and `rb`, and law2.fs decl.fs's `sr`; all three were renamed (2026-12-19), so the system loads with no errors.

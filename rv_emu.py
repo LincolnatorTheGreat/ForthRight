@@ -18,8 +18,9 @@ def sx(v, bits):
 
 
 class RV:
-    def __init__(self, code, mem):
+    def __init__(self, code, mem, extra=()):
         self.code, self.mem = bytearray(code), bytearray(mem)
+        self.extra = [(a, bytearray(b)) for a, b in extra]   # more segments: (address, bytes)
         self.x = [0] * 32
         self.pc = CODE_AT
         self.out = []
@@ -28,6 +29,8 @@ class RV:
     def region(self, a, n):
         if CODE_AT <= a and a + n <= CODE_AT + len(self.code): return self.code, a - CODE_AT
         if MEM_AT <= a and a + n <= MEM_AT + len(self.mem): return self.mem, a - MEM_AT
+        for base, buf in self.extra:
+            if base <= a and a + n <= base + len(buf): return buf, a - base
         raise EmuError('access outside memory: %#x' % a)
 
     def load(self, a, n, signed=False):

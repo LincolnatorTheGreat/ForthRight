@@ -23,7 +23,7 @@ $50000 CONSTANT st-tab    $51000 CONSTANT in-tab    $52000 CONSTANT out-tab
 $53000 CONSTANT p-tab     $54000 CONSTANT r-tab     $10000 CONSTANT bias
 0 VARIABLE log-addr ([ cell ])   0 VARIABLE log-n   0 VARIABLE err   0 VARIABLE err-word
 0 VARIABLE this   0 VARIABLE d   0 VARIABLE rr   0 VARIABLE pk   0 VARIABLE rpk
-0 VARIABLE sd    0 VARIABLE sr  0 VARIABLE self?  0 VARIABLE dead
+0 VARIABLE sd    0 VARIABLE self-rp  0 VARIABLE self?  0 VARIABLE dead
 0 VARIABLE mode  0 VARIABLE nrem  0 VARIABLE recn  0 VARIABLE recf
 0 256 BUFFER: optab
 
@@ -47,7 +47,7 @@ $53000 CONSTANT p-tab     $54000 CONSTANT r-tab     $10000 CONSTANT bias
 : op-cell ([ op -- ]) dead @ IF drop ELSE live-op THEN ;
 
 ( a call or jump to this word itself )
-: self-call ([ -- ]) 1 self? !  d @ sd @ umax sd !  rr @ sr @ umax sr !
+: self-call ([ -- ]) 1 self? !  d @ sd @ umax sd !  rr @ self-rp @ umax self-rp !
    this @ st@ 2 = IF 1 dead ! ELSE this @ io@ eff THEN ;
 : self-ref  ([ k -- ]) dup 0 = IF drop self-call ELSE 1 = IF 1 dead ! THEN THEN ;
 
@@ -59,9 +59,9 @@ $53000 CONSTANT p-tab     $54000 CONSTANT r-tab     $10000 CONSTANT bias
 : ref-cell  ([ t k -- ]) dead @ IF drop drop ELSE live-ref THEN ;
 
 ( a word starts, and a word ends )
-: new-def ([ pay -- ]) $fffff and this !  bias d !  bias pk !  0 rr !  0 rpk !  0 sd !  0 sr !
+: new-def ([ pay -- ]) $fffff and this !  bias d !  bias pk !  0 rr !  0 rpk !  0 sd !  0 self-rp !
    0 self? !  0 dead ! ;
-: rec-add   ([ -- ]) recn @ 1 - dup sd @ bias umax bias - * pk +!  sr @ 1 + * rpk +! ;
+: rec-add   ([ -- ]) recn @ 1 - dup sd @ bias umax bias - * pk +!  self-rp @ 1 + * rpk +! ;
 ( rec N, from the word's record in the declaration table: the tag key 1 )
 : rec-read  ([ -- ]) this @ record 1 find-tag recf ! recn !  dt-bad @ IF 4 bad THEN ;
 : rec-apply ([ -- ]) rec-read recf @ IF recn @ 1 u< IF 3 bad ELSE rec-add THEN ELSE 1 bad THEN ;

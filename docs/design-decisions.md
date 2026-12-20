@@ -521,3 +521,10 @@ Today the Python model plays the seed and the HAL translator.
 
 - **Decision:** the pointer at $7000c is `here`, the data-space pointer, and ForthRight's `hp` and `hp-c,` are now `dp` and `c,`. `dp` holds `here`, as in fig-Forth: standard `HERE` returns the address itself, so naming the cell `here` would mislead. Docs and comments say "data space", not "heap".
 - **Why:** it was never a heap. It's one pointer that only moves up; nothing is allocated at run time or freed, which is the memory model the arena decision chose. "Heap" suggested an allocator we deliberately don't have. (The arena study's "heap" means a real heap, the thing we rejected, so it stays.)
+
+## 2026-12-19: The QEMU batch driver
+
+- **Decision:** one native image runs a checker over a batch of cases. Before each case it restores HAL data memory from a pristine copy and resets the stacks, so every case starts from the translated state, exactly as after a fresh boot.
+- **Why the full reset:** it makes "fresh state" a guarantee rather than an assumption about what the checker writes. It costs about 90% of a Law 2 case, which is still about 1–2 ms under QEMU. It can be narrowed to a word's write footprint once Memory safety exists.
+- **First user:** law2.fs. `native_law2.py` cross-checks it natively against the Python prototype on 20,000 programs per full run, against 600 in the model. The quick suite checks the driver and law2.fs natively in the RISC-V emulator.
+- **Found on the way:** law2.fs redefined decl.fs's `sr`, so every load of the Law 2 system printed `? sr` (renamed `self-rp`).

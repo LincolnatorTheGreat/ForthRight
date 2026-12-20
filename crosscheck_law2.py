@@ -38,23 +38,25 @@ def gen2(rng):
     return '  '.join(out)
 
 CODE = [('unbounded', 1), ("'X'", 2), ('at least 1', 3)]
-seed, count = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (11, 600)
-rng = random.Random(seed); st = collections.Counter()
-for t in range(count):
-    if not mine(t): continue
-    rng.seed(case_seed(seed, t))
+def prototype(seed, t):
+    """Case t: (src, program model, Law 1 effects, Python peaks, (error, word)),
+    or None when the translator or Law 1 refuses the program."""
+    rng = random.Random(case_seed(seed, t))
     src = gen2(rng) if t % 3 else C.gen(rng)
     try:
         h = run(src); prog = from_log(h); eff = l1(prog)
     except (TranslateError, SpecViolation, StackLawError):
-        st['skipped (translator or Law 1)'] += 1; continue
+        return None
     try:
         py = l2(prog); perr = (0, None)
     except DepthLawError as e:
         name, msg = str(e).split(': ', 1)
         perr = (next(c for k, c in CODE if k in msg), None); py = None
         perr = (perr[0], next(w['num'] for w in prog if (w['name'] or 'D%d' % w['num']) == name))
-    fo, ferr = forth_law2(h, eff)
+    return src, h, prog, eff, py, perr
+
+
+def compare(st, src, prog, py, perr, fo, ferr):
     assert ferr == perr, ('different error', src, perr, ferr)
     if not perr[0]:
         assert {k: fo[k] for k in py} == py, ('peaks differ', src, py, fo)
@@ -63,4 +65,17 @@ for t in range(count):
             st['  with true recursion'] += 1
     else:
         st['agree, error %d' % perr[0]] += 1
-print('seed %d:' % seed, dict(sorted(st.items())))
+
+
+if __name__ == '__main__':
+    seed, count = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (11, 600)
+    st = collections.Counter()
+    for t in range(count):
+        if not mine(t): continue
+        c = prototype(seed, t)
+        if c is None:
+            st['skipped (translator or Law 1)'] += 1; continue
+        src, h, prog, eff, py, perr = c
+        fo, ferr = forth_law2(h, eff)
+        compare(st, src, prog, py, perr, fo, ferr)
+    print('seed %d:' % seed, dict(sorted(st.items())))
