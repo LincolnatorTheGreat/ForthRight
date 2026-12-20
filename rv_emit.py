@@ -85,6 +85,9 @@ EMIT = {
     'storeat': ['add x10, x5, x9', 'sw x4, 0(x10)'] + POP,
     'adda':   ['add x5, x5, x4'] + POP,
     'key':    ['jal x1, rt_key'],
+    # X ( a -- ): call the definition at a. fence.i first, so code written since
+    # (by the translator) is fetched afresh.
+    'exec':   ['mv x10, x4'] + POP + ['fence.i', 'jalr x1, 0(x10)'],
     'emitc':  ['jal x1, rt_emit'],
     'sysvars': PUSH + ['li x4, %d' % SYSVARS],
     # Sx ( D -- ): spill W, swap PSP (as a HAL address) with the cell at D, reload W
@@ -100,7 +103,7 @@ EMIT = {
 
 # Not on a target in step 1: X is refused by the laws; the translator operations
 # (T prefix) and code addresses belong to the on-target translator (step 3).
-UNSUPPORTED = {'exec', 'defn', 'complit', 'compref', 'compchar', 'note', 'comma', 'addr'}
+UNSUPPORTED = {'defn', 'complit', 'compref', 'compchar', 'note', 'comma'}
 
 RUNTIME = '''
 rt_emit:                    # ( c -- )
@@ -162,6 +165,7 @@ def code_text(h):
     for i, op in enumerate(h.code):
         addr = CODEBASE + i
         if addr in entries:
+            out.append('.word %d' % h.addr2def[addr])        # the header: its definition number
             out.append('w_%x:' % addr)
             out += template('entry')
         k = op[0]
@@ -170,6 +174,7 @@ def code_text(h):
             out += ['jal x1, rt_unsupported']
             continue
         if k == 'lit': out += template('lit', n=op[1] & M32)
+        elif k == 'addr': out += template('lit', n='w_%x' % op[1])
         elif k in ('call', 'tj', 'tjz'): out += template(k, t='w_%x' % op[1])
         else: out += template(k)
     return '\n'.join(out)

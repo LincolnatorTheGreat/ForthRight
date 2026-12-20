@@ -28,7 +28,16 @@ static uint8_t *mem;
 static uint32_t x[32], pc;
 static int stdin_byte = -2;          /* -2: not read yet; -1: end of input */
 
+/* RVEMU_DUMP=path: on exit, HAL memory (1 MB at 0x80100000) is written there */
+static void dump(void) {
+    const char *p = getenv("RVEMU_DUMP");
+    if (!p) return;
+    FILE *f = fopen(p, "wb");
+    if (f) { fwrite(mem + 0x100000, 1, 0x100000, f); fclose(f); }
+}
+
 static void die(const char *what, uint32_t a) {
+    dump();
     fprintf(stderr, "rvemu: %s %#x at pc %#x\n", what, a, pc);
     fflush(stdout);
     exit(100);
@@ -54,6 +63,7 @@ static void store(uint32_t a, int n, uint32_t v) {
     if (a == UART) { putchar(v & 0xFF); return; }
     if (a == FINISHER) {
         fflush(stdout);
+        dump();
         if ((v & 0xFFFF) == 0x5555) exit(0);
         exit((int)(v >> 16) ? (int)(v >> 16) : 1);
     }
@@ -94,7 +104,7 @@ int main(int argc, char **argv) {
     mem = calloc(SIZE, 1);
     load_elf(argv[1]);
     for (;;) {
-        if (limit && ++steps > limit) { fflush(stdout); fprintf(stderr, "rvemu: step limit\n"); return 101; }
+        if (limit && ++steps > limit) { dump(); fflush(stdout); fprintf(stderr, "rvemu: step limit\n"); return 101; }
         uint32_t ins = load(pc, 4), npc = pc + 4, v = 0;
         uint32_t op = ins & 0x7F, rd = ins >> 7 & 31, f3 = ins >> 12 & 7;
         uint32_t rs1 = ins >> 15 & 31, rs2 = ins >> 20 & 31, f7 = ins >> 25;

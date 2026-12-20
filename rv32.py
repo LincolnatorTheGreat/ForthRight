@@ -97,7 +97,9 @@ def expand(line):
     op, args = parts[0], (parts[1] if len(parts) > 1 else '')
     a = [x.strip() for x in args.split(',')] if args else []
     if op == 'li':
-        hi, lo = hi_lo(num(a[1]))
+        try: hi, lo = hi_lo(num(a[1]))
+        except ValueError:                       # a label: resolved in pass 2
+            return ['lui %s, %%hi(%s)' % (a[0], a[1]), 'addi %s, %s, %%lo(%s)' % (a[0], a[0], a[1])]
         return ['lui %s, %d' % (a[0], hi), 'addi %s, %s, %d' % (a[0], a[0], lo)]
     if op == 'mv': return ['addi %s, %s, 0' % (a[0], a[1])]
     if op == 'neg': return ['sub %s, x0, %s' % (a[0], a[1])]
@@ -147,6 +149,17 @@ def target(t, pc, labels):
     except ValueError: raise AsmError('unknown label %r' % t)
 
 
+def value(t, labels):
+    """A number, or %hi(label) / %lo(label): the lui and addi parts of a label's address."""
+    t = t.strip()
+    for k, part in (('%hi(', 0), ('%lo(', 1)):
+        if t.startswith(k) and t.endswith(')'):
+            lab = t[4:-1]
+            if lab not in labels: raise AsmError('unknown label %r' % lab)
+            return hi_lo(labels[lab])[part]
+    return num(t)
+
+
 def encode(ins, pc, labels):
     parts = ins.split(None, 1)
     op, args = parts[0], (parts[1] if len(parts) > 1 else '')
@@ -154,7 +167,9 @@ def encode(ins, pc, labels):
     try:
         if op in R:
             f7, f3 = R[op]; return r_type(f7, reg(a[2]), reg(a[1]), f3, reg(a[0]))
-        if op in I_ARITH: return i_type(num(a[2]), reg(a[1]), I_ARITH[op], reg(a[0]), 0x13)
+        if op == '.word': return num(a[0]) & M32
+        if op == 'fence.i': return 0x0000100F
+        if op in I_ARITH: return i_type(value(a[2], labels), reg(a[1]), I_ARITH[op], reg(a[0]), 0x13)
         if op in SHIFT_I:
             f7, f3 = SHIFT_I[op]; sh = num(a[2])
             if not 0 <= sh < 32: raise AsmError('shift %d' % sh)
@@ -165,7 +180,7 @@ def encode(ins, pc, labels):
             off, rs1 = mem(a[1]); return s_type(off, reg(a[0]), rs1, STORE[op])
         if op in BRANCH:
             return b_type(target(a[2], pc, labels), reg(a[1]), reg(a[0]), BRANCH[op])
-        if op == 'lui': return u_type(num(a[1]), reg(a[0]), 0x37)
+        if op == 'lui': return u_type(value(a[1], labels), reg(a[0]), 0x37)
         if op == 'auipc': return u_type(num(a[1]), reg(a[0]), 0x17)
         if op == 'jal': return j_type(target(a[1], pc, labels), reg(a[0]))
         if op == 'jalr':

@@ -170,7 +170,23 @@ The return stack gets the same kind of list.
 
 **The op table (§4) then says, per operation:** its slot map (for shuffles), or "k inputs to m new values, opcode n" (for pure operations), or "touches state: kind". That single description drives law1.hal, the translator's emitter table (native-bootstrap.md) and the one-run checker. It's also the most direct form of "simplify and generalize the core HAL": the core is a set of functions on cells, plus a short list of operations with outside effects.
 
-## 12. Open questions
+## 12. What Metamath and Metamath Zero suggest (noted 2026-12-20)
+
+Metamath is the smallest serious proof kernel, so it is the yardstick for how little machinery functional representation needs.
+
+- **One rule: substitution.** Every Metamath proof step replaces variables with expressions. A proof is an RPN sequence of labels run on a stack: each label pops its hypotheses, finds the substitution that matches them, and pushes its conclusion with the substitution applied. That is a Forth word call: pop the inputs, push the outputs. The same step is §6's "apply the callee's summary to the caller's state", and §7's formula contracts.
+- **Floating hypotheses are typed input names.** A Metamath `$f` statement says "variable ph is a wff". A Forthright declaration's input names (`n:..8`) play the same part: they name the slots and say what may go in them. Essential hypotheses (`$e`) are the preconditions a call must meet.
+- **Metamath Zero (Mario Carneiro) changes two things that matter here:**
+  - **Trees, not strings.** Metamath's expressions are strings of symbols. MM0's are terms on a heap, so matching is a pointer comparison. That is the walker's node store, interned: `tag a b`, one node per distinct term.
+  - **A binary proof format run as opcodes.** The verifier is a small stack machine with a term heap and a unify stack, and checks in linear time. The C verifier was about 730 lines when presented in 2019. Proofs are produced by untrusted tools and only *checked* by the small kernel: the same split as Forthright's witness tool (untrusted) and law checkers (trusted).
+- **For Forthright:**
+  - The proof kernel (Law 8) need not be a separate machine. It can be the one-run checker's own operations: the node store as the term heap, call-summary application as the substitution step, and a certificate as an RPN stream of steps over the term store.
+  - The checker then *is* a Metamath-style verifier whose axioms are the HAL operation table (§4).
+  - MM0's further goal, a verifier proven correct down to the machine code, is the same goal as the per-port emitter proofs.
+
+Sources: Metamath (Wikipedia); Carneiro, "Metamath Zero: The Cartesian Theorem Prover" (arXiv 1910.10703) and FoMM 2020 slides; mmverify.py (Levien, Wheeler).
+
+## 13. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
