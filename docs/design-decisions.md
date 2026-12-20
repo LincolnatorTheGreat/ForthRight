@@ -450,3 +450,11 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
    - **freshness:** a value tagged "P + something non-negative" (P's identity, carried through a non-wrapping add or A stepping) must match the arena's current P at the access. The tag is dropped once the arena is pushed or popped, here or by a callee (ArenaUse).
    
    Goose can't index its growable arrays, because their elements vary in size. Ours are cells, so item k is at P + 4k.
+
+### Port early; targets (2026-12-19)
+- **Port the checkers to Forthright early,** before more features are added in Python. Reasons: testing on real targets, fuzzing speed (native code in QEMU instead of the Python model), and finding gaps in the language by programming in it. Python stays as the executable spec, cross-checked against the port.
+- **Targets:** RISC-V bare metal (QEMU's `virt` machine for fast fuzzing, then a Raspberry Pi Pico 2, whose RP2350 has Hazard3 RISC-V cores) and WebAssembly (browser and server).
+  - **WebAssembly fits well:** it is itself a stack machine with a formal semantics, and Forthright's tail jumps map to Wasm tail calls.
+  - **WebAssembly's limits:** its call stack is hidden, so return addresses can't live in an arena, and threads (switching return arenas) wait for Wasm stack switching. A web page still needs a small JavaScript shim to reach the DOM or a canvas.
+  - **Planned showcase:** the language's landing page, served and rendered by Forthright.
+- **Held for later** (from the 2026-12-19 review): device regions, ring-buffer queues and interrupt masking; no `THROW`; read-only regions derived from footprints; a red-team run on arenas.
