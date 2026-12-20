@@ -17,12 +17,13 @@
     an IF, BEGIN or FOR item's value becomes the address of its helper word.
   Variables at $71000:
     0 item count   4 entry being defined   8 its code address   c error seen
-    18 scan bound   20 to 2c scratch for jm   30 34 38 j m k for the builders
+    5c innermost open structure while matching   20 to 2c scratch for jm   30 34 38 j m k for the builders
     3c context: 1 main word, 0 helper, 2 else-helper of a tail IF,
        3 the pass of a BEGIN loop, 4 the pass of a FOR loop
     88 the return-stack base of the current level   8c a WHILE was seen
     40 scratch for the tail scan   48 to 54 the CASE scan
-  CASE arms are noted at $73000, three cells each: test start, OF, ENDOF.     )
+  CASE arms are noted at $73000, three cells each: test start, OF, ENDOF.
+  The match table is at $7c000, two cells per item: closer, middle.          )
 
 ( ---- HALforth access and bootstrap control ---- )
 :0 state   ([ -- a ]) $70000 ;0
@@ -113,13 +114,30 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 :0 opener?  ([ kind -- f ]) dup 2 = over 5 = or over 12 = or swap 16 = or ;0
 :0 closer?  ([ kind -- f ]) dup 4 = over 6 = or over 8 = or swap 15 = or ;0
 :0 middle?  ([ kind -- f ]) 3 = ;0
-:0 cl-hit   ([ k d -- k ]) drop ;0
-:0 cl  ([ k d -- j ]) over endi u< 0 = >r  over kind@ closer? over 0 = and r> or
-   0 = U0 cl-hit  over kind@ opener? +  over kind@ closer? -  swap 1 + swap J0 cl ;0
-:0 close  ([ i -- j ]) 1 + 0 cl ;0
-:0 md  ([ k d -- m ]) over $71018 @ = >r  over kind@ middle? over 0 = and r> or
-   0 = U0 cl-hit  over kind@ opener? +  over kind@ closer? -  swap 1 + swap J0 md ;0
-:0 mid    ([ i j -- m ]) $71018 ! 1 + 0 md ;0
+( One pass over the definition finds every structure's closer and middle,
+  so nothing is scanned again while emitting. The table at $7c000 has two
+  cells per item; for an opener they are its closer and its middle, the
+  first ELSE at its own depth, or the closer if it has none. An opener with
+  no closer gets the closing ; for both. While an opener is still open, its
+  closer cell links to the opener outside it, so the open openers form a
+  stack inside the table; $7105c is the innermost, -1 when none is open. )
+:0 mt       ([ i -- a ]) 8 * $7c000 + ;0
+:0 mt-top   ([ -- a ]) $7105c ;0
+:0 mt-none  ([ k -- ]) drop ;0
+:0 mt-two   ([ a b -- ]) drop drop ;0
+:0 mt-op    ([ k -- ]) mt-top @ over mt !  -1 over mt 4 + !  mt-top ! ;0
+:0 mt-mid0  ([ k o -- ]) mt 4 + dup @ -1 = U0 mt-two ! ;0
+:0 mt-set   ([ j o -- ]) dup mt @ mt-top !  over over mt !  mt-mid0 ;0
+:0 mt-cl    ([ j -- ]) mt-top @ dup -1 = 0 = U0 mt-two mt-set ;0
+:0 mt-el    ([ k -- ]) mt-top @ dup -1 = 0 = U0 mt-two mt-mid0 ;0
+:0 mt-k3    ([ k kind -- ]) middle? U0 mt-none mt-el ;0
+:0 mt-k2    ([ k kind -- ]) dup closer? U0 mt-k3 drop mt-cl ;0
+:0 mt-k     ([ k kind -- ]) dup opener? U0 mt-k2 drop mt-op ;0
+:0 mt-loop  ([ k -- ]) dup endi u< U0 mt-none  dup dup kind@ mt-k 1 +  J0 mt-loop ;0
+:0 mt-left  ([ -- ]) endi mt-top @ dup -1 = 0 = U0 mt-two mt-set J0 mt-left ;0
+:0 match    ([ -- ]) -1 mt-top !  0 mt-loop  mt-left ;0
+:0 close    ([ i -- j ]) mt @ ;0
+:0 mid      ([ i j -- m ]) drop mt 4 + @ ;0
 
 ( ---- compiling items into the open definition ---- )
 :0 ci-err    ([ k -- next ]) 1 + cerr ;0
@@ -252,7 +270,7 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 :0 nc-done  ([ s d n -- ]) drop drop drop ;0
 :0 nc-loop  ([ s d n -- ]) dup U0 nc-done >r over c@ over c! 1 + swap 1 + swap r> 1 - J0 nc-loop ;0
 :0 save-note ([ -- ]) note dup $73bfc ! $73c00 swap nc-loop ;0
-:0 emit-word  ([ -- ]) 0 endi prepare
+:0 emit-word  ([ -- ]) match  0 endi prepare
    begin-def dup $71008 ! $71004 @ 4 + !  $73c00 $73bfc @ decl,  1 $7103c !  emit-body ;0
 
 ( ---- return-stack balance ----

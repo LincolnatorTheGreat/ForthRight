@@ -486,3 +486,10 @@ From the bottom up:
 
 Today the Python model plays the seed and the HAL translator.
 - **HALforth's dictionary is a crit-bit tree over its creation-order list (2026-12-19, halforth.md).** Nodes live in the headers of the words that made them, with no separate table or undo log. `unlink` and `relink` keep the tree and list together, newest first, and redefinition shadows. Compiles are about 2.9× cheaper. The tree is tested node for node against a Python reference.
+
+## 2026-12-19: ForthRight matches structures in one pass
+
+- **Decision:** after a definition is read, one left-to-right pass finds every opener's closer and middle (its first ELSE) and keeps them in a table at $7c000, two cells per item. `close` and `mid` become table reads; the depth-counting forward scans `cl` and `md` are gone.
+- **The pass's stack lives inside the table:** while an opener is open, its closer cell links to the opener outside it, and $7105c holds the innermost. Openers left open at the end get the closing `;`, which is what the old scans returned.
+- **Why:** `prepare` called `close` on every item, so a definition cost length × nesting to emit. Emitting is still bottom-up (every jump goes to a word that already exists), so the whole definition must still be read first; only the finding is now linear.
+- **Effect:** compiling ForthRight takes 4.8M HAL operations (6.9M before), and with decl.fs 9.5M (18.8M before). The WHILE and OF scans in `hw` and `cs` remain; each covers only its own structure.
