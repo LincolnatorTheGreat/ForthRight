@@ -35,7 +35,14 @@
               42 a part: inline parts, not yet   43 more than 4 outputs
               44 the declaration table is malformed
               45 the program needs more room than the walker has
-              46 a fetch a memory rule may cover: memory rules, not yet       )
+              46 a fetch a memory rule may cover: memory rules, not yet
+            Law 3, as law3.fs:  4 dec N, but input N doesn't get smaller on
+              every pass   5 a loop or recursion with no witness   7 recursion
+              with no witness in a may-end or forever word   9 rec N below 33
+              for a shift rule   10 calls a word that may not finish
+              12 forever, but it can return   13 an argument above a rec limit
+              16 rec N below 1   47 rec N holds only for a bounded measure,
+              but the input's rule doesn't bound it                           )
 
 ( the tables are laid out per program, from $20000 up to $50000: the
   summaries, then the nodes, sized by the largest word's node bound, then the
@@ -64,9 +71,12 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 : nd-tz    ([ i -- tz ]) nd 20 + @ ;
 : nd>x     ([ i -- ]) nd-r@ x-set ;
 : nd>y     ([ i -- ]) nd-r@ y-set ;
-: nd-k?    ([ i -- f ]) nd-tag 0 = ;
-( is node i the constant v? )
-: nd-c?    ([ i v -- f ]) over nd-k? IF swap nd-a = ELSE drop drop 0 THEN ;
+( a node is a known value when its range is one value: a literal, or any
+  operation whose result the ranges fix. The node stays the operation, so
+  its structure is still there for facts and for Law 3's measure )
+: nd-k?    ([ i -- f ]) nd 12 + dup @ swap 4 + @ = ;
+: nd-val   ([ i -- v ]) nd 12 + @ ;
+: nd-c?    ([ i v -- f ]) over nd-k? IF swap nd-val = ELSE drop drop 0 THEN ;
 : nd-init  ([ lo hi tz i -- ]) nd 12 + >r r@ 8 + ! r@ 4 + ! r> ! ;
 
 ( ---- the trail: an entry is an address and the value it held ---- )
@@ -163,14 +173,12 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
      45 OF ar-rotl ENDOF  46 OF ar-rotr ENDOF
      0 ar-any
    ENDCASE ;
-: one?     ([ -- f ]) az-lo @ az-hi @ = ;
 : op2      ([ a b op -- i ]) o-op ! o-b ! o-a !  ident? IF ELSE drop
-   o-a @ nd>x  o-b @ nd>y  arc-op
-   one? IF az-lo @ nd-const ELSE o-op @ 16 + o-a @ o-b @ intern THEN THEN ;
+   o-a @ nd>x  o-b @ nd>y  arc-op  o-op @ 16 + o-a @ o-b @ intern THEN ;
 : shift-ok ([ i -- ]) nd-uhi 32 u< 0 = IF 30 wk-bad THEN ;
 : wk-bin   ([ -- ]) pop pop swap
    wk-curop @ dup 18 = over 19 = or swap 20 = or IF dup shift-ok THEN  wk-curop @ op2 push ;
-: wk-inv   ([ -- ]) pop dup nd>x ar-inv  one? IF drop az-lo @ nd-const ELSE 33 swap -1 intern THEN push ;
+: wk-inv   ([ -- ]) pop dup nd>x ar-inv  33 swap -1 intern push ;
 ( select: the flag must be 0 or 1; a known flag picks, else the join )
 0 VARIABLE s-f   0 VARIABLE s-a   0 VARIABLE s-b
 : wk-sel   ([ -- ]) pop s-f !  pop s-b !  pop s-a !  s-f @ nd-uhi 2 u< 0 = IF 32 wk-bad THEN
@@ -199,10 +207,10 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
       az-lo @ nw-lo ! az-hi @ nw-hi ! THEN ;
 : nw-to    ([ i d -- ]) nw-lo @ over + nw-lo !  nw-hi @ + nw-hi !  nw-i ! ;
 : nw-back  ([ -- f ]) wk-dead @ IF 0 ELSE nw-i @ dup nd-tag CASE
-     24 OF dup nd-b nd-k? IF dup nd-a swap nd-b nd-a 0 swap - nw-to 1
-           ELSE dup nd-a nd-k? IF dup nd-b swap nd-a nd-a 0 swap - nw-to 1 ELSE drop 0 THEN THEN ENDOF
-     25 OF dup nd-b nd-k? IF dup nd-a swap nd-b nd-a nw-to 1
-           ELSE dup nd-a nd-k? IF dup nd-a nd-a  nw-lo @ nw-hi @  >r over swap - swap r> - nw-hi ! nw-lo !
+     24 OF dup nd-b nd-k? IF dup nd-a swap nd-b nd-val 0 swap - nw-to 1
+           ELSE dup nd-a nd-k? IF dup nd-b swap nd-a nd-val 0 swap - nw-to 1 ELSE drop 0 THEN THEN ENDOF
+     25 OF dup nd-b nd-k? IF dup nd-a swap nd-b nd-val nw-to 1
+           ELSE dup nd-a nd-k? IF dup nd-a nd-val  nw-lo @ nw-hi @  >r over swap - swap r> - nw-hi ! nw-lo !
               nd-b nw-i ! 1 ELSE drop 0 THEN THEN ENDOF
      33 OF nd-a nw-i !  nw-hi @ invert nw-lo @ invert nw-hi ! nw-lo ! 1 ENDOF
      >r drop 0 r>
@@ -230,7 +238,7 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
 ( a = b held: each is narrowed to the other; a test against 0 is a flag's negation )
 : eq-nz    ([ -- ]) c-a @ c-b @ nd-r@ drop narrow  c-b @ c-a @ nd-r@ drop narrow
    c-b @ 0 nd-c? IF c-a @ 0 fact+ THEN  c-a @ 0 nd-c? IF c-b @ 0 fact+ THEN ;
-: eq-z     ([ -- ]) c-b @ nd-k? IF c-a @ c-b @ nd-a ne-k THEN  c-a @ nd-k? IF c-b @ c-a @ nd-a ne-k THEN
+: eq-z     ([ -- ]) c-b @ nd-k? IF c-a @ c-b @ nd-val ne-k THEN  c-a @ nd-k? IF c-b @ c-a @ nd-val ne-k THEN
    c-b @ 0 nd-c? IF c-a @ 1 fact+ THEN  c-a @ 0 nd-c? IF c-b @ 1 fact+ THEN ;
 ( one fact: the node itself is nonzero or zero, then what its shape gives:
   = < and the signed <; and nonzero gives both nonzero; or zero, both zero )
@@ -269,10 +277,47 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
    dup @ over 4 + @ + FOR ([ x1:cell -- y1 ]) dup r@ 1 - 12 * + 12 + f-item NEXT drop THEN ELSE drop THEN fm-seen @ ;
 
 ( ---- summaries: 16 cells a word ---- )
-: sum      ([ t -- a ]) 64 * wk-sum + ;
+( 24 cells a word: 4 outputs, A's range, A kept; then Law 3: class, measure,
+  rule, its c, rec N, what callers must respect, finishes )
+: sum      ([ t -- a ]) 96 * wk-sum + ;
 : div?     ([ t -- f ]) 4 * wk-st + @ 2 = ;
 : n-in     ([ t -- n ]) 4 * wk-in + @ ;
 : n-out    ([ t -- n ]) 4 * wk-out + @ ;
+
+( ---- Law 3: the measure. At a jump back or a call to itself, the input named
+  by dec N must be smaller in its slot: m - c with c at least 1 and m's
+  lowest value at least c; m >> c, 1..31, with m at least 1; or m & m-1, m
+  at least 1. m's range is what this path knows here, every U narrowed in ---- )
+0 VARIABLE wk-want   0 VARIABLE wk-fe   0 VARIABLE wk-me   0 VARIABLE wk-recn   0 VARIABLE wk-recf
+0 VARIABLE wk-sloop   0 VARIABLE wk-srec   0 VARIABLE wk-loops   0 VARIABLE wk-recs   0 VARIABLE wk-ok   0 VARIABLE wk-ms   0 VARIABLE wk-mnf
+0 VARIABLE wk-finok   0 VARIABLE wk-open   0 VARIABLE ms-new   0 VARIABLE ms-old
+: ms-lo     ([ -- lo ]) ms-old @ nd-r@ drop ar-uv drop ;
+: ms-sub    ([ -- k c ]) ms-new @ nd-b dup nd-k? IF
+      nd-val dup 1 u< 0 =  over ms-lo swap u< 0 =  and IF 1 swap ELSE drop 0 0 THEN
+   ELSE drop 0 0 THEN ;
+: ms-rsh    ([ -- k c ]) ms-new @ nd-b dup nd-k? IF
+      nd-val dup 1 - 31 u< ms-lo 0 = 0 = and IF 2 swap ELSE drop 0 0 THEN
+   ELSE drop 0 0 THEN ;
+: ms-clr    ([ -- k c ]) ms-new @ nd-b dup nd-tag 25 = IF
+      dup nd-a ms-old @ =  swap nd-b 1 nd-c? and  ms-lo 0 = 0 = and IF 3 1 ELSE 0 0 THEN
+   ELSE drop 0 0 THEN ;
+: ms-rule   ([ -- k c ]) ms-new @ nd-tag CASE 25 OF ms-sub ENDOF  35 OF ms-rsh ENDOF  30 OF ms-clr ENDOF
+     >r 0 0 r>
+   ENDCASE ;
+: ms-decr   ([ new -- k c ]) dup ms-new !  dup nd-tag 16 u< IF drop 0 0 ELSE
+   nd-a ms-old @ = IF ms-rule ELSE 0 0 THEN THEN ;
+( keep the smallest c of the sub rules, or note a pass that doesn't shrink )
+: ms-keep   ([ k c -- ]) over 0 = IF drop drop 0 wk-ok ! ELSE
+   swap 1 = IF wk-ms @ over u< IF drop ELSE wk-ms ! THEN ELSE drop THEN THEN ;
+: ms-pass   ([ -- ]) wk-want @ IF wk-want @ 1 - dup ms-old !
+   dup 64 u< over wk-sp @ u< and IF pick-n ms-decr ms-keep ELSE drop 0 wk-ok ! THEN THEN ;
+( a callee that may not finish makes this word may not finish )
+: fin?     ([ t -- f ]) sum 92 + @ ;
+: mnf-chk  ([ t -- ]) dup wk-this @ = IF drop ELSE fin? 0 = IF 1 wk-mnf ! THEN THEN ;
+( a callee with rec N: the measure argument's range must be within its limit )
+: needs-chk ([ t -- ]) dup wk-this @ = IF drop ELSE dup sum 84 + @ dup IF
+      1 - pick-n nd-uhi swap sum 88 + @ swap u< IF 13 wk-bad THEN
+   ELSE drop drop THEN THEN ;
 
 ( ---- into: what is handed to word t meets its input rules and A rule;
   code 34 for a call, 35 for a jump back ---- )
@@ -281,7 +326,7 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
    ELSE drop drop THEN ;
 : into-a   ([ -- ]) in-t @ a-rule IF wk-A @ swap rule@ keeps? 0 = IF 36 wk-bad THEN ELSE drop THEN ;
 : into     ([ t code -- ]) in-e ! in-t !  in-t @ n-in dup 64 u< 0 = IF drop 64 THEN
-   dup FOR dup r@ - into1 NEXT drop  into-a ;
+   dup FOR dup r@ - into1 NEXT drop  into-a  in-t @ needs-chk ;
 
 ( ---- after-t: word t's inputs are replaced by its summary's outputs ---- )
 : out-j    ([ t j -- ]) 12 * swap sum + rule@ z-set nd-opq push ;
@@ -319,11 +364,13 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
    ELSE drop 43 wk-bad THEN ;
 
 ( ---- calls, jumps, conditional jumps ---- )
-: wk-call  ([ t -- ]) dup 34 into  dup wk-this @ = IF drop after-self ELSE after-t THEN ;
-: wk-tj    ([ t -- ]) dup wk-this @ = IF 35 into ELSE dup 34 into  dup div? IF drop ELSE exit-at THEN THEN
-   1 wk-dead ! ;
+: wk-call  ([ t -- ]) dup 34 into  dup mnf-chk
+   dup wk-this @ = IF drop 1 wk-recs ! ms-pass after-self ELSE after-t THEN ;
+: to-self  ([ t -- ]) 35 into  1 wk-loops ! ms-pass ;
+: to-other ([ t -- ]) dup 34 into  dup mnf-chk  dup div? IF drop ELSE exit-at THEN ;
+: wk-tj    ([ t -- ]) dup wk-this @ = IF to-self ELSE to-other THEN  1 wk-dead ! ;
 ( the jump side: the facts of a zero flag, checked, then undone )
-: jump-side ([ t -- ]) dup wk-this @ = IF 35 into ELSE dup 34 into  dup div? IF drop ELSE exit-at THEN THEN ;
+: jump-side ([ t -- ]) dup wk-this @ = IF to-self ELSE to-other THEN ;
 0 VARIABLE u-f   0 VARIABLE u-t   0 VARIABLE u-m
 : wk-tjz   ([ t -- ]) u-t !  pop u-f !  wk-trn @ u-m !
    u-f @ 0 facts  wk-live IF u-t @ jump-side THEN
@@ -375,18 +422,45 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
    wk-this @ a-rule IF rule@ ELSE drop 0 -1 0 THEN 64 nd-init ;
 : wk-checks ([ -- ]) wk-this @ 5 has-tag IF 42 wk-bad THEN
    wk-this @ 10 has-tag wk-this @ 11 has-tag or wk-this @ any-fm? or IF 39 wk-bad THEN
-   wk-this @ n-in 64 u< 0 = IF 1 wk-bad THEN  dt-bad @ IF 44 wk-bad THEN ;
+   wk-this @ n-in 64 u< 0 = IF 1 wk-bad THEN  dt-bad @ IF 44 wk-bad THEN
+   wk-want @ wk-this @ n-in swap u< IF 4 wk-bad THEN ;
 : new-word ([ pay -- ]) $fffff and wk-this !
    wk-gen @ 1 + $fffff and dup 0 = IF drop 1 THEN wk-gen !
    65 wk-tn !  0 wk-trn !  0 wk-rsp !  0 wk-dead !  0 wk-nex !  1 wk-kA !  64 wk-A !
    wk-this @ 4 has-tag wk-keep !
+   wk-this @ record  dup 2 find-tag drop wk-want !  dup 3 find-tag nip wk-fe !  dup 8 find-tag nip wk-me !
+   1 find-tag wk-recf ! wk-recn !
+   0 wk-sloop !  0 wk-srec !  0 wk-loops !  0 wk-recs !  1 wk-ok !  -1 wk-ms !  0 wk-mnf !
    64 FOR r@ 1 - dup in-node  63 over - swap sslot ! NEXT  64 wk-sp !  a-node  wk-checks ;
 ( the summary: the joined exits, or anything if none returns )
 : s-any    ([ -- ]) 5 FOR 0 r@ 1 - 12 * ex-acc + !  -1 r@ 1 - 12 * ex-acc + 4 + !  0 r@ 1 - 12 * ex-acc + 8 + ! NEXT ;
+( ---- Law 3's verdict for the word, as law3.fs gives it ---- )
+: s3!      ([ v off:cell -- ]) wk-this @ sum + ! ;
+: l3-depth ([ -- ]) wk-recf @ IF wk-recn @ 1 u< IF 16 wk-bad THEN THEN
+   wk-ms @ -1 = IF 2 72 s3!  wk-recf @ IF wk-recn @ 33 u< IF 9 wk-bad THEN THEN
+   ELSE 1 72 s3!  wk-ms @ 76 s3!
+      wk-recf @ IF wk-want @ 84 s3!  wk-recn @ 1 - wk-ms @ * 88 s3! THEN THEN
+   wk-recf @ IF wk-recn @ 80 s3! THEN ;
+: l3-found ([ -- ]) wk-want @ 68 s3!  wk-recs @ IF l3-depth THEN ;
+: l3-nowit ([ -- ]) wk-open @ 0 = IF 5 wk-bad ELSE wk-srec @ IF 7 wk-bad ELSE 0 wk-finok ! THEN THEN ;
+: l3-lr    ([ -- ]) wk-want @ IF wk-ok @ IF l3-found ELSE 4 wk-bad THEN ELSE l3-nowit THEN ;
+( rec N holds only for a small enough measure, so the word's own input rule
+  must say so: every caller, the prompt too, is then checked against it )
+: needs-rule ([ -- ]) wk-this @ sum 84 + @ dup IF 1 - wk-this @ swap in-rule IF
+      rule@ drop ar-uv nip  wk-this @ sum 88 + @ swap u< IF 47 wk-bad THEN
+   ELSE drop 47 wk-bad THEN ELSE drop THEN ;
+: l3-final ([ -- ]) 1 wk-finok !  wk-fe @ wk-me @ or wk-open !
+   0 68 s3!  0 72 s3!  0 76 s3!  0 80 s3!  0 84 s3!  0 88 s3!
+   wk-sloop @ wk-srec @ or IF l3-lr THEN
+   wk-mnf @ IF wk-open @ IF 0 wk-finok ! ELSE 10 wk-bad THEN THEN
+   wk-fe @ IF wk-this @ div? 0 = IF 12 wk-bad THEN THEN
+   wk-finok @ 92 s3!  wk-finok @ IF 0 ELSE wk-fe @ IF 2 ELSE 1 THEN THEN 64 s3!
+   needs-rule ;
 : finish   ([ -- ]) wk-err @ 0 = IF
       wk-nex @ 0 = IF s-any THEN
       ex-acc wk-this @ sum 60 cmove  wk-kA @ wk-this @ sum 60 + !
       wk-keep @ wk-kA @ 0 = and IF 38 wk-bad THEN
+      l3-final
    THEN 0 wk-dead ! ;
 : wk-end   ([ -- ]) wk-live IF -1 exit-at THEN finish ;
 
@@ -394,7 +468,10 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
 : note-start ([ len -- ]) 3 + 2 rshift dup wk-nrem !  IF 2 wk-mode ! THEN ;
 : note-cell  ([ w -- ]) drop -1 wk-nrem +!  wk-nrem @ 0 = IF 0 wk-mode ! THEN ;
 : opcell   ([ op -- ]) wk-live IF dup wk-curop ! wk-op ELSE drop THEN ;
-: refcell  ([ t k -- ]) wk-live IF wk-ref ELSE drop drop THEN ;
+( a jump or call to itself is a loop or a recursion even where it's dead:
+  Law 3 reports the word's measure as law3.fs does, from its shape )
+: shape    ([ t k -- ]) swap wk-this @ = IF IF 1 wk-sloop ! ELSE 1 wk-srec ! THEN ELSE drop THEN ;
+: refcell  ([ t k -- ]) over over shape  wk-live IF wk-ref ELSE drop drop THEN ;
 : addrcell ([ -- ]) wk-live IF nd-any push THEN ;
 : kind     ([ c -- ]) dup 28 rshift swap $fffffff and swap
    CASE
@@ -441,7 +518,7 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
 : hash-size ([ -- ]) 256 wk-hsize !  24 wk-hshift !
    20 FOR wk-hsize @ wk-maxn @ 2 * u< WHILE wk-hsize @ 2 * wk-hsize !  -1 wk-hshift +! NEXT ;
 : wk-layout ([ -- ]) sz-scan  sz-max @ 65 + 16 + wk-maxn !  hash-size  wk-hsize @ 1 - wk-hmask !
-   wk-sum ndef @ 64 * +  dup wk-nodes !  wk-maxn @ 24 * +  dup wk-hash !  wk-hsize @ 4 * +  dup wk-tr !
+   wk-sum ndef @ 96 * +  dup wk-nodes !  wk-maxn @ 24 * +  dup wk-hash !  wk-hsize @ 4 * +  dup wk-tr !
    dup wk-top u< IF wk-top swap - 3 rshift wk-maxt ! ELSE drop 0 wk-maxt ! THEN
    wk-maxt @ 256 u< IF 45 wk-bad THEN
    wk-hash @ wk-hsize @ FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop ;

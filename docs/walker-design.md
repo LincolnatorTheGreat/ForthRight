@@ -118,3 +118,18 @@ Value ranges over one pass per word, on nodes that carry their ranges (arcs.fs):
 **Arenas, and why not yet:** these tables are arenas in all but name (append, release to a mark), but what an arena would add here is checked bounds on indexed access, which is Memory safety's job. Index-from-P access and arena-backed tables move to that law.
 
 **Memory rules, not yet:** the core doesn't read memory rules, so a fetch that a memory rule may cover is refused (error 46) rather than given any value, which made law1.hal fail with a misleading select-flag error. Memory comes in step 4.
+
+## 12. Law 3 folded in (2026-12-20)
+
+The walker now gives Law 3's verdict, in the same summary (24 cells a word):
+class, measure, rule, c, rec N, and what callers must respect.
+
+- **Where the measure is checked.** At every jump back to the word's start and every call to itself, on the path that reaches it: the node in the `dec N` slot must be `m - c`, `m >> c` or `m and (m - 1)` on input node m. The check reads m's range *there*, after every U along the path has narrowed it. So `n - 3` passes when a guard has shown n ≥ 3, and the guard can be any test the facts understand, not just the forms law3.fs recognized.
+- **Dead passes are left out.** A jump back or a call the ranges show can't happen isn't a pass. That can only make the result sharper: no rule at all, a larger c, a looser limit for callers. A dead call to a word that may not finish doesn't count either. The word's *shape*, whether it jumps or calls to itself anywhere, still decides whether it needs a witness (error 5), as before.
+- **A constant is a range of one value.** Nodes whose range is a single value stay as their operation node (so `n - 1` is still visibly a subtraction), and every reader takes the value from the range. Before this, `1 - 1`-like folds turned nodes into literals and lost the structure Law 3 needs.
+- **rec N with a subtraction rule** bounds the measure at entry by (N − 1)·c. That bound must be on the word's own input rule (new error 47); then the existing input-rule check at every call site, the prompt included, does the rest. The call-site limit check (13) stays as a second line, though 47 makes it unreachable now.
+- **`dec N` past the word's inputs** is refused (4) even when every pass is dead.
+
+Checked by crosscheck_walker3.py on crosscheck_law3's generator (with some input rules bounded): whatever the old Laws 3 and 4 accept, the walker accepts, with Law 3 results equal or sharper by the rule above; and words the walker says end are run in the model on inputs within their rules and must halt. 17 hand cases in test_walker.
+
+law3.fs stays until inline parts exist (§5); then it goes.

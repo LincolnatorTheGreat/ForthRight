@@ -73,6 +73,32 @@ _, obl4 = l4(keep, decls=prog)
 assert all('needs Law 5' in o for o in obl4), [o for o in obl4 if 'needs Law 5' not in o][:3]
 top = [w['key'] for w in keep if w['name'] == 'walker'][0]
 
+# Law 3, folded in: the error code the walker must give (0 accepts)
+L3 = [
+    ('a counted loop', ':zz ;  :aa ([ n -- n | dec 1 ]) " Uzz $00000001 - Jaa ;', 0),
+    ('a loop without a witness', ':zz ;  :aa ([ n -- n ]) " Uzz $00000001 - Jaa ;', 5),
+    ('dec 1, but it grows', ':zz ;  :aa ([ n -- n | dec 1 ]) " Uzz $00000001 + Jaa ;', 4),
+    ('dec 2 on a word of one input', ':zz ;  :aa ([ n -- n | dec 2 ]) " Uzz $00000001 - Jaa ;', 4),
+    ('the guard proves n at least 3', ':zz ;  :aa ([ n -- n | dec 1 ]) $00000002 O < Uzz $00000003 - Jaa ;', 0),
+    ('n - 3 with n maybe 1', ':zz ;  :aa ([ n -- n | dec 1 ]) " Uzz $00000003 - Jaa ;', 4),
+    ('a shift recursion', ':zz ;  :aa ([ n -- n | dec 1 rec 33 ]) " Uzz $00000001 L> aa ;', 0),
+    ('rec 32 for a shift', ':zz ;  :aa ([ n -- n | dec 1 rec 32 ]) " Uzz $00000001 L> aa ;', 9),
+    ('rec 0', ':zz ;  :aa ([ n -- n | dec 1 rec 0 ]) " Uzz $00000001 L> aa ;', 16),
+    ('rec 9 by ones, input unbounded', ':zz ;  :aa ([ n -- n | dec 1 rec 9 ]) " Uzz $00000001 - aa ;', 47),
+    ('rec 9 by ones, input bounded', ':zz ;  :aa ([ n:..8 -- n | dec 1 rec 9 ]) " Uzz $00000001 - aa ;', 0),
+    ('a caller passes too much', ':zz ;  :aa ([ n:..8 -- n | dec 1 rec 9 ]) " Uzz $00000001 - aa ;  :bb ([ -- n ]) $00000009 aa ;', 34),
+    ('forever, and it can return', ':zz ;  :aa ([ n -- n | forever ]) " Uzz Jaa ;', 12),
+    ('calls a forever word', ':gg ([ n -- n | forever ]) Jgg ;  :aa ([ n -- n ]) gg ;', 10),
+    ('may-end calls a forever word', ':gg ([ n -- n | forever ]) Jgg ;  :aa ([ n -- n | may-end ]) gg ;', 0),
+    ('a dead loop still needs its witness', ':zz ;  :aa ([ n:..0 -- n ]) " Uzz $00000001 + Jaa ;', 5),
+    ('a dead loop back needn\'t shrink', ':zz ;  :aa ([ n:..0 -- n | dec 1 ]) " Uzz $00000001 + Jaa ;', 0),
+]
+
+for what, src, code in L3:
+    h = run(src)
+    (err, ew), sums = W.walk(h, l1(from_log(h)))
+    assert err == code, (what, src, err, W.ERRORS.get(err))
+
 new = 0
 for what, src, want, want_old in CASES:
     h = run(src)
@@ -83,6 +109,7 @@ for what, src, want, want_old in CASES:
     assert old == want_old, (what, 'the old Law 4 changed?', old)
     assert want or not old, (what, 'the old Law 4 accepts what the walker refuses')
     new += want and not old
+print('walker: %d Law 3 cases as expected' % len(L3))
 print('walker: %d hand cases as expected; %d of them accepted now that the old Law 4 refuses; its own %d words '
       'pass Laws 1-4 (needs %d data, %d return cells; %d stores left for Law 5)'
       % (len(CASES), new, len(keep), pk[top][0], pk[top][1], len(obl4)))

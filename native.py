@@ -154,7 +154,7 @@ def walker_case(prog_model, effects):
         if e == DIVERGES: loads += [(WH.ST + 4 * k, word32(2)), (WH.IN + 4 * k, word32(e.need)), (WH.OUT + 4 * k, word32(0))]
         else: loads += [(WH.ST + 4 * k, word32(1)), (WH.IN + 4 * k, word32(e[0])), (WH.OUT + 4 * k, word32(e[1]))]
     n = WH.rd(prog_model, SYSVARS + 12)
-    return Case([len(log) // 4], loads, [(WH.SUM, 16 * n)])
+    return Case([len(log) // 4], loads, [(WH.SUM, 24 * n)])
 
 
 def walker_result(raw, effects):
@@ -164,5 +164,5 @@ def walker_result(raw, effects):
     ew, err, derr = stack
     assert derr == 0, ('the declaration table refused this program', derr)
     get = lambda a: cells[(a - WH.SUM) // 4]
-    sums = {k: WH.summary(get, k, e[1]) for k, e in effects.items() if e != DIVERGES and e[1] <= 4}
+    sums = {k: WH.summary(get, k, 0 if e == DIVERGES else e[1]) for k, e in effects.items() if e == DIVERGES or e[1] <= 4}
     return (err, ew if err else None), sums

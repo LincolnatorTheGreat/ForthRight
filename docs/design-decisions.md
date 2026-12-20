@@ -571,3 +571,10 @@ Today the Python model plays the seed and the HAL translator.
 
 - Measured node bounds per word (at most 202 + 65 over every checker) against a fixed 4,096-node table. The walker now lays its tables out per program from one region: summaries by word count, nodes by the largest bound, a power-of-two hash, the trail in the rest; error 45 if it can't fit. Arena-backed tables and index-from-P access belong to Memory safety (that's where bounds on indexed access get checked).
 - Until memory rules are read (walker step 4), a fetch a memory rule may cover is refused with its own error (46).
+
+## 2026-12-20: Law 3 folded into the walker
+
+- The measure is checked on node structure at each jump back or self-call, using the ranges known on that path; dead passes don't count, so results are equal to law3.fs's or sharper. The shape of the word still decides whether a witness is needed.
+- Single-value ranges no longer turn nodes into constants; the value is read from the range, so operations stay visible to Law 3.
+- `rec N` by subtraction needs the input rule to bound the measure at (N − 1)·c (error 47); call sites are then checked by the input rules. `dec N` beyond the inputs is error 4.
+- Next: memory rules in the walker (step 4).

@@ -24,13 +24,13 @@ QUICK = ['test_hal_model', 'test_stack_check', 'test_depth_check', 'test_term_ch
          'test_range_check', 'test_emission_log', 'test_merkle', 'test_halforth',
          'test_forthright', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith', 'test_dictionary', 'test_rv_batch', 'test_law3_forth', 'test_arcs', 'test_walker']
 FULL = ['crosscheck_law1', 'crosscheck_law2', 'crosscheck_decl', 'crosscheck_parts', 'fuzz_stack_check', 'fuzz_depth_check',
-        'fuzz_term_check', 'fuzz_range_check', 'native_law2', 'crosscheck_law3', 'native_law3', 'crosscheck_walker', 'native_walker']
+        'fuzz_term_check', 'fuzz_range_check', 'native_law2', 'crosscheck_law3', 'native_law3', 'crosscheck_walker', 'crosscheck_walker3', 'native_walker']
 
 
 # Suites that run independent random cases: these can be split into shards.
 # The number is each one's relative cost, which sets how many shards it gets.
 SHARDABLE = {'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_decl': 3, 'crosscheck_law2': 3,
-             'fuzz_term_check': 1, 'crosscheck_law1': 1, 'native_law2': 4, 'native_law3': 4, 'crosscheck_law3': 2, 'crosscheck_walker': 3, 'native_walker': 4, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
+             'fuzz_term_check': 1, 'crosscheck_law1': 1, 'native_law2': 4, 'native_law3': 4, 'crosscheck_law3': 2, 'crosscheck_walker': 3, 'crosscheck_walker3': 2, 'native_walker': 4, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
 
 
 # Suites with once-per-suite work big enough to deserve its own shard.

@@ -22,7 +22,10 @@ DRIVER = '''
 ERRORS = {1: 'more than 64 inputs', 2: 'X', 3: 'unknown operation', 30: 'shift amount', 31: 'divisor',
           32: 'select flag', 33: 'misaligned', 34: 'call argument', 35: 'loop invariant', 36: 'A rule',
           37: 'output rule', 38: 'a:keep', 39: 'formula (Law 8)', 40: 'tables full', 41: 'arenas (not yet)',
-          42: 'parts (not yet)', 43: 'more than 4 outputs', 44: 'table malformed'}
+          42: 'parts (not yet)', 43: 'more than 4 outputs', 44: 'table malformed', 45: 'no room',
+          46: 'memory rules (not yet)', 4: 'dec N does not shrink', 5: 'no witness', 7: 'recursion witness',
+          9: 'rec N below 33', 10: 'calls a word that may not finish', 12: 'forever, but returns',
+          13: 'argument above a rec limit', 16: 'rec N below 1', 47: 'rec N bound not on the input rule'}
 _sys = None
 
 
@@ -51,10 +54,12 @@ def load(h, prog_model, effects):
 
 
 def summary(get, k, n_out):
-    """Word k's outputs, top first, and A, as arcs (lo, hi, tz); and whether A is kept."""
-    base = SUM + 64 * k
+    """Word k's outputs, top first, and A, as arcs (lo, hi, tz); whether A is kept;
+    and Law 3: (class, measure, rule, c, rec, needs slot + 1, needs limit), as law3.fs."""
+    base = SUM + 96 * k
     outs = [tuple(get(base + 12 * j + 4 * q) for q in range(3)) for j in range(n_out)]
-    return outs, tuple(get(base + 48 + 4 * q) for q in range(3)), get(base + 60)
+    law3 = tuple(get(base + 64 + 4 * q) for q in range(7))
+    return outs, tuple(get(base + 48 + 4 * q) for q in range(3)), get(base + 60), law3
 
 
 def walk(prog_model, effects):
@@ -67,5 +72,6 @@ def walk(prog_model, effects):
     assert derr == 0, ('the declaration table refused this program', derr)
     sums = {}
     for k, e in effects.items():
-        if e != DIVERGES and e[1] <= 4: sums[k] = summary(lambda a: rd(h, a), k, e[1])
+        if e == DIVERGES: sums[k] = summary(lambda a: rd(h, a), k, 0)
+        elif e[1] <= 4: sums[k] = summary(lambda a: rd(h, a), k, e[1])
     return (err, ew if err else None), sums
