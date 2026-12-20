@@ -8,11 +8,15 @@ programs, the error-code table) runs in shard 0 only."""
 import os
 SHARD = int(os.environ.get('SHARD', '0'))
 SHARDS = int(os.environ.get('SHARDS', '1'))
-first = SHARD == 0
+# With SHARD_EXTRAS=1 the once-per-suite work gets a shard of its own (the
+# last), so it doesn't land on top of a share of the random cases.
+APART = os.environ.get('SHARD_EXTRAS') == '1' and SHARDS > 1
+CASE_SHARDS = SHARDS - 1 if APART else SHARDS
+first = SHARD == SHARDS - 1 if APART else SHARD == 0
 
 
 def mine(t):
-    return t % SHARDS == SHARD
+    return SHARD < CASE_SHARDS and t % CASE_SHARDS == SHARD
 
 
 def case_seed(seed, t):

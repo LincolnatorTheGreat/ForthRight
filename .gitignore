@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 redteam_base.pkl
 findings/
+.cache/

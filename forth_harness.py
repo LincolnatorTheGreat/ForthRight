@@ -34,7 +34,30 @@ def forth_on(base, src):
     exactly as if it had followed in the same stream."""
     import copy
     if base not in _snap:
-        _snap[base] = forth(base)
+        from build_cache import translated               # shared on disk by every process
+        h0 = translated(STAGE_A + PRIMS + base)
+        h0.forth_first = STAGE_A_DEFS
+        _snap[base] = h0
+    if len(src) > 2000:                                   # a whole source file: cached on disk too
+        import pickle, hashlib, os, fcntl
+        from build_cache import DIR, _MODEL
+        key = hashlib.sha256(_MODEL + b'\0' + (STAGE_A + PRIMS + base + '\0' + src).encode()).hexdigest()[:32]
+        os.makedirs(DIR, exist_ok=True)
+        path = os.path.join(DIR, 'forth-%s.pkl' % key)
+        with open(path + '.lock', 'w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if os.path.exists(path):
+                with open(path, 'rb') as f: return pickle.load(f)
+            h = _compile_on(base, src)
+            tmp = path + '.%d.tmp' % os.getpid()
+            with open(tmp, 'wb') as f: pickle.dump(h, f, protocol=pickle.HIGHEST_PROTOCOL)
+            os.replace(tmp, path)
+            return h
+    return _compile_on(base, src)
+
+
+def _compile_on(base, src):
+    import copy
     h = copy.deepcopy(_snap[base])
     h.st32(0x70014, 0)
     h.inp += ' aa ' + src

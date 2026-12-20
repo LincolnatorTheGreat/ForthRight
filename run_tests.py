@@ -30,10 +30,14 @@ SHARDABLE = {'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_decl': 3,
              'fuzz_term_check': 1, 'crosscheck_law1': 1, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
 
 
+# Suites with once-per-suite work big enough to deserve its own shard.
+EXTRAS = {'crosscheck_decl', 'crosscheck_parts'}
+
+
 def one(job):
     n, shard, shards = job
     import os
-    env = dict(os.environ, SHARD=str(shard), SHARDS=str(shards))
+    env = dict(os.environ, SHARD=str(shard), SHARDS=str(shards), SHARD_EXTRAS='1' if n in EXTRAS else '0')
     t = time.time()
     p = subprocess.run([sys.executable, n + '.py'], capture_output=True, text=True, env=env)
     label = n if shards == 1 else '%s[%d/%d]' % (n, shard + 1, shards)
@@ -48,6 +52,7 @@ def jobs_for(names, jobs):
         k = 1
         if jobs > 1 and n in SHARDABLE:
             k = max(1, min(16, SHARDABLE[n] * jobs // 6))
+            if n in EXTRAS: k += 1
         out += [(n, i, k) for i in range(k)]
     return out
 
