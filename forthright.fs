@@ -300,13 +300,15 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 :0 rs-loop  ([ k -- ]) dup n@ u< U0 rs-done rs-step J0 rs-loop ;0
 :0 rstack-ok ([ -- f ]) 0 rd ! 0 rt ! 0 rb ! 0 $71068 ! 0 $71070 !  0 rs-loop  $71068 @ 0 = ;0
 :0 rs-err   ([ -- ]) 63 emit 114 emit 115 emit 116 emit 97 emit 99 emit 107 emit 10 emit
-   1 $7100c !  latest @ @ latest ! ;0
+   1 $7100c !  unlink ;0
 
 ( ---- the colon: name, stack comment, body, semicolon ---- )
 ( HLPR: words are flagged 32. At the end of a named definition they are
-  unlinked from the dictionary: their names were for that definition only )
-:0 fh-skip  ([ en -- en ]) dup flags 32 and U0 noop @ J0 fh-skip ;0
-:0 free-hlpr ([ -- ]) latest @ @ fh-skip latest @ ! ;0
+  unlinked from the dictionary: their names were for that definition only.
+  Newest first, as the crit-bit tree needs: the definition itself, then its
+  helpers, then the definition goes back on top )
+:0 fh-loop  ([ -- ]) latest @ flags 32 and U0 noop unlink J0 fh-loop ;0
+:0 free-hlpr ([ -- ]) latest @ >r unlink fh-loop r> relink ;0
 :0 :  ([ -- ]) 0 header  latest @ $71004 !  decl-text save-note  0 $71000 !  $74000 $71090 !  parse  rstack-ok U0 rs-err  emit-word free-hlpr ;0
 
 ( ---- HAL: name, stack comment, words, ;HAL ----

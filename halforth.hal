@@ -14,7 +14,7 @@
   plain comment in parentheses is only a comment.
   Everything else, including every primitive, is defined in Forth source.
   For ForthRight, HALforth also publishes its own parts under Forth names:
-    word find number error header decl-text skip-comment compile, interpret
+    word find number error header decl-text skip-comment unlink relink compile, interpret
 
   Variables at $70000 + offset, through v:
     0 state, 1 while compiling   4 newest dictionary entry   8 token length
@@ -24,9 +24,20 @@
     40 unread: when set, the next word gives back the token already read
     44 the base of the literal being replayed: 16 for $, 10 for #
   Buffers: token $70100, declaration note $70200, the text ;hal0 at $70300.
+    48 root of the dictionary's crit-bit tree   4c, 50, 54 used while inserting
   Dictionary entry, 4-byte cells:
     0 link to older entry   4 code address   8 flags: 1 immediate, 2 inline
-    c raw HAL address   10 raw HAL length   14 name length   18 name bytes     )
+    c raw HAL address   10 raw HAL length   14 name length   18 name bytes
+  and, in the 3 cells just before the entry, the crit-bit node its arrival
+  made: -c bit position, -8 child for 0, -4 child for 1.
+  The list keeps the words in order of creation; the tree finds them. A child
+  link with its low bit set is a leaf, an entry; otherwise it is a node. Bit p
+  of a name is bit 7 - p mod 8 of byte p / 8, most significant first, and bytes
+  past the end of a name are 0. The tree's shape depends only on which names
+  are in it, so taking the newest entry out leaves exactly the tree from before
+  it arrived: its own node is its leaf's parent, and its cells are free again.
+  A name defined again shadows the old entry: the new one takes over the leaf
+  and keeps the old one at -c, with 0 at -8 to say so; unlinking puts it back. )
 
 :vv ([ off -- a ]) $00070000 + ;
 :zz ([ a b -- ]) _ _ ;
@@ -35,6 +46,7 @@
 
 ( start-up values, set first: variables and the text ;hal0 )
 $00000000 $00000000 vv !  $00000000 $00000004 vv !  $00010000 $0000000L vv !  $00000000 $00000010 vv !  $00000000 $00000040 vv !
+$00000000 $00000048 vv !
 $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006L $00070303 MB  $00000030 $00070304 MB
 
 ( blank: space, tab, newline, return )
@@ -64,12 +76,15 @@ B
 :ee ([ en -- f ]) " $00000014 + @ $00000008 vv @ = Uhh $00000018 + $00070100 $00000008 vv @ mm ;
 E
 
-( find the token in the dictionary: the entry, or 0 )
-B
-:hh ([ en -- en ]) ;
-:gg ([ en -- en ]) " Uhh " ee $00000000 = Uhh @ Jgg ;
-:ff ([ -- en ]) $00000004 vv @ Jgg ;
-E
+( q1: bit p of the token )
+:q1 ([ p -- d ]) " $00000003 L> " $00070100 + Mb % $00000008 vv @ < $00000000 % C? % $00000007 L& $00000007 % - L> $00000001 L& ;
+( q3: from a link, follow the token's bits down to a leaf )
+:q2 ([ r -- r ]) ;
+:q3 ([ r -- r ]) " $00000001 L& $00000001 L^ Uq2 " @ q1 $00000002 L< + $00000004 + @ Jq3 ;
+( find the token in the dictionary: the entry, or 0. One walk down the tree,
+  then one comparison of whole names at the leaf )
+:q0 ([ r -- en ]) ;
+:ff ([ -- en ]) $00000048 vv @ " Uq0 q3 $OOOOOOON L& " ee $00000000 % C? ;
 
 ( value of a digit character, or 99 if it is not one )
 :dd ([ c -- n ]) " $00000030 - " $0000000J < { $00000063 } C?  O $00000061 - " $00000006 < { $0000000J + % } C?
@@ -98,10 +113,57 @@ B
 :V ([ -- ]) $0000003O Ie $00000020 Ie $00070100 $00000008 vv @ hh $0000000J Ie  $00000001 $00000010 vv ! ;
 E
 
-( make a dictionary entry for the token, with these flags )
-:kk ([ flags -- ]) $00000004 vv @ $0000000L vv @ !  $0000000L vv @ $00000008 + !  $00000000 $0000000L vv @ $00000004 + !  $00000000 $0000000L vv @ $0000000L + !
+( q4, q5: byte i of the token, and of the entry at v 4c; 0 past the end )
+:q4 ([ i -- c ]) " $00070100 + Mb % $00000008 vv @ < $00000000 % C? ;
+:q5 ([ i -- c ]) " $0000004L vv @ $00000018 + + Mb % $0000004L vv @ $00000014 + @ < $00000000 % C? ;
+( q7: the first byte index where the token and that entry's name differ )
+:q6 ([ i -- i ]) ;
+:q7 ([ i -- i ]) " " q4 % q5 =  O $00000008 vv @ < { O $0000004L vv @ $00000014 + @ < } L| L& Uq6 $00000001 + Jq7 ;
+( q8: the leading zero bits of a byte that isn't 0 )
+:q8 ([ x -- z ]) $00000000 %  " $00000010 < $00000004 N* " { L< % } + %  " $00000040 < $00000002 N* " { L< % } + %  $00000080 < + ;
+( qd: from a link to a node, the link to the child the token's bit selects.
+  qm: from a link, the link that holds the token's leaf )
+:qd ([ slot -- cs ]) @ " @ q1 $00000002 L< + $00000004 + ;
+:qn ([ slot -- slot ]) ;
+:qm ([ slot -- slot ]) " @ $00000001 L& $00000001 L^ Uqn qd Jqm ;
+( qs: the name is already in the tree: the new entry shadows the old one. It
+  takes over the leaf, and keeps the old entry in its node cells, -c, marked by
+  a 0 at -8, which no real child link can be )
+:qs ([ i x -- ]) _ _ $00000048 vv qm " @ $OOOOOOON L& $00000004 vv @ $0000000L - !  $00000000 $00000004 vv @ $00000008 - !
+   $00000004 vv @ $00000001 L| % ! ;
+( qa: from the root's link, the link where a node testing bit p [v 50] belongs:
+  the first that holds a leaf or a node testing a later bit )
+:q9 ([ slot -- slot ]) ;
+:qa ([ slot -- slot ]) " @ " $00000001 L& $00000000 = % $OOOOOOON L& @ $00000050 vv @ < L& Uq9 @ " @ q1 $00000002 L< + $00000004 + Jqa ;
+( qc: put the newest entry [v 4] in the tree. Its name leads to some leaf; the
+  first bit where the two names differ is the new node's; the node is spliced
+  in where it belongs, the new leaf on one side and what was there on the other )
+:qb ([ -- ]) $00000004 vv @ $00000001 L| $00000048 vv ! ;
+:qc ([ -- ]) $00000048 vv @ Uqb  $00000048 vv @ q3 $OOOOOOON L& $0000004L vv !
+   $00000000 q7 " q4 O q5 L^ " Uqs q8 % $00000003 L< + $00000050 vv !
+   $00000050 vv @ $00000004 vv @ $0000000L - !  $00000048 vv qa $00000054 vv !
+   $00000004 vv @ $00000001 L|  $00000004 vv @ $00000008 - $00000050 vv @ q1 $00000002 L< + !
+   $00000054 vv @ @  $00000004 vv @ $00000008 - $00000050 vv @ q1 $00000001 L^ $00000002 L< + !
+   $00000004 vv @ $0000000L - $00000054 vv @ ! ;
+
+( make a dictionary entry for the token, with these flags; first its 3 node
+  cells, then the entry, which goes on the list and into the tree )
+:kk ([ flags -- ]) $00000001 $0000000L vv @ $00000004 + !  $0000000L vv @ $0000000L + $0000000L vv !  $00000004 vv @ $0000000L vv @ !  $0000000L vv @ $00000008 + !  $00000000 $0000000L vv @ $00000004 + !  $00000000 $0000000L vv @ $0000000L + !
    $00000000 $0000000L vv @ $00000010 + !  $00000008 vv @ $0000000L vv @ $00000014 + !  $00070100 $0000000L vv @ $00000018 + $00000008 vv @ yy
-   $0000000L vv @ $00000004 vv !  $0000000L vv @ $00000018 + $00000008 vv @ + $00000003 + $00000003 L~ L& $0000000L vv ! ;
+   $0000000L vv @ $00000004 vv !  $0000000L vv @ $00000018 + $00000008 vv @ + $00000003 + $00000003 L~ L& $0000000L vv !  qc ;
+
+( unlink and relink, for ForthRight: take the newest entry off the list and out
+  of the tree, or put an entry back on top of both. qh copies the newest entry's
+  name into the token buffer, since the tree is walked by the token's bits )
+:qh ([ -- ]) $00000004 vv @ " $00000018 + % $00000014 + @ " $00000008 vv ! $00070100 % yy ;
+:qe ([ slot -- slot ]) ;
+:qf ([ slot -- slot ]) " qd @ $00000001 L& $00000001 L^ Uqe qd Jqf ;
+:qg ([ slot -- ]) " @ " @ q1 $00000001 L^ $00000002 L< + $00000004 + @ % ! ;
+:qi ([ -- ]) $00000004 vv @ @ $00000004 vv ! ;
+:qj ([ -- ]) $00000048 vv qf qg Jqi ;
+:qo ([ -- ]) $00000048 vv qm $00000004 vv @ $0000000L - @ $00000001 L| % ! Jqi ;
+:qk ([ -- ]) qh $00000004 vv @ $00000008 - @ Uqo $00000048 vv @ $00000001 L& Uqj $00000000 $00000048 vv ! Jqi ;
+:ql ([ en -- ]) " $00000004 vv @ % ! $00000004 vv !  qh qc ;
 
 ( read a name and make its entry; a name already in use is an error )
 B
@@ -198,4 +260,6 @@ E
 'H $00000000 rr header
 '\ $00000000 rr decl-text
 'pp $00000000 rr skip-comment
+'qk $00000000 rr unlink
+'ql $00000000 rr relink
 aa

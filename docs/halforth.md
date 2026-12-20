@@ -70,3 +70,29 @@ In Forth, compiled by HALforth:
 - **`IF ELSE THEN`, `BEGIN UNTIL`, `BEGIN WHILE REPEAT`, `RECURSE`, `EXIT`**, compiled bottom-up into helper words (`forth-design.md` §5);
 - **`HAL: … ;HAL`**, mnemonic HAL words. This is nearly free: a definition made only of inlined primitives is already straight-line HAL;
 - `CONSTANT`, `BUFFER:`, `import`.
+
+## The dictionary: a crit-bit tree over a creation-order list (2026-12-19)
+
+Words stay on the classic linked list, newest first, which is the creation history. A crit-bit tree over the names' bits, rooted at `v 48`, finds them:
+- **Nodes:** each internal node is three cells (bit position, child for 0, child for 1), stored in the three cells just before the entry whose arrival made it.
+- **Links:** a child link with its low bit set is a leaf, meaning an entry.
+- **Bits:** bit p of a name is bit 7 − p mod 8 of byte p / 8, most significant first; bytes past a name's end are 0.
+
+**Lookup (`find`):** one walk down the tree, testing one bit of the token per node, then one whole-name comparison at the leaf.
+
+**Insert (`kk` → `qc`):**
+1. Walk the new name to a leaf.
+2. Find the first bit where the two names differ (`q7` finds the byte, `q8` the bit).
+3. Splice a node testing that bit in where it belongs.
+
+Exactly one existing link changes.
+
+**Shadowing:** a name defined again takes over the leaf. The new entry keeps the older one in its node cells (−c), with 0 at −8 to mark it; no real child link is 0.
+
+**`unlink` and `relink`,** published for ForthRight, take the newest entry off the list and out of the tree, or put an entry back on top of both. A tree's shape depends only on its set of names, so taking out the newest entry gives exactly the tree from before it arrived: its own node is its leaf's parent, and those cells are free again. ForthRight's `free-hlpr` (unlink the definition, then its helpers, then relink the definition) and its error path both use them, always newest first.
+
+**Effect:** compiling ForthRight took 20.2 million HAL operations and now takes 6.9 million. Adding decl.fs went from 52.7 to 18.8 million. Lookup was about 70% of compile time and is now about 17%; most of the rest is ForthRight's scanning for matching control words.
+
+**Tested by `test_dictionary.py`:** the tree in memory must equal a Python reference crit-bit tree of the names on the list, node for node, and every leaf must be the newest entry of its name. It's checked for ForthRight, with decl.fs, after helpers are unlinked, after a failed definition, and with shadowing.
+
+decl.fs defines `rt` and `rb`, which ForthRight already uses, so every load prints `? rt` and `? rb`. This was there before; shadowing now handles it properly, and renaming them in decl.fs would silence it.

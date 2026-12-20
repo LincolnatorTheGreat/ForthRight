@@ -485,3 +485,4 @@ From the bottom up:
 - **ForthRight:** the full Forthright compiler, written in basic Forth (was "stage B", `forthright.fs`).
 
 Today the Python model plays the seed and the HAL translator.
+- **HALforth's dictionary is a crit-bit tree over its creation-order list (2026-12-19, halforth.md).** Nodes live in the headers of the words that made them, with no separate table or undo log. `unlink` and `relink` keep the tree and list together, newest first, and redefinition shadows. Compiles are about 2.9× cheaper. The tree is tested node for node against a Python reference.
