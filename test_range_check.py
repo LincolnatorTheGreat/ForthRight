@@ -122,11 +122,11 @@ bad('$00000005 $00002000 ! :vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :pp ([ -- ]) $0
 bad(':vv ([ -- | @$2000:1.. @$2000:=5 ]) ;', 'declared to start at 5, but it holds 0')
 # red-team issue #3: a start declared on memory the compiler uses, which holds something else
 import redteam as _rt
-_r3 = _rt.handle({'tool': 'check', 'lang': 'forthright', 'source': '([ @$10c+$4:cell @$10c:=0 ]) : g ([ -- n ]) $10c @ @ ;'})
+_r3 = _rt.handle({'tool': 'check', 'lang': 'forthright', 'source': '([ @$10c..$10f:cell @$10c:=0 ]) : g ([ -- n ]) $10c @ @ ;'})
 assert _r3.get('refused_by') == 'Law 4' and 'declared to start at 0' in _r3['message'], _r3
-bad(':vv ([ -- | @$2000:..9 @$2000+$8:=0 @$2004:=1 @$2004:=2 ]) ;', 'two starting values')
+bad(':vv ([ -- | @$2000:..9 @$2000..$2007:=0 @$2004:=1 @$2004:=2 ]) ;', 'two starting values')
 # regions: a rule on every cell of a buffer
-Bf = ':vv ([ -- | @$3000+$10:..9 @$3000+$10:=0 ]) ; '
+Bf = ':vv ([ -- | @$3000..$300f:..9 @$3000..$300f:=0 ]) ; '
 ok(Bf + ':pp ([ x i -- ]) $00000003 L& $00000004 N* $00003000 + % $00000007 L& % ! ;')        # any cell, value fits
 bad(Bf + ':pp ([ x i -- ]) $00000003 L& $00000004 N* $00003000 + % $0000000O L& % ! ;', 'into memory at 0x3000..0x300f')
 h, info, obl = ok(Bf + ':pp ([ x i -- ]) $00000007 L& $00000004 N* $00003000 + % $0000000O L& % ! ;')  # may run past it
@@ -135,10 +135,10 @@ ok(Bf + ':gg ([ i -- n ]) $00000003 L& $00000004 N* $00003000 + @ ; :ss ([ x i -
 ok(Bf + ':gg ([ i -- n ]) $00000003 L& $00000004 N* $00003000 + @ ; :ss ([ x i -- y ]) gg L< ;')    # fetched value <= 9
 bad(Bf + ':gg ([ i -- n ]) $00000007 L& $00000004 N* $00003000 + @ ; :ss ([ x i -- y ]) gg L< ;', 'shift')  # may read past
 # rules on the same cell combine
-ok(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :ff ([ -- n ]) $00003008 @ @ ; :gg ([ -- ]) $00000040 $00003008 ! ;')
-bad(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :gg ([ -- ]) $00000041 $00003008 ! ;', 'invariant')
-bad(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :gg ([ -- ]) $00000104 $00003008 ! ;', '0..100')
-bad(':vv ([ -- | @$3000+$10:..9 @$3000+$10:=0 ]) ; :pp ([ c -- ]) $00003004 MB ;', 'byte')
+ok(':vv ([ -- | @$3000..$300f:..100 @$3008:cell @$3000..$300f:=0 ]) ; :ff ([ -- n ]) $00003008 @ @ ; :gg ([ -- ]) $00000040 $00003008 ! ;')
+bad(':vv ([ -- | @$3000..$300f:..100 @$3008:cell @$3000..$300f:=0 ]) ; :gg ([ -- ]) $00000041 $00003008 ! ;', 'invariant')
+bad(':vv ([ -- | @$3000..$300f:..100 @$3008:cell @$3000..$300f:=0 ]) ; :gg ([ -- ]) $00000104 $00003008 ! ;', '0..100')
+bad(':vv ([ -- | @$3000..$300f:..9 @$3000..$300f:=0 ]) ; :pp ([ c -- ]) $00003004 MB ;', 'byte')
 
 # the real checkers pass Law 4
 info, obl = check(run(open(_HERE + '/law1.hal').read()))

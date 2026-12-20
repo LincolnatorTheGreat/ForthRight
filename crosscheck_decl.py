@@ -48,12 +48,13 @@ def item(r):
     return pick(r, ['z'], ['a--b', '--x', 'q:'])
 def mem(r):
     a = pick(r, ['$2000', '8192', '$9000', '$fffffff0'], ['$2002', '', '-4', '$fffffffc'])
-    n = pick(r, ['', '', '+$10', '+8', '+$5'], ['+0', '+'])
+    n = pick(r, ['', '', '..$200f', '..8199', '..$9004', '..$ffffffff'], ['..$1ffc', '..', '+$10', '..$1ffffffff'])
     sp = pick(r, ['=0', '=-1', '=$ff', rule(r), rule(r)], ['='])
     return '@' + a + n + pick(r, [':'], ['']) + sp
 def tag(r):
     k = r.random()
-    if k < .25: return r.choice(['rec', 'dec']) + ' ' + pick(r, ['3', '#13', '$d'], ['x', '-1'])
+    if k < .2: return r.choice(['rec', 'dec']) + ' ' + pick(r, ['3', '#13', '$d'], ['x', '-1'])
+    if k < .25: return 'dec ' + pick(r, ['a', 'n', 'p', 'x', 'cell', '1'], ['zz', '[', '[n'])
     if k < .5: return r.choice(['forever', 'a:keep', 'part', 'may-end'])
     if k < .6: return 'A:' + pick(r, ['cell', rule(r), 'u8'], ['', 'zz'])
     if k < .9: return mem(r)
@@ -109,9 +110,10 @@ if __name__ == '__main__':
     EACH = {1: ':aa ([ x:..1f -- ]) ;', 2: ':aa ([ x:..$100000000 -- ]) ;', 3: ':aa ([ x:5..2 -- ]) ;',
             4: ':aa ([ x:nope -- ]) ;', 5: '([ range r 0..3 5..9 ])', 6: '([ range r -10..+10 5..$fffffffa ])',
             7: ':aa ([ -- | nope ]) ;', 8: ':aa ([ -- | rec ]) ;', 9: ':aa ([ -- | part part ]) ;',
-            10: '([ @$2000 ])', 11: '([ @$2002:=0 ])', 12: '([ @$2000+0:=0 ])',
+            10: '([ @$2000 ])', 11: '([ @$2002:=0 ])', 12: '([ @$2004..$2000:=0 ])',
             14: ':aa ([ a--b ]) ;', 15: ':aa ([ a -- b -- c ]) ;', 16: '([ range r 0..3 ]) ([ range r 0..4 ])',
-            17: '([ range r ])', 18: ':aa ([ a -- @$2000:..9 ]) ;'}
+            17: '([ range r ])', 18: ':aa ([ a -- @$2000:..9 ]) ;', 19: '([ @$2000+4:=0 ])',
+            20: ':aa ([ n -- | dec [ n ] ]) ;'}
     for code, src in EACH.items():
         assert compare(run(src), src) == 'error %d' % code, (code, src)
     print('every error code agrees: %s' % sorted(EACH))

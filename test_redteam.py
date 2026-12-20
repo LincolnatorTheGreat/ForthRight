@@ -34,7 +34,7 @@ finally:
 # the issues from red-team run 1
 r = q(tool='check', lang='hal', source=':fg ([ -- | forever ]) _ " Jfg ;')                  # 2
 assert r['refused_by'] == 'Law 1' and 'body needs 2' in r['message'], r
-r = q(tool='check', lang='forthright', source='([ @$10c+$4:cell @$10c:=0 ]) : g ([ -- n ]) $10c @ @ ;')  # 3
+r = q(tool='check', lang='forthright', source='([ @$10c..$10f:cell @$10c:=0 ]) : g ([ -- n ]) $10c @ @ ;')  # 3
 assert r['refused_by'] == 'Law 4' and 'declared to start at 0' in r['message'], r
 r = q(tool='crosscheck', lang='hal', source=':a3 ([ a - - b ]) _ _ ;')                          # 4
 assert r['decl'].startswith('agree: both refuse') and 'unknown tag' in r['decl'] and r['law1'].startswith('not compared'), r
@@ -76,9 +76,9 @@ assert q(tool='check', lang='hal', source=ok7)['accepted']
 assert q(tool='attack', lang='hal', word='mn', source=ok7, generated=10, step_limit=20000)['verdict'] == 'no finding'
 assert q(tool='check', lang='hal', source=':lp ([ -- | forever ]) Jlp ;')['accepted']   # a plain loop still may run forever
 # issue #8: a span of billions of cells is checked as a span, never cell by cell
-for src8, want in [('([ @$7ffc+$fff00004:0..0 @$7ffc+$fff00004:=0 ])\n:s ([ -- ]) 1 $7ffc ! ;\n', 'declared to start at 0'),
-                   ('([ @$7ffc+$fff00004:0..0 ])\n:s ([ -- ]) ;\n', 'no starting value'),
-                   ('([ @$7ffc+$fff00004:=0 @$7ffc+$8:=1 ])\n:s ([ -- ]) ;\n', 'two starting values')]:
+for src8, want in [('([ @$7ffc..$fff07fff:0..0 @$7ffc..$fff07fff:=0 ])\n:s ([ -- ]) 1 $7ffc ! ;\n', 'declared to start at 0'),
+                   ('([ @$7ffc..$fff07fff:0..0 ])\n:s ([ -- ]) ;\n', 'no starting value'),
+                   ('([ @$7ffc..$fff07fff:=0 @$7ffc..$8003:=1 ])\n:s ([ -- ]) ;\n', 'two starting values')]:
     r = q(tool='check', lang='forthright', source=src8)
     assert r['refused_by'] == 'Law 4' and want in r['message'], (src8, r)
 print('redteam: every tool answers; planted checker bugs are reported as findings')

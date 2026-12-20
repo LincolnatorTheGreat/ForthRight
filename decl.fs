@@ -163,25 +163,40 @@ CTEXT range$ range   CTEXT cell$ cell
 : zeros,    ([ n -- ]) FOR 0 r, NEXT ;
 
 ( ---- tags ---- )
-0 VARIABLE ntg   0 VARIABLE seen   0 VARIABLE pend
+0 VARIABLE ntg   0 VARIABLE seen   0 VARIABLE pend   0 VARIABLE pkey
 : seen-check ([ key -- ]) 31 and 1 swap lshift dup seen @ and IF 9 fail THEN seen @ or seen ! ;
-: kw-hit    ([ e:cell -- ]) dup @ dup seen-check r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
+: kw-hit    ([ e:cell -- ]) dup @ dup pkey ! dup seen-check r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
 : kw-tag    ([ a n -- ]) kw-find dup IF kw-hit ELSE drop 7 fail THEN ;
-: tag-num   ([ a n -- ]) 8 unsigned-as r, 4 zeros, 0 pend ! ;
+( the inputs' names, deepest first, 2 cells each, so  dec n  can name one;
+  the top-most input of that name is meant. A bare rule has no name )
+0 VARIABLE nin   0 512 BUFFER: in-names   0 VARIABLE nhit   0 VARIABLE nm-ta   0 VARIABLE nm-tn
+: in-slot   ([ k -- a ]) 8 * in-names + ;
+: name-of   ([ a n -- a n2 ]) over over 58 index found? IF nip ELSE drop
+   over over has-dots? IF drop 0 ELSE over over rng-find IF drop 0 THEN THEN THEN ;
+: in-name!  ([ a n -- ]) nin @ 64 u< IF name-of nin @ in-slot 4 + ! nin @ in-slot ! ELSE drop drop THEN ;
+: nm-step   ([ k -- ]) dup in-slot dup @ swap 4 + @ nm-ta @ nm-tn @ str= IF nhit ! ELSE drop THEN ;
+: n-names   ([ -- n ]) nin @ dup 64 u< 0 = IF drop 64 THEN ;
+: nm-find   ([ a n -- k f ]) nm-tn ! nm-ta ! -1 nhit !  n-names FOR n-names r@ - nm-step NEXT
+   nhit @ dup -1 = 0 = ;
+: dec-name  ([ a n -- ]) over over nm-find IF nip nip nin @ swap - r, ELSE drop 8 unsigned-as r, THEN ;
+( a formula after dec is reserved for measures over data, later )
+: dec-arg   ([ a n -- ]) over c@ 91 = IF drop drop 20 fail 0 r, ELSE dec-name THEN ;
+: tag-num   ([ a n -- ]) pkey @ 2 = IF dec-arg ELSE 8 unsigned-as r, THEN 4 zeros, 0 pend ! ;
 
-( memory tags: @addr:rule  @addr+len:rule  @addr:=v  @addr+len:=v )
+( memory tags: @addr:rule  @lo..hi:rule  @addr:=v  @lo..hi:=v. A region is an
+  inclusive range of byte addresses, written like a value range; it covers
+  every cell it touches. + is refused: the old form @addr+len is a formula )
 0 VARIABLE wa   0 VARIABLE wn   0 VARIABLE sa   0 VARIABLE sn   0 VARIABLE pa   0 VARIABLE pn
-0 VARIABLE has-n   0 VARIABLE ma   0 VARIABLE msz   0 VARIABLE mend
+0 VARIABLE has-n   0 VARIABLE ma   0 VARIABLE mend
 : m-split   ([ a n k -- ]) >r over 1 + wa ! r@ 1 - wn ! r> after sn ! sa ! ;
-: m-where   ([ -- ]) wa @ wn @ over over 43 index found? IF dup >r after pn ! pa ! r> wn ! 1 has-n !
-   ELSE drop drop drop 0 has-n ! THEN ;
-: m-bad?    ([ -- f ]) wn @ 0 = sn @ 0 = or ;
-: m-size    ([ -- n ]) has-n @ IF pa @ pn @ read-unsigned ELSE 4 THEN ;
-( the end, exclusive, after rounding the length up to whole cells; above 2**32 is an error )
-: big?      ([ sum high -- sum f ]) dup 1 swap u< swap 1 = >r over 0 = 0 = r> and or ;
-: m-end     ([ start size -- end ]) 3 um+ >r -4 and um+ r> + big? IF 2 fail THEN ;
-: m-head    ([ -- ]) wa @ wn @ read-unsigned ma !  m-size msz !  ma @ 3 and IF 11 fail THEN
-   msz @ 0 = IF 12 fail THEN  ma @ msz @ m-end mend ! ;
+: m-where   ([ -- ]) wa @ wn @ over over 43 index found? IF drop drop drop 19 fail 0 has-n !
+   ELSE drop over over 46 pair found? IF dup >r 1 + after pn ! pa ! r> wn ! 1 has-n !
+   ELSE drop drop drop 0 has-n ! THEN THEN ;
+: m-bad?    ([ -- f ]) wn @ 0 = sn @ 0 = or  has-n @ pn @ 0 = and  or ;
+: m-last    ([ -- v ]) has-n @ IF pa @ pn @ read-unsigned ELSE ma @ 3 + THEN ;
+( the end, exclusive: one past the last cell the region touches; 0 means 2**32 )
+: m-head    ([ -- ]) wa @ wn @ read-unsigned ma !  m-last  ma @ 3 and IF 11 fail THEN
+   dup ma @ u< IF 12 fail THEN  4 + -4 and mend ! ;
 : m-start   ([ -- ]) 7 r, ma @ r, mend @ r, sa @ 1 + sn @ 1 - read-number 2 = IF 0 swap - THEN r, 0 r, 0 r, ;
 : m-rule    ([ -- ]) 6 r, ma @ r, mend @ r, sa @ sn @ rule-t read-rule rule-t rule, ;
 : m-body    ([ -- ]) m-where m-bad? IF 10 fail ELSE m-head sa @ c@ 61 = IF m-start ELSE m-rule THEN
@@ -198,7 +213,7 @@ CTEXT range$ range   CTEXT cell$ cell
 0 VARIABLE tk-mode   0 VARIABLE tk-i   0 VARIABLE tk-open   0 VARIABLE tk-start
 0 VARIABLE ts   0 VARIABLE te   0 VARIABLE is-r   0 VARIABLE nm-a   0 VARIABLE nm-n
 0 VARIABLE ndash   0 VARIABLE dash-at   0 VARIABLE bar-at   0 VARIABLE bar-end
-0 VARIABLE nin   0 VARIABLE nout   0 VARIABLE tk-a
+0 VARIABLE nout   0 VARIABLE tk-a
 
 ( mode 1: is the first token  range ? )
 : t-first   ([ a n -- ]) tk-i @ IF drop drop ELSE range$ count str= is-r ! THEN ;
@@ -216,7 +231,7 @@ CTEXT range$ range   CTEXT cell$ cell
 : t-item    ([ a n -- ]) rule-t read-item rule-t rule, ;
 : t-outs    ([ a n -- ]) over bar-at @ u< IF t-item 1 nout +! ELSE over bar-at @ = IF drop drop
    ELSE read-tag THEN THEN ;
-: t-typed   ([ a n -- ]) over dash-at @ u< IF t-item 1 nin +! ELSE over dash-at @ = IF drop drop
+: t-typed   ([ a n -- ]) over dash-at @ u< IF over over in-name! t-item 1 nin +! ELSE over dash-at @ = IF drop drop
    ELSE t-outs THEN THEN ;
 : t-untyped ([ a n -- ]) over bar-at @ = IF drop drop ELSE read-tag THEN ;
 : t-decl    ([ a n -- ]) ndash @ IF t-typed ELSE t-untyped THEN ;

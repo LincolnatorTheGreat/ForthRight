@@ -74,16 +74,20 @@ assert d.declaration(' -- ', R) == (0, 0, [], [])
 assert d.declaration(' x u:..31 -- y | rec 13 forever ', R) == \
     (2, 1, [ANY, (0, 31, 0), ANY], [(1, 13, 0, 0, 0, 0), (3, 0, 0, 0, 0, 0)])
 assert d.declaration(' | part ', R) == (None, 0, [], [(5, 0, 0, 0, 0, 0)])
-assert d.declaration(' @$2000+$10:..9 @$2000+$10:=0 @8192:=-1 ', R) == \
+assert d.declaration(' @$2000..$200f:..9 @$2000..$200f:=0 @8192:=-1 ', R) == \
     (None, 0, [], [(6, 0x2000, 0x2010, 0, 9, 0), (7, 0x2000, 0x2010, 0, 0, 0), (7, 0x2000, 0x2004, M32, 0, 0)])
-assert d.declaration(' -- | @$9000+$5:cell ', R)[3] == [(6, 0x9000, 0x9008, 0, M32, 2)]
+assert d.declaration(' -- | @$9000..$9004:cell ', R)[3] == [(6, 0x9000, 0x9008, 0, M32, 2)]
+assert d.declaration(' x n:..9 -- y | dec n ', R)[3] == [(2, 1, 0, 0, 0, 0)]      # dec by name
+assert d.declaration(' a b n -- | dec a ', R)[3] == [(2, 3, 0, 0, 0, 0)]
+assert d.declaration(' n n -- | dec n ', R)[3] == [(2, 1, 0, 0, 0, 0)]             # the top-most
 assert d.declaration(' n -- | dec 1 a:keep ', R)[3] == [(2, 1, 0, 0, 0, 0), (4, 0, 0, 0, 0, 0)]
 assert d.declaration(' n -- | A:cell may-end ', R)[3] == [(9, 0, d.M32, 2, 0, 0), (8, 0, 0, 0, 0, 0)]
 assert d.declaration('| A:0..99', R)[3] == [(9, 0, 99, 0, 0, 0)]
 for text, code in [(' a--b ', 14), (' a -- b -- c ', 15), (' cell ', 7), (' -- | nope ', 7),
                    (' -- | rec ', 8), (' -- | rec x ', 8), (' -- | rec -3 ', 8), (' -- | rec 2 rec 3 ', 9),
-                   (' @$2002:..9 ', 11), (' @$2000+0:..9 ', 12), (' @$2000 ', 10), (' @:..9 ', 10),
-                   (' @$2000: ', 10), (' @-4:=0 ', 1), (' @$fffffffc+8:=0 ', 2),
+                   (' @$2002:..9 ', 11), (' @$2004..$2000:..9 ', 12), (' @$2000 ', 10), (' @:..9 ', 10),
+                   (' @$2000: ', 10), (' @-4:=0 ', 1), (' @$fffffffc..$1ffffffff:=0 ', 2),
+                   (' @$2000+$10:..9 ', 19), (' n -- | dec [ n 1 - ] ', 20), (' n -- | dec m ', 8),
                    (' x:..1f -- ', 1), (' -- y:5..2 ', 3)]:
     err(d.declaration, code, text, R)
 

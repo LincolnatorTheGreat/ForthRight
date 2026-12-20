@@ -81,7 +81,7 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
     number: $hex, #decimal, or plain decimal; a sign goes first: -$80 +#127
     range: lo..hi, either end may be left out. A bound written with + or -
            makes it signed (two's complement): -128..+127, +0..+$7fffffff.
-    tags:  rec N   dec N   forever   a:keep   memory rules @addr+len:rule @addr+len:=v  (@$2000+$10:..9)
+    tags:  rec N   dec N   forever   a:keep   memory rules @addr+len:rule @addr+len:=v  (@$2000..$200f:..9)
     ```
     - **Law 1 counts every item,** typed or not, and stops at a lone `|`.
     - **A bare `cell` is a plain name,** as in Forth stack comments. Alignment is written `a:cell`, or inside a RANGE.

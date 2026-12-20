@@ -143,7 +143,7 @@ v VARIABLE x ([ rules ])                        is  4 BUFFER:
 1 FLAG ready?                                 starts at 1; 2 FLAG x is rejected by Law 4
 ```
 
-- **Each rule and each start becomes an unnamed word** whose declaration is the checker's form, `-- @$addr+$len:rule` or `-- @$addr+$len:=$v`. It's never called. The checker reads it from the log.
+- **Each rule and each start becomes an unnamed word** whose declaration is the checker's form, `-- @$first..$last:rule` or `-- @$first..$last:=$v`. It's never called. The checker reads it from the log.
 - **The compiler never interprets a rule's text.** A new kind of rule, such as a secrecy tag for Law 7, needs only checker support.
 - **The optional list needs a peek at the next token.** HALforth gained one base feature for that, **unread**: a flag at `#70040` that makes the next `word` give back the token already read. ForthRight's `unread` sets it. If the token after a VARIABLE's name isn't `(`, it's unread and the interpreter handles it as usual.
 - **The starting value always comes from the stack.** Every VARIABLE and BUFFER: records one, so any rule added later, by `holds` or a user's defining word, already has a start to check.

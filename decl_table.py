@@ -47,6 +47,8 @@ ERRORS = {
     16: 'a range defined twice, differently',
     17: 'a range needs a name and at least one rule',
     18: 'a memory rule among the stack items: put it after the |',
+    19: 'write a memory region as @lo..hi, not with +',
+    20: 'measure formulas are reserved: write dec with an input, by number or name',
 }
 
 # tag keys
@@ -145,17 +147,19 @@ def item(tok, ranges):
 
 # ---- tags -------------------------------------------------------------------------
 def memory(tok, ranges):
-    """@A:rule  @A+N:rule  @A:=v  @A+N:=v  ->  a tag (key, a, b, c, d, e)."""
+    """@A:rule  @A..B:rule  @A:=v  @A..B:=v  ->  a tag (key, a, b, c, d, e).
+    A region is an inclusive range of byte addresses, written like a value
+    range; it covers every cell it touches, and may not wrap past zero."""
     if ':' not in tok: raise DeclError(10, tok)
     where, sp = tok[1:].split(':', 1)
-    a, n = where.split('+', 1) if '+' in where else (where, '4')
-    if not a or not sp: raise DeclError(10, tok)
-    start, size = unsigned(a), unsigned(n)
+    if '+' in where: raise DeclError(19, tok)
+    a, b = where.split('..', 1) if '..' in where else (where, None)
+    if not a or not sp or b == '': raise DeclError(10, tok)
+    start = unsigned(a)
+    last = unsigned(b) if b is not None else (start + 3) & M32
     if start % 4: raise DeclError(11, tok)
-    if size < 1: raise DeclError(12, tok)
-    end = start + ((size + 3) & ~3)
-    if end > M32 + 1: raise DeclError(2, tok)
-    end &= M32
+    if last < start: raise DeclError(12, tok)
+    end = ((last + 4) & ~3) & M32
     if sp[0] == '=':
         v, sign = number(sp[1:])
         return (MEM_START, start, end, (-v if sign == 2 else v) & M32, 0, 0)
@@ -163,7 +167,15 @@ def memory(tok, ranges):
     return (MEM_RULE, start, end, lo, hi, tz)
 
 
-def tags(toks, ranges):
+def item_name(tok, ranges):
+    """The name a stack item is written with, or None for a bare rule."""
+    if ':' in tok: return tok.split(':', 1)[0]
+    if '..' in tok or tok in ranges: return None
+    return tok
+
+
+def tags(toks, ranges, names=()):
+    """`names`: the input items' names, deepest first, so `dec n` can name one."""
     out, seen, i = [], set(), 0
     while i < len(toks):
         t = toks[i]; i += 1
@@ -178,7 +190,10 @@ def tags(toks, ranges):
         seen.add(key)
         if takes:
             if i >= len(toks): raise DeclError(8, t)
-            v = unsigned(toks[i], 8); i += 1
+            t2 = toks[i]; i += 1
+            if key == DEC and t2[:1] == '[': raise DeclError(20, t2)
+            hits = [k for k, n in enumerate(names) if n == t2] if key == DEC else []
+            v = len(names) - hits[-1] if hits else unsigned(t2, 8)   # the top-most input of that name
             out.append((key, v, 0, 0, 0, 0))
         else:
             out.append((key, 0, 0, 0, 0, 0))
@@ -200,7 +215,8 @@ def declaration(text, ranges):
     k = left.index('--')
     ins = [item(t, ranges) for t in left[:k]]
     outs = [item(t, ranges) for t in left[k + 1:]]
-    return len(ins), len(outs), ins + outs, tags(right, ranges)
+    names = [item_name(t, ranges) for t in left[:k]]
+    return len(ins), len(outs), ins + outs, tags(right, ranges, names)
 
 
 def range_decl(text, ranges):

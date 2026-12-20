@@ -62,8 +62,8 @@ The library takes the log's address and a free region of data memory, and return
 | 3 | `forever` | — |
 | 4 | `a:keep` | — |
 | 5 | `part` | — |
-| 6 | memory rule `@addr+len:rule` | a = start, b = end (exclusive, rounded up to whole cells), c d e = the rule |
-| 7 | starting value `@addr+len:=v` | a = start, b = end, c = v |
+| 6 | memory rule `@first..last:rule` (or `@addr:rule`, one cell) | a = start, b = end (exclusive: one past the last cell touched), c d e = the rule |
+| 7 | starting value `@first..last:=v` | a = start, b = end, c = v |
 
 - **6 cells is the size of the largest tag,** the memory rule. A fixed size means every checker walks the tags with one add.
 - **An unknown keyword is an error,** not skipped. A tag nobody checks is a promise nobody keeps.
@@ -86,7 +86,7 @@ The parser becomes part of every law's trusted base, so:
 
 ## 7. Decided
 
-1. **One number syntax everywhere: `$` hex, `#` decimal, no prefix decimal, and a sign first** (`-$80`, `+#127`). HAL's hex literal is now `$1f`, and `#` is reserved in HAL code, so it never means hex anywhere. Memory rules follow the same syntax: `@$2000+$10:..9`.
+1. **One number syntax everywhere: `$` hex, `#` decimal, no prefix decimal, and a sign first** (`-$80`, `+#127`). HAL's hex literal is now `$1f`, and `#` is reserved in HAL code, so it never means hex anywhere. Memory rules follow the same syntax: `@$2000..$200f:..9`.
 2. **law1.hal keeps its own counter.** It only counts items on each side of `--` and stops at a lone `|`; it never reads ranges or tags. That lets Law 1 check the parser library before anything depends on it. Its counts are cross-checked against the table's.
 3. **Grouping parts is a separate small library,** next to the parser, not part of it. It writes one parent cell per definition and checks that only a part's own group references it. The parser stays purely about declaration text. Both get a Python reference and a cross-check.
 
@@ -192,3 +192,9 @@ Step 2 is complete: no checker parses declaration text any more, except law1.hal
 **Removed:** Law 4's own parsers (`parse_contract`, `parse_ranges`, `parse_cells`, `check_parts`), and `tag_value` and `has_tag` from `stack_check`. `parse_comment` stays, only as the Python mirror of law1.hal's counter.
 
 **Results:** every unit test passes. law1.hal agrees with the table on every count wherever the table accepts a declaration. law1.hal and law2.fs still pass Law 4; law2.fs has 1 store site left for Law 5, now with 14 regions it must not hit, since decl.fs's variables are part of the program.
+
+## 12. Notation changes (2026-12-19)
+
+- **A memory region is an inclusive range of byte addresses, `@first..last`,** written like a value range, so one notation covers values and regions. It covers every cell it touches, and may not wrap past zero (error 12). The old `@addr+len` put a small infix formula inside the notation, against the RPN standard for formulas; it is now error 19. `region_convert.py` rewrites old text; the table's records are unchanged, so no checker changed.
+- **`dec` may name its input,** `([ x n:..9 -- y | dec n ])`, as well as give its position (1 = top). The top-most input of that name is meant; the table stores the position as before. Error 8 still covers a word that is neither a name nor a number.
+- **`dec [ … ]` is reserved** (error 20) for measures written as RPN formulas over data, requirement 2 for Memory safety.

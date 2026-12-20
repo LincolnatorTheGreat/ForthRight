@@ -372,11 +372,11 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
   A memory invariant is a rule on every cell of a region: what values the
   cells may hold. Law 4 checks every store into the region against it and
   assumes it at every fetch. The base is holds: it records the rule as text,
-  as a program-wide declaration reading  @$addr+$len:rule . The compiler
+  as a program-wide declaration reading  @$first..$last:rule . The compiler
   never reads the rule; the checker does, so new kinds of rule need no
   compiler change. holds-range and holds-cell write the rule from numbers.
   Memory under a rule must also have a starting value, given with starts: it
-  fills every cell and records  @$addr+$len:=$value . The checker rejects
+  fills every cell and records  @$first..$last:=$value . The checker rejects
   a rule with no starting value, or a start that breaks the rule.
   VARIABLE takes its starting value from the stack, BUFFER: a fill value and
   a size, and both take an optional declaration of rules right after the
@@ -385,7 +385,7 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 : n-hx     ([ n k -- ]) FOR dup r@ 1 - 4 * rshift 15 and hexch n-c NEXT drop ;
 : n-hex    ([ n -- ]) 36 n-c 8 n-hx ;
 : n-str    ([ a n -- ]) FOR dup c@ n-c 1 + NEXT drop ;
-: inv-start  ([ a n -- ]) 0 $70020 !  32 n-c 64 n-c  swap n-hex 43 n-c n-hex 58 n-c ;
+: inv-start  ([ a n -- ]) 0 $70020 !  32 n-c 64 n-c  over + 1 - swap n-hex 46 n-c 46 n-c n-hex 58 n-c ;
 ( with no definition open, decl, records a program-wide declaration )
 : inv-end  ([ -- ]) note decl, ;
 : holds    ([ a n s len -- ]) >r >r inv-start r> r> n-str inv-end ;
