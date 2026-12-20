@@ -414,3 +414,8 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Memory reliance is transitive:** a caller of a word that rests on memory rests on it too, because the callee's result can change while its hash doesn't. The random comparison caught the first version missing this.
 - **The store file** is sorted text, one certificate per line. The same program gives the same bytes. It's a cache, not evidence: the target re-checks on load, and a release build starts empty.
 - **Program-wide Law 4 checks** (rule coverage, starting values against memory, rec bounds) run on every build.
+
+### The foundation grows only where a library can't do the job (2026-12-19)
+- **Principle:** every addition to the trusted foundation must be something a library cannot provide. The laws check what a library generates, so libraries never need trust.
+- **Structs:** a library, laid out as a structure of arrays; field rules are ordinary contiguous memory rules. Strided memory rules are not added unless a real need appears.
+- **Arenas, proposed minimal design (stack-arenas-study.md §11):** an arena is a `BUFFER:`, a descriptor `VARIABLE` and a memory rule on it, built by a library `ARENA:`. The depth range is that memory rule. The foundation adds one exchange operation, pairing and current-stack tracking in Stack effects, arena-pointer checks in Value ranges using the existing memory rules, and an entered-arenas set against re-entry.
