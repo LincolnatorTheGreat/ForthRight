@@ -3,6 +3,7 @@ the inferred ( in -- out ) must predict exactly when the model underflows and
 what depth it leaves. Words have random straight-line bodies plus optional
 U-exits to a fixed helper, so multi-path words are exercised too."""
 from hal_model import hx
+from shard import mine, case_seed, first
 import random
 from stack_check import check_source, StackLawError
 from hal_model import run, SpecViolation
@@ -12,6 +13,8 @@ OPS = ['"', '_', '%', 'O', 'Sn', '+', '-', 'N*', 'L&', 'L|', 'L^', 'L~', '=', '<
 random.seed(7)
 agree = rejected = 0
 for t in range(4000):
+    if not mine(t): continue
+    random.seed(case_seed(7, t))
     body = ''.join(random.choice(OPS) for _ in range(random.randint(1, 8)))
     if random.random() < .4:
         body += ' " Uhh ' + ''.join(random.choice(OPS) for _ in range(random.randint(0, 3)))

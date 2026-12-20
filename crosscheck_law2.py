@@ -2,6 +2,7 @@
 against the Python prototype (depth_check.py) on random programs that pass
 Law 1. They must agree on every word's peaks, or on the first error and its word."""
 import random, sys, collections
+from shard import mine, case_seed, first
 from hal_model import hx, run, TranslateError, SpecViolation
 from program import from_log
 from stack_check import check as l1, StackLawError
@@ -40,6 +41,8 @@ CODE = [('unbounded', 1), ("'X'", 2), ('at least 1', 3)]
 seed, count = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (11, 600)
 rng = random.Random(seed); st = collections.Counter()
 for t in range(count):
+    if not mine(t): continue
+    rng.seed(case_seed(seed, t))
     src = gen2(rng) if t % 3 else C.gen(rng)
     try:
         h = run(src); prog = from_log(h); eff = l1(prog)

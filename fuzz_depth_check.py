@@ -2,6 +2,7 @@
 peak of each stack must never exceed the predicted one, and for straight-line
 words (no conditional exits) it must equal it exactly."""
 from hal_model import hx
+from shard import mine, case_seed, first
 import random
 from depth_check import peaks, DepthLawError
 from stack_check import StackLawError
@@ -12,6 +13,8 @@ OPS = ['"', '_', '%', 'O', 'Sn', '+', '-', 'N*', 'L&', 'L|', 'L^', 'L~', '=', '<
 random.seed(11)
 n_ok = n_exact = n_rej = 0
 for t in range(3000):
+    if not mine(t): continue
+    random.seed(case_seed(11, t))
     body = lambda k: ''.join(random.choice(OPS) for _ in range(random.randint(1, k)))
     helper = body(5)
     w = body(6) + random.choice(['', ' pp ', ' pp pp ']) + body(3)

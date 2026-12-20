@@ -4,6 +4,7 @@ finish it, for many inputs, well within a step budget. Loops the checker
 rejects are run too, to count how many of them really do hang (they are
 allowed to: the checker is cautious, not complete)."""
 import random
+from shard import mine, case_seed, first
 from term_check import check_source, TermLawError
 from stack_check import StackLawError
 from hal_model import hx, HAL, SpecViolation, run
@@ -14,6 +15,8 @@ PIECES = ['$00000001 -', '$00000002 -', '$00000003 -', '$00000001 L>', '$0000000
 random.seed(5)
 acc = rej = hang_rej = 0
 for t in range(3000):
+    if not mine(t): continue
+    random.seed(case_seed(5, t))
     body = ' '.join(random.choice(PIECES) for _ in range(random.randint(1, 4)))
     if t % 2:   # half the time, shape it like a real loop: guard, then shrink
         body = random.choice(['" Uxx', '$00000002 O < Uxx', '$00000000 O = L~ $00000001 L& Uxx']) + ' ' + \

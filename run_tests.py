@@ -6,7 +6,10 @@
                                     For changes to a checker's analysis, and at
                                     milestones.
     python3 run_tests.py NAME...    just these (e.g. fuzz_range_check)
-    -j N                            run N suites at a time (e.g. full -j 24)
+    -j N                            run N processes at a time (e.g. full -j 24).
+                                    The fuzzers and cross-checks are split into
+                                    shards (shard.py), so the longest suite no
+                                    longer sets the wall time.
 
 Each line shows the suite, its time, and its last line of output.
 """
@@ -21,10 +24,32 @@ FULL = ['crosscheck_law1', 'crosscheck_law2', 'crosscheck_decl', 'crosscheck_par
         'fuzz_term_check', 'fuzz_range_check']
 
 
-def one(n):
+# Suites that run independent random cases: these can be split into shards.
+# The number is each one's relative cost, which sets how many shards it gets.
+SHARDABLE = {'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_decl': 3, 'crosscheck_law2': 3,
+             'fuzz_term_check': 1, 'crosscheck_law1': 1, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
+
+
+def one(job):
+    n, shard, shards = job
+    import os
+    env = dict(os.environ, SHARD=str(shard), SHARDS=str(shards))
     t = time.time()
-    p = subprocess.run([sys.executable, n + '.py'], capture_output=True, text=True)
-    return n, p.returncode == 0, (p.stdout + p.stderr).strip().splitlines(), time.time() - t
+    p = subprocess.run([sys.executable, n + '.py'], capture_output=True, text=True, env=env)
+    label = n if shards == 1 else '%s[%d/%d]' % (n, shard + 1, shards)
+    return label, p.returncode == 0, (p.stdout + p.stderr).strip().splitlines(), time.time() - t
+
+
+def jobs_for(names, jobs):
+    """Suites in order, the shardable ones split by cost: with -j 24 the
+    costliest fuzzer gets up to 16 shards."""
+    out = []
+    for n in names:
+        k = 1
+        if jobs > 1 and n in SHARDABLE:
+            k = max(1, min(16, SHARDABLE[n] * jobs // 6))
+        out += [(n, i, k) for i in range(k)]
+    return out
 
 
 def run(names, jobs=1):
@@ -32,13 +57,16 @@ def run(names, jobs=1):
     by side; results print as each finishes."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     bad, start = [], time.time()
-    longest_first = sorted(names, key=lambda n: n.startswith('test_'))   # cross-checks and fuzzers take longest
+    work = jobs_for(names, jobs)
+    if jobs > 1:                                   # longest first: the slow tests, then the shards
+        slow = ['test_law2_forth', 'test_decl_forth', 'test_redteam', 'test_range_check', 'test_decl_table']
+        work.sort(key=lambda j: (j[0] not in slow, j[0].startswith('test_')))
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
-        futs = [pool.submit(one, n) for n in (longest_first if jobs > 1 else names)]
+        futs = [pool.submit(one, j) for j in work]
         for f in (as_completed(futs) if jobs > 1 else futs):
             n, ok, out, dt = f.result()
             last = out[-1] if out else ''
-            print('%-20s %6.1fs  %s%s' % (n, dt, '' if ok else 'FAIL  ', last[:110]), flush=True)
+            print('%-26s %6.1fs  %s%s' % (n, dt, '' if ok else 'FAIL  ', last[:110]), flush=True)
             if not ok:
                 bad.append(n)
                 print('\n'.join('    ' + l for l in out[-8:]))

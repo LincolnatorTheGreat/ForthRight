@@ -3,6 +3,7 @@
 on the real programs. On success every parent cell must match; on failure,
 the error code and the definition it's in."""
 import os as _os
+from shard import mine, case_seed, first
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 import random
 import sys
@@ -57,13 +58,15 @@ if __name__ == '__main__':
     n = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 300
     r = random.Random(seed); tally = {}
     for _ in range(n):
+        if not mine(_): continue
+        r.seed(case_seed(seed, _))
         src = program(r)
         try: h = run(src)
         except TranslateError: tally['not HAL'] = tally.get('not HAL', 0) + 1; continue
         res = compare(h, src).split(',')[0]
         tally[res] = tally.get(res, 0) + 1
     print('seed %d: %s' % (seed, dict(sorted(tally.items()))))
-    if '--quick' not in sys.argv:
+    if '--quick' not in sys.argv and first:
         from forth_harness import forth_on
         for name, src in [('stage B + law2.fs', open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()),
                           ('stage B + decl.fs', open(_HERE + '/decl.fs').read())]:

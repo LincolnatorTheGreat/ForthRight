@@ -9,6 +9,7 @@ program, the model runs both words on many inputs that meet the contracts
 amount, division by zero, select flag, or misaligned access. Out-of-range
 memory is Law 5's business and is only counted."""
 from hal_model import hx
+from shard import mine, case_seed, first
 import random
 from range_check import check, RangeLawError
 from hal_model import run
@@ -72,6 +73,8 @@ random.seed(7)
 acc = rej = runs = l5 = 0
 reasons = {}
 for t in range(6000):
+    if not mine(t): continue
+    random.seed(case_seed(7, t))
     src, lo, hi = program()
     try:
         h = run(src)

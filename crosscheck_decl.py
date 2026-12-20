@@ -2,6 +2,7 @@
 decl_table.py (the reference), cell for cell, on random declarations that
 are mostly well formed and partly broken, and on the real programs."""
 import os as _os
+from shard import mine, case_seed, first
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 import random
 import sys
@@ -94,6 +95,8 @@ if __name__ == '__main__':
     r = random.Random(seed)
     tally = {}
     for _ in range(n):
+        if not mine(_): continue
+        r.seed(case_seed(seed, _))
         CLEAN[0] = r.random() < .5
         src = program(r)
         try: h = run(src)
@@ -102,6 +105,7 @@ if __name__ == '__main__':
         tally[res] = tally.get(res, 0) + 1
     print('seed %d: %s' % (seed, dict(sorted(tally.items()))))
     # one program for each error code, so every code is compared at least once
+    if not first: sys.exit(0)
     EACH = {1: ':aa ([ x:..1f -- ]) ;', 2: ':aa ([ x:..$100000000 -- ]) ;', 3: ':aa ([ x:5..2 -- ]) ;',
             4: ':aa ([ x:nope -- ]) ;', 5: '([ range r 0..3 5..9 ])', 6: '([ range r -10..+10 5..$fffffffa ])',
             7: ':aa ([ -- | nope ]) ;', 8: ':aa ([ -- | rec ]) ;', 9: ':aa ([ -- | part part ]) ;',

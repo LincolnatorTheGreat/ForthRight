@@ -4,6 +4,7 @@ emission log, run inside the HAL model) against the Python prototype
 tick, [ ], and stack-comment declarations of many shapes.
 They must agree on every word's effect, on which word fails first, and why."""
 import random
+from shard import mine, case_seed, first
 from hal_model import hx, run, TranslateError, SpecViolation
 from program import from_log
 from stack_check import check_word, parse_comment, StackLawError, DIVERGES
@@ -79,6 +80,8 @@ if __name__ == '__main__':
     seed, count = (int(sys.argv[1]), int(sys.argv[2])) if len(sys.argv) > 2 else (2026, 1500)
     rng = random.Random(seed); stats = collections.Counter()
     for t in range(count):
+        if not mine(t): continue
+        rng.seed(case_seed(seed, t))
         src = gen(rng)
         try: h = run(src)
         except (TranslateError, SpecViolation): stats['skipped'] += 1; continue
