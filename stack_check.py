@@ -29,7 +29,7 @@ OP = {
     'storea': (1, 0), 'key': (0, 1), 'emitc': (1, 0), 'comma': (1, 0),
     'sysvars': (0, 1), 'defn': (0, 1), 'complit': (1, 0), 'compref': (2, 0),
     'compchar': (1, 0), 'addr': (0, 1), 'note': (2, 0),
-    'depth': (0, 1), 'umdivmod': (3, 2), 'rotl': (2, 1), 'rotr': (2, 1), 'clz': (1, 1),
+    'rotl': (2, 1), 'rotr': (2, 1),
     'wfetch': (1, 1), 'wstore': (2, 0), 'cfetcha': (0, 1), 'cstorea': (1, 0),
     'fetchat': (0, 1), 'storeat': (1, 0), 'adda': (1, 0),
 }
@@ -138,13 +138,12 @@ def check(h, tab=None, arenas=None):
 
 
 class ArenaUse(tuple):
-    """What a word does with arenas, itself or through its callees:
-    (descriptor cells it exchanges with, whether it uses Sd). Combined up the
-    call graph like stack effects, and kept in its certificate."""
-    def __new__(cls, enters=frozenset(), depth=False):
-        return tuple.__new__(cls, (frozenset(enters), bool(depth)))
+    """The arenas a word enters, itself or through its callees: the
+    descriptor cells it exchanges with. Combined up the call graph like stack
+    effects, and kept in its certificate."""
+    def __new__(cls, enters=frozenset()):
+        return tuple.__new__(cls, (frozenset(enters),))
     enters = property(lambda s: s[0])
-    depth = property(lambda s: s[1])
 
 
 NO_ARENAS = ArenaUse()
@@ -163,7 +162,7 @@ def check_word(ops, name, entry, declared, effects, arenas=None):
     def fail(msg): raise StackLawError('%s: %s' % (name, msg))
     if arenas is None: arenas = {}
     switched = []                # [(D, state of the stack it was entered from)]
-    enters, uses_depth = set(), False
+    enters = set()
 
     class Exits(list):  # errors are reported in text order, as soon as they appear
         def append(self, e):
@@ -202,19 +201,13 @@ def check_word(ops, name, entry, declared, effects, arenas=None):
                 switched.append((D, state)); state = (0, 0)
             prev = op; continue
         prev = op
-        if k == 'depth':
-            uses_depth = True
-            if switched: fail('Sd while the arena at %#x is switched in: it measures the main stack'
-                              % switched[-1][0])
         if k in ('call', 'tj', 'tjz') and op[1] != entry:
             u = arenas.get(op[1], NO_ARENAS)
-            enters |= u.enters; uses_depth = uses_depth or u.depth
+            enters |= u.enters
             if switched:
                 again = u.enters & {x for x, _ in switched}
                 if again: fail('calls a word that enters the arena at %#x, which is already switched in'
                                % min(again))
-                if u.depth: fail('calls a word that uses Sd while the arena at %#x is switched in'
-                                 % switched[-1][0])
         if k in OP:
             state = apply(state, OP[k])
         elif k == 'ret':
@@ -249,7 +242,7 @@ def check_word(ops, name, entry, declared, effects, arenas=None):
         else:
             fail('unknown op %r' % (k,))
 
-    arenas[entry] = ArenaUse(enters, uses_depth)
+    arenas[entry] = ArenaUse(enters)
 
     # ---- all exits must agree on the net change ----
     nets = {o - i for i, o in exits}

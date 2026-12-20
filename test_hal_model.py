@@ -148,11 +148,9 @@ ok(':sq " N* ; Td $22 Th $4e Th $2a Th $73 Th $71 Th $3b Th $3 % X', [81])  # du
 bad('Td $24 Th', SpecViolation)                                # a literal needs its digits: use Tl
 
 # ---- the new operations -------------------------------------------------------------
-ok('Sd  $1 $2 Sd', [0, 1, 2, 3])
-ok('$5 $0 $3 Nd  $0 $1 $2 Nd', [2, 1, 0, 0x80000000])             # 64 / 32 bits
-bad('$1 $0 $0 Nd', SpecViolation); bad('$1 $5 $3 Nd', SpecViolation)  # d = 0; quotient too big
+for retired in ('Sd', 'Nd', 'Lz'):                                  # retired 2026-12-19: arith.fs
+    bad(retired, TranslateError)
 ok('$80000001 $1 Ll  $80000001 $1 Lr  $12345678 $20 Ll  $1 $24 Lr', [3, 0xC0000000, 0x12345678, 0x10000000])   # $24 = 36, i.e. 4 mod 32
-ok('$0 Lz  $1 Lz  $ffffffff Lz  $10000 Lz', [32, 31, 0, 15])
 ok('$beef $2000 MW  $2000 Mw  $2001 Mb', [0xBEEF, 0xBE])
 bad('$2001 Mw', SpecViolation); bad('$1 $2001 MW', SpecViolation)  # 16-bit needs an even address
 ok('$2000 A> $41 AB $42 AB  $2000 A> Ab Ab A<', [0x41, 0x42, 0x2002])
@@ -162,9 +160,6 @@ for _ in range(300):
     r = u & 31
     assert stack(run('$%x $%x Ll $%x $%x Lr' % (a, u, a, u))) == \
         [(a << r | a >> (32 - r)) & M32, (a >> r | a << (32 - r)) & M32]
-    lo, d = random.getrandbits(32), random.getrandbits(32) | 1
-    hi = random.randrange(d)
-    assert stack(run('$%x $%x $%x Nd' % (lo, hi, d))) == [(hi << 32 | lo) % d, (hi << 32 | lo) // d]
 # literals: $hex and #decimal; a value that doesn't fit 32 bits is an error
 assert stack(run('$1f $a #31 #0 #4294967295 $ffffffff')) == [31, 10, 31, 0, M32, M32]
 assert stack(run(':aa #1 ; :ff #31aa ; ff')) == [31, 1]          # a literal ends at a non-digit: #31, then aa

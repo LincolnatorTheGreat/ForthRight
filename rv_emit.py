@@ -63,12 +63,10 @@ EMIT = {
     'umstar': ['lw x10, 0(x3)', 'mul x11, x10, x4', 'mulhu x4, x10, x4', 'sw x11, 0(x3)'],
     'umplus': ['lw x10, 0(x3)', 'add x11, x10, x4', 'sltu x4, x11, x10', 'sw x11, 0(x3)'],
     'umod':   ['lw x10, 0(x3)', 'remu x11, x10, x4', 'divu x4, x10, x4', 'sw x11, 0(x3)'],
-    'umdivmod': ['jal x1, rt_umdivmod'],
     'rotl':   ['andi x11, x4, 31'] + SECOND + ['sll x12, x10, x11', 'neg x11, x11', 'andi x11, x11, 31',
                                                'srl x10, x10, x11', 'or x4, x12, x10'],
     'rotr':   ['andi x11, x4, 31'] + SECOND + ['srl x12, x10, x11', 'neg x11, x11', 'andi x11, x11, 31',
                                                'sll x10, x10, x11', 'or x4, x12, x10'],
-    'clz':    ['jal x1, rt_clz'],
     'select': ['lw x10, 0(x3)', 'lw x11, 4(x3)', 'addi x3, x3, 8',    # x10 = b, x11 = a, W = f
                'neg x12, x4', 'xor x13, x11, x10', 'and x13, x13, x12', 'xor x4, x10, x13'],
     'fetch':  ['add x10, x4, x9', 'lw x4, 0(x10)'],
@@ -88,7 +86,6 @@ EMIT = {
     'adda':   ['add x5, x5, x4'] + POP,
     'key':    ['jal x1, rt_key'],
     'emitc':  ['jal x1, rt_emit'],
-    'depth':  ['li x10, {ps0}', 'sub x10, x10, x3', 'srai x10, x10, 2'] + PUSH + ['mv x4, x10'],
     'sysvars': PUSH + ['li x4, %d' % SYSVARS],
     # Sx ( D -- ): spill W, swap PSP (as a HAL address) with the cell at D, reload W
     'xchg':   ['mv x10, x4'] + POP + PUSH + ['add x11, x10, x9', 'lw x12, 0(x11)', 'sub x13, x3, x9',
@@ -106,40 +103,6 @@ EMIT = {
 UNSUPPORTED = {'exec', 'defn', 'complit', 'compref', 'compchar', 'note', 'comma', 'addr'}
 
 RUNTIME = '''
-rt_umdivmod:                # ( lo hi d -- rem quot ), hi < d (Value ranges proves it)
-    lw x11, 0(x3)
-    lw x12, 4(x3)
-    addi x3, x3, 4
-    addi x13, x0, 32
-rt_udm_loop:
-    srli x14, x11, 31
-    slli x11, x11, 1
-    srli x15, x12, 31
-    or x11, x11, x15
-    slli x12, x12, 1
-    bne x14, x0, rt_udm_take
-    bltu x11, x4, rt_udm_next
-rt_udm_take:
-    sub x11, x11, x4
-    ori x12, x12, 1
-rt_udm_next:
-    addi x13, x13, -1
-    bne x13, x0, rt_udm_loop
-    sw x11, 0(x3)
-    mv x4, x12
-    ret
-rt_clz:                     # ( a -- n )
-    addi x10, x0, 32
-    beq x4, x0, rt_clz_done
-    addi x10, x0, 0
-rt_clz_loop:
-    blt x4, x0, rt_clz_done
-    slli x4, x4, 1
-    addi x10, x10, 1
-    j rt_clz_loop
-rt_clz_done:
-    mv x4, x10
-    ret
 rt_emit:                    # ( c -- )
     lui x10, 0x10000
 rt_emit_wait:
@@ -208,7 +171,6 @@ def code_text(h):
             continue
         if k == 'lit': out += template('lit', n=op[1] & M32)
         elif k in ('call', 'tj', 'tjz'): out += template(k, t='w_%x' % op[1])
-        elif k == 'depth': out += template('depth', ps0=MEM_AT + PS0)
         else: out += template(k)
     return '\n'.join(out)
 

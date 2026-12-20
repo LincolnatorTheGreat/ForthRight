@@ -7,7 +7,7 @@ from stack_check import check_source, StackLawError
 from hal_model import run, SpecViolation
 
 OPS = ['"', '_', '%', 'O', 'Sn', '+', '-', 'N*', 'L&', 'L|', 'L^', 'L~', '=', '<', 'Nm', ' ', 'Nc',
-       '$1 ', '$2 ', '{}', '{Sr}', '$3 $2 $1 C?', ' A>', 'A<', 'Sd', 'Ll', 'Lr', 'Lz']
+       '$1 ', '$2 ', '{}', '{Sr}', '$3 $2 $1 C?', ' A>', 'A<', 'Ll', 'Lr']
 random.seed(7)
 agree = rejected = 0
 for t in range(4000):

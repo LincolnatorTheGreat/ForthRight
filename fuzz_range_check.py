@@ -42,7 +42,7 @@ def expr(d):
     if r < 0.84: return '%s $ff L& %s $1000 + Mw' % (e(), random.choice(['$2 N*', '']))
     if r < 0.86:                                  # a cell at A, A not moved; aligned or not
         return '%s $ff L& %s $1000 + A> Ac' % (e(), random.choice(['$4 N*', '$3 L~ L&', '']))
-    if r < 0.88: return '%s %s' % (e(), random.choice(['L~', 'Lz']))
+    if r < 0.88: return '%s %s' % (e(), random.choice(['L~', 'L~']))
     return '%s %s %s' % (e(), e(), random.choice('=<'))
 
 

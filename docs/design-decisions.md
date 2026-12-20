@@ -463,3 +463,13 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 ### RISC-V step 1 built (2026-12-19, riscv-port.md)
 - **The emitter table, a self-contained RV32IM assembler (checked against llvm-mc), and bare-metal images for QEMU `virt`.** Native runs match the model on every operation, on random programs, on arenas, and on law1.hal itself.
 - **HAL addresses are kept abstract through a base register (x9),** so programs and declarations need no relocation.
+
+### Seed mechanics and a smaller instruction set (2026-12-19)
+- **Seed (stage 0) design, decided:**
+  - the raw character code indexes the table, and op prefixes and name prefixes share one second-table mechanism;
+  - calls and jumps are absolute (`lui` + `jalr`), so one patch routine serves literals, calls and both tail jumps;
+  - no top-level execution: the seed compiles definitions, then runs the last one;
+  - `(` skips to `)`, which skips declarations too.
+- **Retired from the instruction set (built):** `Sd` (depth: a debugging aid that arenas made meaningless), `Nd` (64/32 division) and `Lz` (count leading zeros). The last two have no instruction on small CPUs, so each port would have needed a routine and a proof. They are now Forthright words in `arith.fs` (branchless `clz`; restoring-division `um/mod`), checked by Laws 1–4 and proven once for every port. Their opcode numbers (43, 44, 47) are retired, never reused, and law1.hal refuses them.
+- **Decided, to be carried out with stage 1:** compiling leaves the instruction set. The `T` operations, `'` and `X`, `D … ;`, `[ ]` and `B … E` become stage-1 kernel words, and writing code space becomes a kernel privilege under Memory safety. Raw HAL keeps operations, prefixes, names, `:` `;`, `J`/`U`, the two literals, `(` comments and `{ }`.
+- **Literals, decided:** `$` + exactly 8 digits from `0–9 J–O` (the low nybble of each character is its value), and `#` + exactly 10 decimal digits. Both run in one loop, `value × base + digit`. The model refuses any other digit character; the seed doesn't check.

@@ -34,8 +34,6 @@ have_llvm = shutil.which('llvm-mc') and shutil.which('llvm-objcopy')
 if have_llvm:
     holes = {'n': 0x12345fff, 't': 'there', 'ps0': MEM_AT + 0xF0000}
     text = 'there:\n' + '\n'.join(l.format(**holes) for op in EMIT for l in EMIT[op]) + '\n' + RUNTIME
-    for name in ('rt_umdivmod', 'rt_clz', 'rt_key', 'rt_emit'):
-        pass
     ours, _ = assemble(text, 0)
     theirs = llvm_bytes(text)
     assert ours == theirs, 'our encodings differ from llvm-mc'
@@ -74,7 +72,7 @@ def val(): return rng.choice([0, 1, 2, 31, 32, 0x7fffffff, 0x80000000, M32, rng.
 # ---- 2. every operation, on random values --------------------------------------
 OPS = {  # spelling, inputs, how to make the inputs legal
     '"': 1, '_': 1, '%': 2, 'O': 2, 'Sn': 2, '+': 2, '-': 2, 'N*': 2, 'L&': 2, 'L|': 2, 'L^': 2,
-    '=': 2, '<': 2, 'Cs': 2, 'L~': 1, 'Nm': 2, 'Nc': 2, 'Ll': 2, 'Lr': 2, 'Lz': 1,
+    '=': 2, '<': 2, 'Cs': 2, 'L~': 1, 'Nm': 2, 'Nc': 2, 'Ll': 2, 'Lr': 2,
 }
 n_ops = 0
 for sp, k in OPS.items():
@@ -84,7 +82,6 @@ for _ in range(12):
     a, u = val(), rng.randrange(32)
     for sp in ('L<', 'L>', 'Ls'): same(':tt %s ;' % sp, 'tt', [a, u]); n_ops += 1
     same(':tt N/ ;', 'tt', [val(), val() | 1]); n_ops += 1
-    d = val() | 1; same(':tt Nd ;', 'tt', [val(), rng.randrange(d), d]); n_ops += 1
     same(':tt C? ;', 'tt', [val(), val(), rng.randrange(2)]); n_ops += 1
     a = 0x2000 + 4 * rng.randrange(64); v = val()
     same(':tt ! ;', 'tt', [v, a]); same(':tt $%x $%x ! $%x @ ;' % (v & 0xfff, a, a), 'tt', [])
@@ -92,7 +89,7 @@ for _ in range(12):
     same(':tt MW ;', 'tt', [v, a + 2]); same(':tt Mw ;', 'tt', [a + 2])
     same(':tt A> A@ A@ A< ;', 'tt', [a]); same(':tt A> A! A! A< ;', 'tt', [v, v ^ 5, a])
     same(':tt A> Ab AB A< ;', 'tt', [a]); same(':tt A> Ac AC A< ;', 'tt', [a]); same(':tt A> A+ A< ;', 'tt', [v, a])
-    same(':tt { Sr } ;', 'tt', [v]); same(':tt Sd ;', 'tt', [v, v])
+    same(':tt { Sr } ;', 'tt', [v])
     n_ops += 14
 
 # ---- 3. random programs ---------------------------------------------------------

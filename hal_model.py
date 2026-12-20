@@ -439,10 +439,6 @@ class HAL:
         if b == 0: raise SpecViolation('division by zero')
         self.push(a % b); self.push(a // b)
 
-    def x_depth(self):
-        if self.switched: raise SpecViolation('Sd while an arena is switched in')
-        self.push(self.depth())
-
     def x_xchg(self):
         """( D -- ) exchange the data-stack pointer with the cell at D.
         The current stack is put entirely into memory first (W spilled below
@@ -466,18 +462,10 @@ class HAL:
         if not (self.slo <= self.PSP and self.PSP + 4 <= self.stop):
             raise SpecViolation('Sx loads a stack pointer outside its stack: %#x' % self.PSP)
         self.W = self.ld32(self.PSP); self.PSP += 4           # reload W
-    def x_umdivmod(self):            # ( lo hi d -- rem quot )  64 / 32 bits
-        d = self.pop(); hi = self.pop(); lo = self.pop()
-        if d == 0: raise SpecViolation('division by zero')
-        if hi >= d: raise SpecViolation('um/mod quotient does not fit 32 bits')
-        n = hi << 32 | lo
-        self.push(n % d); self.push(n // d)
     def x_rotl(self):                # ( a u -- n )  the amount is taken mod 32
         u = self.pop() & 31; a = self.pop(); self.push(a << u | a >> (32 - u))
     def x_rotr(self):
         u = self.pop() & 31; a = self.pop(); self.push(a >> u | a << (32 - u))
-    def x_clz(self):                 # ( a -- n )  leading zero bits; 32 for 0
-        self.push(32 - self.pop().bit_length())
 
     # memory
     def x_wfetch(self):              # ( a -- n )  16 bits, little-endian
@@ -589,12 +577,12 @@ SIMPLE = {
     '+': 'add', '-': 'sub', '@': 'fetch', '!': 'store', '=': 'eq', '<': 'ult',
     'X': 'exec',
     # S stack
-    'Sn': 'nip', 'Sd': 'depth', 'Sr': 'rfetch', 'Sx': 'xchg',
+    'Sn': 'nip', 'Sr': 'rfetch', 'Sx': 'xchg',
     # N numbers
-    'N*': 'mul', 'Nm': 'umstar', 'Nc': 'umplus', 'N/': 'umod', 'Nd': 'umdivmod',
+    'N*': 'mul', 'Nm': 'umstar', 'Nc': 'umplus', 'N/': 'umod',
     # L logic and bits
     'L&': 'and', 'L|': 'or', 'L^': 'xor', 'L~': 'inv', 'L<': 'lsh', 'L>': 'rsh',
-    'Ls': 'ash', 'Ll': 'rotl', 'Lr': 'rotr', 'Lz': 'clz',
+    'Ls': 'ash', 'Ll': 'rotl', 'Lr': 'rotr',
     # C compare and select
     'Cs': 'slt', 'C?': 'select',
     # M memory: lowercase fetches, uppercase stores
@@ -634,7 +622,11 @@ OPCODES = ['dup', 'drop', 'swap', 'over', 'nip', 'tor', 'fromr', 'rfetch',
            'depth', 'umdivmod', 'rotl', 'rotr', 'clz', 'wfetch', 'wstore', 'cfetcha', 'cstorea',
            'fetchat', 'storeat', 'adda', 'xchg']
 OPCODE = {n: i for i, n in enumerate(OPCODES)}
-assert set(OPCODES) == set(SIMPLE.values())
+# Retired operations keep their numbers, which are never reused. Sd, Nd and Lz
+# left the instruction set on 2026-12-19: clz and um/mod are Forthright words
+# in arith.fs, and depth was a debugging aid that arenas made meaningless.
+RETIRED = {'depth', 'umdivmod', 'clz'}
+assert set(OPCODES) - RETIRED == set(SIMPLE.values())
 
 # emission-log cell kinds (top 4 bits); payload in the low 28 bits
 LOG_DEF, LOG_NOTE, LOG_OP, LOG_LIT = 0x10000000, 0x20000000, 0x30000000, 0x40000000

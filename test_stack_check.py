@@ -67,8 +67,8 @@ assert list(e.values()) == [(0, 1)], e
 print('all stack-law tests passed')
 
 # ---- the new operations' effects -----------------------------------------------------
-for src, want in [(':ww Sd ;', (0, 1)), (':ww Nd ;', (3, 2)), (':ww Ll ;', (2, 1)), (':ww Lr ;', (2, 1)),
-                  (':ww Lz ;', (1, 1)), (':ww Mw ;', (1, 1)), (':ww MW ;', (2, 0)),
+for src, want in [(':ww Ll ;', (2, 1)), (':ww Lr ;', (2, 1)),
+                  (':ww Mw ;', (1, 1)), (':ww MW ;', (2, 0)),
                   (':ww Ab ;', (0, 1)), (':ww AB ;', (1, 0)),
                   (':ww Ac ;', (0, 1)), (':ww AC ;', (1, 0)), (':ww A+ ;', (1, 0))]:
     eff(src, 'ww', want)

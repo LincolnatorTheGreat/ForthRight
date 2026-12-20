@@ -39,11 +39,8 @@ hal0: @a+      ([ -- n ]) A@ ;hal0
 hal0: !a+      ([ n -- ]) A! ;hal0
 hal0: key      ([ -- c ]) Ik ;hal0
 hal0: emit     ([ c -- ]) Ie ;hal0
-hal0: depth    ([ -- n ]) Sd ;hal0
-hal0: um/mod   ([ lo hi d -- rem quot ]) Nd ;hal0
 hal0: rotl     ([ a u -- n ]) Ll ;hal0
 hal0: rotr     ([ a u -- n ]) Lr ;hal0
-hal0: clz      ([ a -- n ]) Lz ;hal0
 hal0: w@       ([ a -- n ]) Mw ;hal0
 hal0: w!       ([ n a -- ]) MW ;hal0
 hal0: c@a+     ([ -- c ]) Ab ;hal0

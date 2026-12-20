@@ -176,12 +176,6 @@ for src, frag in [('0 VARIABLE z ([ 1..10 ])', 'starts at 0, outside'),
     except RangeLawError as e: assert frag in str(e), e
 # ---- the new operations under Law 4 ----------------------------------------------------
 ok(':rr ([ x u -- y ]) Ll ;')                                    # rotate: any amount is fine
-ok(':cc ([ x -- y ]) Lz ; :ss ([ x u -- y ]) Lz $1f L& L< ;')    # clz is 0..32
-bad(':ss ([ x u -- y ]) Lz L< ;', 'may be 0..32')
-ok(':qq ([ lo hi:..0 d:1.. -- r q ]) Nd ;')
-bad(':qq ([ lo hi d -- r q ]) Nd ;', 'divisor')
-bad(':qq ([ lo hi d:5.. -- r q ]) Nd ;', 'high cell below the divisor')
-ok(':qq ([ lo hi -- r q ]) $7 L& $8 Nd ;')                       # hi <= 7 < 8: the quotient fits
 ok(':ww ([ i -- n ]) $2 N* $2000 + Mw ;')                       # 16-bit: even is enough
 bad(':ww ([ i -- n ]) $2001 + Mw ;', 'must be even')
 ok(':ww ([ i -- n ]) $ff L& $2 N* $2000 + Mw $1f L& ;')

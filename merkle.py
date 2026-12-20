@@ -243,13 +243,13 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
             peaks[key] = p
             t = l3_word(w['ops'], name, key, tab.tags(key), effects, info, mine)
             cert = {'format': CERT_FORMAT, 'hash': hsh, 'checker': chash, 'effect': e, 'peaks': p,
-                    'arenas': {'enters': sorted(arenas[key].enters), 'depth': arenas[key].depth},
+                    'arenas': {'enters': sorted(arenas[key].enters)},
                     'term': {k: v for k, v in t.items() if k != 'name'}, 'obligations': mine,
                     'range': None,
                     'cites': {'declaration': w['comment'], 'witnesses': witnesses(w['comment']),
                               'callees': callees(w, hashes), 'memory': None}}
         effects[key] = cert['effect']; peaks[key] = cert['peaks']
-        arenas[key] = ArenaUse(cert['arenas']['enters'], cert['arenas']['depth'])
+        arenas[key] = ArenaUse(cert['arenas']['enters'])
         info[key] = dict(cert['term'], name=label(w))
         certs[key] = cert
 

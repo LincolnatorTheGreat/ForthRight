@@ -586,16 +586,6 @@ class Checker:
                     if k == 'rotr': r = (32 - r) & 31
                     st.append(K(x << r | x >> (32 - r)))
                 else: st.append(FULL())
-            elif k == 'clz':
-                a = pop()
-                st.append(V(32 - a.hi.bit_length(), 32 - a.lo.bit_length()))
-            elif k == 'depth': st.append(V(0, 0x10000))
-            elif k == 'umdivmod':
-                d = pop(); hi = pop(); lo = pop()
-                need(d, d.lo >= 1, 'divisor must not be 0')
-                need(hi, hi.hi < d.lo, 'um/mod needs the high cell below the divisor, '
-                     'so the quotient fits')
-                st.append(V(0, d.hi - 1)); st.append(FULL())
             elif k == 'select':
                 f = pop(); b = pop(); a = pop()
                 need(f, f.hi <= 1, 'select flag must be 0 or 1')

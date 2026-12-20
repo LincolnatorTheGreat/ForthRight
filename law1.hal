@@ -172,8 +172,8 @@ $1011 $a064 !  $1020 $a068 !  $1011 $a06c !  $1020 $a070 !  $1010 $a074 !
 $1001 $a078 !  $1001 $a07c !  $1010 $a080 !  $1001 $a084 !  $1010 $a088 !
 $9 $a08c !  $1010 $a090 !  $1001 $a094 !  $1001 $a098 !  $1010 $a09c !
 $1020 $a0a0 !  $1010 $a0a4 !  $1020 $a0a8 !
-( opcodes 43 to 51: depth um/mod rotl rotr clz w@ w! c@a+ c!a+ )
-$1001 $a0ac !  $1032 $a0b0 !  $1021 $a0b4 !  $1021 $a0b8 !  $1011 $a0bc !
+( opcodes 43 to 51: depth um/mod rotl rotr clz w@ w! c@a+ c!a+; 43, 44 and 47 are retired: 9, refused )
+$9 $a0ac !  $9 $a0b0 !  $1021 $a0b4 !  $1021 $a0b8 !  $9 $a0bc !
 $1011 $a0c0 !  $1020 $a0c4 !  $1001 $a0c8 !  $1010 $a0cc !
 ( opcodes 52 to 54: @a !a a+ )
 $1001 $a0d0 !  $1010 $a0d4 !  $1010 $a0d8 !

@@ -55,13 +55,11 @@ try:
 except SpecViolation as e:
     assert 'arena underflow' in str(e), e
 
-# ---- Stack effects: pairing, the literal, re-entry, Sd -----------------------
+# ---- Stack effects: pairing, the literal, re-entry --------------------------
 refused(':pp ([ x -- ]) { $3000 Sx } ;', 'switched in: switch it out first')
 refused(':pp ([ -- ]) $3000 % Sx ;', 'needs the arena\'s descriptor cell as a literal')
 refused(':ee ([ -- ]) $3000 Sx $3000 Sx ;  :ff ([ -- ]) $3000 Sx ee $3000 Sx ;',
         'enters the arena at 0x3000, which is already switched in')
-refused(':pp ([ -- ]) $3000 Sx Sd _ $3000 Sx ;', 'Sd while the arena at 0x3000 is switched in')
-refused(':dd ([ -- n ]) Sd ;  :pp ([ -- ]) $3000 Sx dd _ $3000 Sx ;', 'uses Sd while the arena')
 eff = {}
 from stack_check import check as l1a
 assert set(l1a(run(HDR + ':pp ([ x -- ]) { $3000 Sx } $3000 Sx ;'), arenas=eff).values()) == {(1, 0)}
@@ -138,5 +136,5 @@ try:
 except StackLawError as e:
     assert 'already switched in' in str(e), e
 
-print('arenas: Sx in the model; pairing, re-entry and Sd (Stack effects); overflow, underflow '
+print('arenas: Sx in the model; pairing and re-entry (Stack effects); overflow, underflow '
       'and descriptor cells (Value ranges); two-arena moves keep order; certificates')

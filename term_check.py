@@ -170,18 +170,16 @@ def check_word(ops, name, entry, tags, effects, info, obligations, propose=None)
         elif k in ('add', 'sub', 'mul', 'and', 'or', 'xor', 'eq', 'ult', 'slt', 'lsh', 'rsh', 'ash',
                    'rotl', 'rotr'):
             b = pop(); a = pop(); stack.append(fold(k, a, b))
-        elif k in ('inv', 'clz'): stack.append(('op', k, pop(), None))
+        elif k == 'inv': stack.append(('op', k, pop(), None))
         elif k == 'select':
             f = pop(); b = pop(); a = pop()
             stack.append(a if f == C(1) else b if f == C(0) else opq())
-        elif k == 'umdivmod':
-            pop(); pop(); pop(); stack += [opq(), opq()]
         elif k in ('umstar', 'umplus', 'umod'):
             b = pop(); a = pop(); stack += [opq(), opq()]
         elif k in ('fetch', 'cfetch', 'wfetch'): pop(); stack.append(opq())
         elif k in ('store', 'cstore', 'wstore', 'compref', 'note'): pop(); pop()
         elif k in ('toa', 'storea', 'cstorea', 'storeat', 'adda', 'emitc', 'comma', 'complit', 'compchar'): pop()
-        elif k in ('froma', 'fetcha', 'cfetcha', 'fetchat', 'key', 'sysvars', 'defn', 'addr', 'depth'):
+        elif k in ('froma', 'fetcha', 'cfetcha', 'fetchat', 'key', 'sysvars', 'defn', 'addr'):
             stack.append(opq())
         elif k == 'ret':
             break

@@ -7,7 +7,7 @@ from stack_check import StackLawError
 from hal_model import HAL, run, SpecViolation
 
 OPS = ['"', '_', '%', 'O', 'Sn', '+', '-', 'N*', 'L&', 'L|', 'L^', 'L~', '=', '<', 'Nm', 'Nc',
-       '$1 ', '$2 ', '{}', '{Sr}', '$3 $2 $1 C?', '{ " } _ ', 'Sd', 'Lz', 'Ll']
+       '$1 ', '$2 ', '{}', '{Sr}', '$3 $2 $1 C?', '{ " } _ ', 'Ll']
 random.seed(11)
 n_ok = n_exact = n_rej = 0
 for t in range(3000):
