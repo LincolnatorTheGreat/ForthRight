@@ -130,3 +130,39 @@ def law3_result(raw):
     assert ob[0] <= OBL_MAX, 'more obligations than a case reads back'
     obl = [tuple(ob[1 + 4 * i: 5 + 4 * i]) for i in range(ob[0])]
     return words, obl, (err, err_word if err else None)
+
+
+# ---- the walker core: walker.fs with decl.fs and arcs.fs ----------------------------
+_wk = None
+
+
+def walker_system():
+    global _wk
+    if _wk is None:
+        import walker_harness as WH
+        WH.system()
+        _wk = (WH._sys, entry_of(WH._sys, 'wk-native'))
+    return _wk
+
+
+def walker_case(prog_model, effects):
+    import walker_harness as WH
+    end = WH.rd(prog_model, SYSVARS + 8)
+    log = bytes(prog_model.mem[LOG_LO:end])
+    loads = [(WH.BUF, log)]
+    for k, e in effects.items():
+        if e == DIVERGES: loads += [(WH.ST + 4 * k, word32(2)), (WH.IN + 4 * k, word32(e.need)), (WH.OUT + 4 * k, word32(0))]
+        else: loads += [(WH.ST + 4 * k, word32(1)), (WH.IN + 4 * k, word32(e[0])), (WH.OUT + 4 * k, word32(e[1]))]
+    n = WH.rd(prog_model, SYSVARS + 12)
+    return Case([len(log) // 4], loads, [(WH.SUM, 16 * n)])
+
+
+def walker_result(raw, effects):
+    """-> ((err, err_word or None), {def number: summary}), as walker_harness.walk."""
+    import walker_harness as WH
+    stack, (cells,) = raw
+    ew, err, derr = stack
+    assert derr == 0, ('the declaration table refused this program', derr)
+    get = lambda a: cells[(a - WH.SUM) // 4]
+    sums = {k: WH.summary(get, k, e[1]) for k, e in effects.items() if e != DIVERGES and e[1] <= 4}
+    return (err, ew if err else None), sums

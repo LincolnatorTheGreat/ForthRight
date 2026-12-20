@@ -145,6 +145,11 @@ def check(cases, results, rng):
         where = (op, x, y, z, w, f)
         if op == 'join':
             for v in samples(x, rng) + samples(y, rng): assert member(v, z), ('join misses', v, where)
+            # and it is the smallest arc that holds both (alignment aside)
+            def holds(c, a): return subset((a[0], a[1], 0), (c[0], c[1], 0))
+            best = min(((c[1] - c[0]) & M) for c in [x, y, (x[0], y[1]), (y[0], x[1]), (0, M)]
+                       if holds(c, x) and holds(c, y))
+            assert ((z[1] - z[0]) & M) == best, ('join is not the smallest arc', best, where)
             continue
         if op == 'meet':
             small = size(*x) <= 64 and size(*y) <= 64
@@ -153,6 +158,15 @@ def check(cases, results, rng):
             else:
                 for v in common: assert member(v, z), ('meet misses', v, where)
             if small and not common: assert f, ('meet should be empty', where)
+            if small and common and x[2] == 0 and y[2] == 0:       # one piece: exactly it; two: the smaller arc
+                cs = set(common)
+                starts = [v for v in cs if (v - 1) & M not in cs]
+                if len(starts) == 1:
+                    want = (starts[0], (starts[0] + len(cs) - 1) & M)
+                else:
+                    want = min([x, y], key=lambda a: (a[1] - a[0]) & M)[:2]
+                assert (z[0], z[1]) == want, ('meet is not exact', want, where)
+                counts['  exact meet'] = counts.get('  exact meet', 0) + 1
             continue
         if op == 'keeps':
             want = subset(x, y)

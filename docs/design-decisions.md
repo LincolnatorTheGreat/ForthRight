@@ -556,3 +556,9 @@ Today the Python model plays the seed and the HAL translator.
 - decl_table.py and decl.fs parse `[ … ]` formulas into one interned term store and agree cell for cell (crosscheck_decl, with formulas generated); new errors 21–25, code 20 retired.
 - law1.hal (and its mirror) counts a formula as one item.
 - Every checker refuses formulas with a message naming Law 8 (term_check.py, law3.fs error 17, range_check.py): formula use is substitution, which comes with the proof kernel.
+
+## 2026-12-20: The walker core, built
+
+- walker.fs: Value ranges on nodes with ranges (hash interning, the trail, facts with `and`/`or`, back-narrowing, constants from single-value ranges), cross-checked against the frozen range_check.py by regression, soundness (model runs) and precision; natively too. Five kinds of correct code the old Law 4 refuses are now accepted. Its own words pass Laws 1–4.
+- Two bugs found by the oracles: arcs.fs's join (sound, never precise: test_arcs now checks exactness), and swapped operands for u/mod (caught by a model run).
+- Next: Law 3 folded in, then memory, arenas, inline parts (walker-design §7).

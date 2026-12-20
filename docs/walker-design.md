@@ -59,7 +59,8 @@ Reads, as law3.fs: the emission log, Law 1's results, the declaration table (con
 ## 7. Order of work
 
 1. `arcs.fs`, tested against exact arithmetic. **Done** (§8).
-2. ← next: Nodes with ranges, the trail, facts, narrowing; straight-line words and U. Cross-checked against range_check.py on words without parts or memory.
+2. Nodes with ranges, the trail, facts, narrowing; straight-line words and U. **Done** (§10).
+2b. ← next
 3. Law 3 folded in (law3.fs retired; its cross-checks move to the walker).
 4. Memory rules, A, arenas.
 5. Inline parts with the branch stack.
@@ -90,3 +91,18 @@ About 42,000 cases over eight seeds pass. arcs.fs's own 149 words pass Laws 1–
 5. **Inline-part frames:** a call pushes a join frame; a tail jump replaces the current frame (CASE arms); a U inside a part saves the stack, trail mark and arena top, walks the jump side, restores; at the join a slot keeps its node if every exit has it, and the deeper stack, A and the memory map get the join of their exit ranges.
 6. **Falls out:** Law 3's rec N obligations are discharged at each call site; algebraic identities (`x 0 +`, `x 1 *`, `x -1 and`) return x's node.
 7. **Formulas use the term store** (decl-table.md §13): the walker's nodes have the same `tag a b` layout, plus range cells. **Using a formula is substitution, which belongs to the proof kernel library: formula use comes with Law 8.** Until then the table parses and stores formulas, and the walker answers "needs Law 8" for one rather than ignoring it.
+
+## 10. The core, built (2026-12-20): walker.fs
+
+Value ranges over one pass per word, on nodes that carry their ranges (arcs.fs): hash interning with generation stamps and refresh on hit; the trail; facts on each side of a U (`=`, `<`, signed `<`, `and` nonzero, `or` zero, a test against 0 as a negation), narrowing back through `x + c`, `x - c`, `c - x` and invert; constants from any single-value range; algebraic identities; calls checked against contracts and replaced by callee summaries; loops checked against their invariant at the jump back; output rules at every exit; A, `a:keep`. Refused with their own codes until their step: arenas (41), inline parts (42), formulas (39, Law 8).
+
+**The jump side of a U never changes the stack:** it narrows ranges on the trail, checks the jump, and records an exit from the callee's summary; then the trail is undone. No saved stack copies.
+
+**Tests:**
+- `test_walker.py` (quick): 24 hand cases, each also run through the frozen range_check.py. Five are correct code the old Law 4 refuses: a wrapping range, subtraction below zero, one node built twice (a guard on `x 1 +` proves the later `x 1 +`), `and` facts, and `or` facts on a U's jump side. The walker's own 552 reachable words pass Laws 1–4 (441 stores left for Law 5).
+- `crosscheck_walker.py` (full) and `native_walker.py` (full, under QEMU): random programs, expressions with every value precondition and guards (combined flags among them), plus loops with invariants that hold or break. Three oracles: **regression** (whatever range_check.py accepts, the walker accepts), **soundness** (accepted words run in the model on inputs meeting their contracts, never breaking a value rule, results inside the walker's range), **precision** (output ranges never wider than the old ones). About 1,700 programs and 8,000 model runs over seven seeds here.
+
+**Found on the way:**
+- **arcs.fs's join was sound but useless:** it compared widths with its operands swapped and always answered "any value". test_arcs only checked that a join holds both arcs, so it passed. Fixed, and test_arcs now checks that join and meet are the *smallest* arcs (exact), not only sound.
+- **The walker's um* / um+ / u/mod loaded dividend and divisor the wrong way round,** so it checked the dividend for zero. The model run caught it in the first 40 cases: the soundness oracle doing its job.
+- Name clashes again (`slot`, `rslot`, `a-tag`, `after`, `walk`), all renamed in walker.fs.

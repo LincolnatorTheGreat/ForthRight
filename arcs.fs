@@ -135,7 +135,7 @@
 : both-in? ([ lo hi -- f ]) c-hi ! c-lo !  ax-lo @ ax-hi @ in-c?  ay-lo @ ay-hi @ in-c? and ;
 ( Z: the smallest of X, Y, X.lo..Y.hi and Y.lo..X.hi that holds both )
 0 VARIABLE b-lo   0 VARIABLE b-hi
-: try-c    ([ lo hi -- ]) over over both-in? IF over over ar-w b-hi @ b-lo @ ar-w u< IF b-hi ! b-lo ! ELSE drop drop THEN
+: try-c    ([ lo hi -- ]) over over both-in? IF over over ar-w b-lo @ b-hi @ ar-w u< IF b-hi ! b-lo ! ELSE drop drop THEN
    ELSE drop drop THEN ;
 : ar-join  ([ -- ]) 0 b-lo ! -1 b-hi !
    ax-lo @ ax-hi @ try-c  ay-lo @ ay-hi @ try-c  ax-lo @ ay-hi @ try-c  ay-lo @ ax-hi @ try-c
