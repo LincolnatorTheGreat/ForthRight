@@ -148,7 +148,7 @@ Steps 2 and 3 replace the step 4 that was paused. Step 6 is where arenas become 
 
 ## 11. Open questions
 
-1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Options: keep law1.hal; a small Stack effects check in HALforth; or accept the Python check for the first build only.
+1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
 3. **Fetches inside a stack's region** through a computed address: refuse them, or read the stack window when the offset is known?
 4. **How much of a callee's memory writes the summary records:** one bit first, then regions, then exact footprints with Memory safety?
