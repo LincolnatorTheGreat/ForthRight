@@ -16,7 +16,7 @@ import time
 
 QUICK = ['test_hal_model', 'test_stack_check', 'test_depth_check', 'test_term_check',
          'test_range_check', 'test_emission_log', 'test_merkle', 'test_stageA',
-         'test_stageB', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena']
+         'test_stageB', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv']
 FULL = ['crosscheck_law1', 'crosscheck_law2', 'crosscheck_decl', 'crosscheck_parts', 'fuzz_stack_check', 'fuzz_depth_check',
         'fuzz_term_check', 'fuzz_range_check']
 

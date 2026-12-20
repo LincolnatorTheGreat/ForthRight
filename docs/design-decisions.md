@@ -459,3 +459,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
   - **Planned showcase:** the language's landing page, served and rendered by Forthright.
 - **Held for later** (from the 2026-12-19 review): device regions, ring-buffer queues and interrupt masking; no `THROW`; read-only regions derived from footprints; a red-team run on arenas.
 - **The on-target translator is written in HAL (2026-12-19).** It is portable, checked by the laws like any program, and proven once. Per port, only the **emitter table** remains trusted: machine-instruction templates for each HAL operation, each proven against the CPU's formal model (Sail for RISC-V). The table is the single source both for the Python cross-emitter (step 1: native images for QEMU) and for the HAL translator (step 3), which the cross-emitter compiles once to bootstrap.
+
+### RISC-V step 1 built (2026-12-19, riscv-port.md)
+- **The emitter table, a self-contained RV32IM assembler (checked against llvm-mc), and bare-metal images for QEMU `virt`.** Native runs match the model on every operation, on random programs, on arenas, and on law1.hal itself.
+- **HAL addresses are kept abstract through a base register (x9),** so programs and declarations need no relocation.

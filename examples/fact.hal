@@ -1,0 +1,3 @@
+( factorial, recursive, with its witnesses )
+:oo ([ a -- a ]) _ #1 ;
+:fa ([ n:..12 -- n! | rec 13 dec 1 ]) " Uoo " #1 - fa N* ;
