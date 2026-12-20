@@ -68,7 +68,7 @@ def build():
 def image(data):
     """An ELF whose driver calls `tm` on `data` (bytes) at INPUT_AT."""
     h, body = build()
-    code, _ = assemble(rv_emit.driver_text(h.table['tm'], [len(data)]) + '\n' + body, rv_emit.CODE_AT)
+    code, _ = assemble(rv_emit.driver_text(h.table['tm'], [MAIN_CODE, len(data)]) + '\n' + body, rv_emit.CODE_AT)
     assert rv_emit.CODE_AT + len(code) <= MAIN_CODE, 'the translator has grown into main code'
     return rv_batch.elf([(rv_emit.CODE_AT, code), (rv_emit.MEM_AT, bytes(MEMSIZE)), (INPUT_AT, data or b'\0')])
 
@@ -147,3 +147,45 @@ def compare_system(text, h=None):
         return 'data differs at %#x: model %#x, native %#x' % (a, mv, nv), n, h, dt
     if stack(h) != n.stack: return 'stacks differ: model %s, native %s' % (stack(h), n.stack), n, h, dt
     return None, n, h, dt
+
+
+GEN2_DRIVER = 0x800E0000
+GEN2_CODE = 0x80080000
+
+
+def self_built():
+    """The translator translating its own source natively -> (its code at MAIN_CODE,
+    the cross-emitter's code for the same source at MAIN_CODE, entry of tm there)."""
+    h, _ = build()
+    n = translate(''.join(open(f).read() for f in SRC))
+    assert n.err == 0, n.out
+    ref, labels = assemble(rv_emit.code_text(h), MAIN_CODE)
+    return n.code[MAIN_CODE - rv_emit.CODE_AT:MAIN_CODE - rv_emit.CODE_AT + len(ref)], ref, labels['w_%x' % h.table['tm']]
+
+
+def translate_gen2(text, gen2=None):
+    """`text` translated by the self-built translator, running where it was built
+    (MAIN_CODE), with nothing else in code space, its own main code at GEN2_CODE.
+    -> (Native, code it emitted)."""
+    code, ref, tm = gen2 or self_built()
+    data = text.encode('latin-1')
+    drv, _ = assemble(rv_emit.driver_text(tm, [GEN2_CODE, len(data)]) + '\n' + rv_emit.RUNTIME, GEN2_DRIVER,
+                      symbols={'w_%x' % tm: tm})
+    img = rv_batch.elf([(GEN2_DRIVER, drv), (MAIN_CODE, code), (rv_emit.MEM_AT, bytes(MEMSIZE)), (INPUT_AT, data or b'\0')])
+    fd, path = tempfile.mkstemp(suffix='.elf'); os.close(fd)
+    dump = path + '.mem'
+    try:
+        open(path, 'wb').write(img)
+        os.environ['RVEMU_DUMP'] = dump
+        out, status = rvc.run_elf(path)
+        whole = open(dump, 'rb').read()
+    finally:
+        os.environ.pop('RVEMU_DUMP', None)
+        for p in (path, dump):
+            if os.path.exists(p): os.unlink(p)
+    mem = whole[0x100000:]
+    rd = lambda a: int.from_bytes(mem[a:a + 4], 'little')
+    log = mem[LOG_LO:rd(SYSVARS + 8)]
+    emitted = whole[GEN2_CODE - rv_emit.CODE_AT:rd(0xC0008) - rv_emit.CODE_AT]
+    err = int(out.split()[0][1:], 16) if out.startswith('E') else 0
+    return Native(err, None, log, mem[:LOG_LO], out, whole[:0x100000], mem), emitted

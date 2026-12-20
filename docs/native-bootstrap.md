@@ -51,9 +51,11 @@ What each piece is, in machine terms:
   - The emission log, data memory (apart from code addresses) and the stack equal the model's. That's `test_tr_native.py`, in the quick suite, with 30 error cases agreeing by code.
 - **The native suites build their systems on the target** (`native.build_native`). native_law2, native_law3 and native_walker no longer need the Python model's build. Their shard 0 still checks native == model, with the model as the oracle. `NATIVE_FROM_MODEL=1` uses the model's build instead.
 - **A change the native build showed was needed:** ForthRight's `[']` compiled a word's address as a plain literal. That put a port-specific number into the emission log, so a word's hash would have differed per CPU. `Tr` gained kind 3: a word's address, logged as a reference, like `'c`. `[']` now uses it.
-- **Next:**
-  - step 4, the fixed point: tr.hal translating itself;
-  - step 5, the hex seed.
+- **Step 4 done: the fixed point.**
+  - The native translator, translating tr-rv32.hal + tr.hal, gives exactly the cross-emitter's code for them: 35,824 bytes, every word equal.
+  - That self-built translator was run alone in code space, with the cross-emitted one absent. It translated itself again (identical, relocated) and built the whole walker system with the same emission log.
+  - `tm` now takes the main code's address, so a translator can build its successor somewhere else.
+- **Next: step 5, the seed.** A minimal translator in hand-written machine code. With it, the cross-emitter is no longer needed for even the first build.
 
 ## 5. Decisions taken (reversible)
 
