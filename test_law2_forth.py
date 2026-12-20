@@ -30,7 +30,7 @@ print('law2.fs: %d words (+ %d helpers) pass Laws 1-3 on themselves; every word 
       'running the checker needs at most %d data-stack and %d return-stack cells'
       % (len(named), len([w for w in mine if w['num'] >= first]) - len(named), top['law2'][0], top['law2'][1]))
 # spot checks against Python
-for src in [':ss " N* ; :qq $1 $2 ss _ _ ;', ':oo _ $1 ;  :ff ([ n -- n! | rec 13 ]) " Uoo " $1 - ff N* ;', ':tt { Sr } + ;']:
+for src in [':ss " N* ; :qq $00000001 $00000002 ss _ _ ;', ':oo _ $00000001 ;  :ff ([ n -- n! | rec 13 ]) " Uoo " $00000001 - ff N* ;', ':tt { Sr } + ;']:
     hp = run(src); p = from_log(hp)
     fo, err = forth_law2(hp, l1(p))
     assert err == (0, None) and {k: fo[k] for k in l2(p)} == l2(p)

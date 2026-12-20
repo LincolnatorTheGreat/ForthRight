@@ -8,6 +8,7 @@
 4. law1.hal, the HAL Law 1 checker, run natively on real programs: the same
    results as in the model.
 """
+from hal_model import hx
 import os as _os, sys as _sys, random, subprocess, tempfile, shutil
 _HERE = _os.path.dirname(_os.path.abspath(__file__)); _sys.path.insert(0, _HERE)
 from hal_model import run, stack, HAL, DATA_LO, DATA_HI, SpecViolation, OPCODES
@@ -84,7 +85,7 @@ for _ in range(12):
     same(':tt N/ ;', 'tt', [val(), val() | 1]); n_ops += 1
     same(':tt C? ;', 'tt', [val(), val(), rng.randrange(2)]); n_ops += 1
     a = 0x2000 + 4 * rng.randrange(64); v = val()
-    same(':tt ! ;', 'tt', [v, a]); same(':tt $%x $%x ! $%x @ ;' % (v & 0xfff, a, a), 'tt', [])
+    same(':tt ! ;', 'tt', [v, a]); same(':tt %s %s ! %s @ ;' % hx(v & 0xfff, a, a), 'tt', [])
     same(':tt MB ;', 'tt', [v, a + rng.randrange(4)]); same(':tt Mb ;', 'tt', [a + 1])
     same(':tt MW ;', 'tt', [v, a + 2]); same(':tt Mw ;', 'tt', [a + 2])
     same(':tt A> A@ A@ A< ;', 'tt', [a]); same(':tt A> A! A! A< ;', 'tt', [v, v ^ 5, a])
@@ -93,13 +94,13 @@ for _ in range(12):
     n_ops += 14
 
 # ---- 3. random programs ---------------------------------------------------------
-PURE = ['" N*', '$%x +', '$%x L^', '$%x L&', '" Ll', '%% -', 'O +', '" Nm +', '$3 Lr', '$1 L| N/ +',
-        '$%x $2000 ! $2000 @ +', '{ $5 Sr + } +']
+PURE = ['" N*', '%s +', '%s L^', '%s L&', '" Ll', '%% -', 'O +', '" Nm +', '$00000003 Lr', '$00000001 L| N/ +',
+        '%s $00002000 ! $00002000 @ +', '{ $00000005 Sr + } +']
 def body(defined):
     out = []
     for _ in range(rng.randint(1, 5)):
         p = rng.choice(PURE + (defined * 2 if defined else []))
-        out.append(p % rng.getrandbits(12) if '%x' in p else p.replace('%%', '%'))
+        out.append(p % hx(rng.getrandbits(12)) if '%s' in p else p.replace('%%', '%'))
     return ' '.join(out)
 
 progs = 0
@@ -110,7 +111,7 @@ for trial in range(120):
         b = body(defined)
         words.append(':%s ([ a b -- a c ]) %s ;' % (nm, b) if False else ':%s %s ;' % (nm, b))
         defined.append(nm)
-    loop = ':dd _ ;  :lp ([ x n -- x | dec 1 ]) " Udd { %s } $1 - Jlp ;' % rng.choice(defined).replace('g', 'g')
+    loop = ':dd _ ;  :lp ([ x n -- x | dec 1 ]) " Udd { %s } $00000001 - Jlp ;' % rng.choice(defined).replace('g', 'g')
     src = '  '.join(words)
     ins = [val(), rng.randrange(6)]
     try:
@@ -121,8 +122,8 @@ for trial in range(120):
     progs += 1
 
 # arenas natively: push three items through Sx, move them, pop them
-ARENA = ('$2040 $3000 !  $2140 $3004 !  :pp { $3000 Sx } $3000 Sx ;  :oy $3004 Sx { $3004 Sx } ;'
-         '  :mv $3000 Sx { { { $3000 Sx $3004 Sx } } } $3004 Sx ;  :go $1 pp $2 pp $3 pp mv oy oy oy ;')
+ARENA = ('$00002040 $00003000 !  $00002140 $00003004 !  :pp { $00003000 Sx } $00003000 Sx ;  :oy $00003004 Sx { $00003004 Sx } ;'
+         '  :mv $00003000 Sx { { { $00003000 Sx $00003004 Sx } } } $00003004 Sx ;  :go $00000001 pp $00000002 pp $00000003 pp mv oy oy oy ;')
 assert same(ARENA, 'go', []) == [3, 2, 1]
 
 # ---- 4. law1.hal, natively ---------------------------------------------------------
@@ -142,7 +143,7 @@ def law1_model(src):
     words, err = L.hal_check(src)
     return words, err[0]
 
-samples = [':sq " N* ;  :qq sq sq ;', ':dd _ ;  :lp ([ x n -- x | dec 1 ]) " Udd { " N* } $1 - Jlp ;',
+samples = [':sq " N* ;  :qq sq sq ;', ':dd _ ;  :lp ([ x n -- x | dec 1 ]) " Udd { " N* } $00000001 - Jlp ;',
            ':aa + ;  :bb aa aa ;', ':xx " ;  :yy Uxx ;', ':ff ([ -- | forever ]) Jff ;']
 for s in samples:
     nat, nerr, m = law1_native(s)

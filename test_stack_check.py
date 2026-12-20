@@ -18,50 +18,50 @@ eff(':ss " N* ;', 'ss', (1, 1))
 eff(':tt { Sr } + ;', 'tt', (1, 1))          # ( b -- 2b ): only the top item is used
 eff(':mm O O % < C? ;', 'mm', (2, 1))
 eff(':zz ;', 'zz', (0, 0))
-eff(':kk $1 $2 ;', 'kk', (0, 2))
-eff(':qq $1 $2 $3 + + + ;', 'qq', (1, 1))
+eff(':kk $00000001 $00000002 ;', 'kk', (0, 2))
+eff(':qq $00000001 $00000002 $00000003 + + + ;', 'qq', (1, 1))
 eff(':ss " N* ; :qq ss ss ;', 'qq', (1, 1))
 
 # ---- every example program from the HAL tests passes --------------------
-ab = ':nn $0 % - ;  :aa " $80000000 L& $0 = Unn ; '
+ab = ':nn $00000000 % - ;  :aa " $80000000 L& $00000000 = Unn ; '
 eff(ab, 'aa', (1, 1))
-iet = ':rr $64 + ;  :ee $1 L> Jrr ;  :ww " $1 L& Uee $3 N* Jrr ; '
+iet = ':rr $00000064 + ;  :ee $00000001 L> Jrr ;  :ww " $00000001 L& Uee $00000003 N* Jrr ; '
 eff(iet, 'ww', (1, 1))
-fact = ':dd _ ;  :gg " Udd " { N* } $1 - Jgg ;  :ff $1 % Jgg ; '
+fact = ':dd _ ;  :gg " Udd " { N* } $00000001 - Jgg ;  :ff $00000001 % Jgg ; '
 eff(fact, 'gg', (2, 1));  eff(fact, 'ff', (1, 1))
-sm = ':dd _ ;  :uu " Udd " { + } $1 - Juu ;  :ss $0 % Juu ; '
+sm = ':dd _ ;  :uu " Udd " { + } $00000001 - Juu ;  :ss $00000000 % Juu ; '
 eff(sm, 'ss', (1, 1))
-cp = ':xx _ _ ;  :ll " Uxx $1 - % " @ A! $4 + % Jll ;  :cc % A> Jll ; '
+cp = ':xx _ _ ;  :ll " Uxx $00000001 - % " @ A! $00000004 + % Jll ;  :cc % A> Jll ; '
 eff(cp, 'll', (2, 0));  eff(cp, 'cc', (3, 0))
-eff('B :rr $64 + ; :ee $1 L> Jrr ; :ww " $1 L& Uee $3 N* Jrr ; E', 'ww', (1, 1))
+eff('B :rr $00000064 + ; :ee $00000001 L> Jrr ; :ww " $00000001 L& Uee $00000003 N* Jrr ; E', 'ww', (1, 1))
 
 # ---- declared effects (ordinary Forth stack comments) are checked -----
 eff(':ss ([ n -- n2 ]) " N* ;', 'ss', (1, 1))
 eff(':pp ([ a b -- a b ]) ;', 'pp', (2, 2))          # wider declared input is fine
 bad(':ss ([ n -- n n ]) " N* ;', 'declared ( 1 -- 2 ) but body does ( 1 -- 1 )')
-bad(':ss ([ -- ]) _ $1 ;', 'needs 1 input')
+bad(':ss ([ -- ]) _ $00000001 ;', 'needs 1 input')
 bad(':ss ([ -- n ]) " N* ;', 'declared ( 0 -- 1 )')
 
 # ---- non-tail recursion needs a declared effect ----------------------
-rf = ':oo _ $1 ;  :ff ([ n -- n! ]) " Uoo " $1 - ff N* ; '
+rf = ':oo _ $00000001 ;  :ff ([ n -- n! ]) " Uoo " $00000001 - ff N* ; '
 eff(rf, 'ff', (1, 1))
-assert stack(run(rf + '$5 ff')) == [120]
-bad(':oo _ $1 ;  :ff " Uoo " $1 - ff N* ;', 'needs a declared stack effect')
+assert stack(run(rf + '$00000005 ff')) == [120]
+bad(':oo _ $00000001 ;  :ff " Uoo " $00000001 - ff N* ;', 'needs a declared stack effect')
 
 # ---- violations ----------------------------------------------------------
-bad(':dd _ ;  :xx " Udd $1 ;', 'paths leave different stack depths')
+bad(':dd _ ;  :xx " Udd $00000001 ;', 'paths leave different stack depths')
 bad(':ll " Jll ;', 'loop changes the stack depth by +1')
 bad(':ll _ Jll ;', 'loop changes the stack depth by -1')
 bad(':ss " N* ; :xx \'ss X ;', "'X'")
-bad(':dd _ ;  :gg " Udd " { N* } $1 - " Jgg ;', 'loop changes the stack depth by +1')
+bad(':dd _ ;  :gg " Udd " { N* } $00000001 - " Jgg ;', 'loop changes the stack depth by +1')
 
 # ---- endless loops are recognised, not rejected -------------------------
 eff(':ll Ik Ie Jll ;', 'll', DIVERGES)                 # echo forever: ( -- never returns )
-eff(':ll Ik Ie Jll ;  :mm $1 ll ;', 'mm', DIVERGES)      # calling it never returns either
+eff(':ll Ik Ie Jll ;  :mm $00000001 ll ;', 'mm', DIVERGES)      # calling it never returns either
 bad(':ll Ik Jll ;', 'loop changes the stack depth by +1')
 
 # ---- code built at run time is checked too (it's in code space) -------
-h, e = check_source('Td $7 Tl $22 Th $4e Th $2a Th $3b Th')
+h, e = check_source('Td $00000007 Tl $00000022 Th $0000004N Th $0000002J Th $0000003K Th')
 assert list(e.values()) == [(0, 1)], e
 # a run-time-built word that is broken is caught as well
 print('all stack-law tests passed')

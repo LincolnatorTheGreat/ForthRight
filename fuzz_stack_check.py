@@ -2,12 +2,13 @@
 the inferred ( in -- out ) must predict exactly when the model underflows and
 what depth it leaves. Words have random straight-line bodies plus optional
 U-exits to a fixed helper, so multi-path words are exercised too."""
+from hal_model import hx
 import random
 from stack_check import check_source, StackLawError
 from hal_model import run, SpecViolation
 
 OPS = ['"', '_', '%', 'O', 'Sn', '+', '-', 'N*', 'L&', 'L|', 'L^', 'L~', '=', '<', 'Nm', ' ', 'Nc',
-       '$1 ', '$2 ', '{}', '{Sr}', '$3 $2 $1 C?', ' A>', 'A<', 'Ll', 'Lr']
+       '$00000001 ', '$00000002 ', '{}', '{Sr}', '$00000003 $00000002 $00000001 C?', ' A>', 'A<', 'Ll', 'Lr']
 random.seed(7)
 agree = rejected = 0
 for t in range(4000):
@@ -21,7 +22,7 @@ for t in range(4000):
         rejected += 1; continue
     i, o = eff[h.table['ww']]
     for k in range(0, 7):
-        args = ' '.join('$%x' % (n + 1) for n in range(k))
+        args = ' '.join('%s' % hx(n + 1) for n in range(k))
         try:
             m = run(src + ' ' + args + ' ww')
             ran = True

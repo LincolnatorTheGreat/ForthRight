@@ -1,5 +1,6 @@
 """Run the HAL-written Law 1 checker (law1.hal, draft 1) inside the HAL model,
 on the emission log of a program, and read back its results."""
+from hal_model import hx
 import os as _os
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 from hal_model import HAL, run, LOG_LO, SYSVARS
@@ -28,7 +29,7 @@ def hal_check_log(prog_model):
     log = bytes(prog_model.mem[LOG_LO:end])
     h = checker()
     h.mem[BUF:BUF + len(log)] = log
-    h.inp += ' $%x $%x rr' % (BUF, len(log) // 4); h.translate_all()
+    h.inp += ' %s %s rr' % hx(BUF, len(log) // 4); h.translate_all()
     ndefs = rd(prog_model, SYSVARS + 12)
     words = {}
     for n in range(ndefs):

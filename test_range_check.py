@@ -38,18 +38,18 @@ def bad(src, frag):
 # shifts
 bad(':ss ([ x u -- y ]) L< ;', 'shift amount')
 ok(':ss ([ x u:..31 -- y ]) L< ;')
-ok(':ss ([ x u -- y ]) $1f L& L< ;')                        # masking proves it
-bad(':ss ([ x u:..31 -- y ]) L< ; :dd ([ x -- y ]) $20 ss ;', 'calls ss with argument 1 = 32')
-ok(':ss ([ x u:..31 -- y ]) L< ; :dd ([ x -- y ]) $1f ss ;')
+ok(':ss ([ x u -- y ]) $0000001O L& L< ;')                        # masking proves it
+bad(':ss ([ x u:..31 -- y ]) L< ; :dd ([ x -- y ]) $00000020 ss ;', 'calls ss with argument 1 = 32')
+ok(':ss ([ x u:..31 -- y ]) L< ; :dd ([ x -- y ]) $0000001O ss ;')
 # guards refine values on each side of U
-bad(':zz ([ x u -- y ]) _ ; :ss ([ x u -- y ]) " $21 < Uzz L< ;', 'may be 0..32')
-ok(':zz ([ x u -- y ]) _ ; :ss ([ x u -- y ]) " $20 < Uzz L< ;')
-ok(':zz ([ x u -- y ]) _ ; :ss ([ x u -- y ]) $1f O < $0 = Uzz L< ;')   # (31 < u) == 0
+bad(':zz ([ x u -- y ]) _ ; :ss ([ x u -- y ]) " $00000021 < Uzz L< ;', 'may be 0..32')
+ok(':zz ([ x u -- y ]) _ ; :ss ([ x u -- y ]) " $00000020 < Uzz L< ;')
+ok(':zz ([ x u -- y ]) _ ; :ss ([ x u -- y ]) $0000001O O < $00000000 = Uzz L< ;')   # (31 < u) == 0
 # divide
 bad(':qq ([ a b -- r q ]) N/ ;', 'divisor')
 ok(':qq ([ a b:1.. -- r q ]) N/ ;')
 ok(':zz ([ a b -- r q ]) ; :qq ([ a b -- r q ]) " Uzz N/ ;')
-ok(':qq ([ a b -- r q ]) $1 L| N/ ;')
+ok(':qq ([ a b -- r q ]) $00000001 L| N/ ;')
 # select
 bad(':mm ([ a b f -- x ]) C? ;', 'select')
 ok(':mm ([ a b -- x ]) O O < C? ;')
@@ -58,25 +58,25 @@ ok(':mm ([ a b f:..1 -- x ]) C? ;')
 # alignment
 bad(':ff ([ a -- n ]) @ ;', 'multiple of 4')
 ok(':ff ([ a:cell -- n ]) @ ;')
-ok(':ff ([ i -- n ]) $4 N* $1000 + @ ;')
-bad(':ff ([ i -- n ]) $1001 + @ ;', 'multiple')
+ok(':ff ([ i -- n ]) $00000004 N* $00001000 + @ ;')
+bad(':ff ([ i -- n ]) $00001001 + @ ;', 'multiple')
 ok(':ff ([ a:cell -- b ]) A> A@ _ A@ _ A< ;')                   # A stays aligned through F
-bad(':ff ([ a -- ]) A> A@ _ A< $1 + A> A@ _ ;', 'F needs A')
+bad(':ff ([ a -- ]) A> A@ _ A< $00000001 + A> A@ _ ;', 'F needs A')
 # loops: the word's own contract is its invariant
-bad(':xx ([ m n -- ]) _ _ ; :ll ([ m:..10 n -- ]) " Uxx $1 - % $2 N* % Jll ;', 'at the jump back')
-ok(':xx ([ m n -- ]) _ _ ; :ll ([ m:..10 n -- ]) " Uxx $1 - % $1 L> % Jll ;')
+bad(':xx ([ m n -- ]) _ _ ; :ll ([ m:..10 n -- ]) " Uxx $00000001 - % $00000002 N* % Jll ;', 'at the jump back')
+ok(':xx ([ m n -- ]) _ _ ; :ll ([ m:..10 n -- ]) " Uxx $00000001 - % $00000001 L> % Jll ;')
 # ... or written by witness.py from the values the loop is entered with
-ok(':xx ([ a n -- ]) _ _ ; :ll ([ a n -- ]) " Uxx $1 - % " @ _ $4 + % Jll ; :mm ([ -- ]) $2000 $8 ll ;')
-bad(':xx ([ a n -- ]) _ _ ; :ll ([ a n -- ]) " Uxx $1 - % " @ _ $2 + % Jll ; :mm ([ -- ]) $2000 $8 ll ;',
+ok(':xx ([ a n -- ]) _ _ ; :ll ([ a n -- ]) " Uxx $00000001 - % " @ _ $00000004 + % Jll ; :mm ([ -- ]) $00002000 $00000008 ll ;')
+bad(':xx ([ a n -- ]) _ _ ; :ll ([ a n -- ]) " Uxx $00000001 - % " @ _ $00000002 + % Jll ; :mm ([ -- ]) $00002000 $00000008 ll ;',
     'll: @ address')                    # no invariant holds: the tool writes none, the checker refuses
 # with no witness written in, the checker alone refuses the loop: it doesn't infer
-try: _check_source(':xx ([ a n -- ]) _ _ ; :ll ([ a n -- | dec 1 ]) " Uxx $1 - % " @ _ $4 + % Jll ; :mm ([ -- ]) $2000 $8 ll ;'); raise AssertionError
+try: _check_source(':xx ([ a n -- ]) _ _ ; :ll ([ a n -- | dec 1 ]) " Uxx $00000001 - % " @ _ $00000004 + % Jll ; :mm ([ -- ]) $00002000 $00000008 ll ;'); raise AssertionError
 except RangeLawError as e: assert 'll: @ address' in str(e), e
-assert witnessed(':xx _ _ ; :ll ([ a n -- ]) " Uxx $1 - % " @ _ $4 + % Jll ; :mm ([ -- ]) $2000 $8 ll ;') == \
-    ':xx _ _ ; :ll ([ a:cell n -- | dec 1 ]) " Uxx $1 - % " @ _ $4 + % Jll ; :mm ([ -- ]) $2000 $8 ll ;'
+assert witnessed(':xx _ _ ; :ll ([ a n -- ]) " Uxx $00000001 - % " @ _ $00000004 + % Jll ; :mm ([ -- ]) $00002000 $00000008 ll ;') == \
+    ':xx _ _ ; :ll ([ a:cell n -- | dec 1 ]) " Uxx $00000001 - % " @ _ $00000004 + % Jll ; :mm ([ -- ]) $00002000 $00000008 ll ;'
 # outputs
-bad(':bb ([ c -- d:..9 ]) $f L& ;', 'output 1 may be 0..15')
-ok(':bb ([ c -- d:..9 ]) $7 L& ;')
+bad(':bb ([ c -- d:..9 ]) $0000000O L& ;', 'output 1 may be 0..15')
+ok(':bb ([ c -- d:..9 ]) $00000007 L& ;')
 # Law 3's rec N: the bound it needs (here n <= 12) must be the word's own input rule,
 # so it is checked at every caller, the prompt included (red-team issue #5)
 def raw_bad(src, frag):
@@ -84,40 +84,40 @@ def raw_bad(src, frag):
     except RangeLawError as e:
         assert frag in str(e), (src, str(e)); return
     raise AssertionError('accepted: ' + src)
-raw_bad(':xx ([ n -- n ]) ; :ff ([ n -- n | rec 13 dec 1 ]) " Uxx $1 - ff $1 + ;',
+raw_bad(':xx ([ n -- n ]) ; :ff ([ n -- n | rec 13 dec 1 ]) " Uxx $00000001 - ff $00000001 + ;',
         'rec 13 holds only if input 1 is at most 12')
-raw_bad(':oo ([ a -- a ]) _ #1 ; :aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #1 - aa N* ;',   # issue #5
+raw_bad(':oo ([ a -- a ]) _ #0000000001 ; :aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #0000000001 - aa N* ;',   # issue #5
         'rec 5 holds only if input 1 is at most 4')
-R = ':xx ([ n -- n ]) ; :ff ([ n:..12 -- n | rec 13 dec 1 ]) " Uxx $1 - ff $1 + ;'
-ok(R + ' :mm ([ -- n ]) $c ff ;')
+R = ':xx ([ n -- n ]) ; :ff ([ n:..12 -- n | rec 13 dec 1 ]) " Uxx $00000001 - ff $00000001 + ;'
+ok(R + ' :mm ([ -- n ]) $0000000L ff ;')
 raw_bad(R + ' :mm ([ n -- n ]) ff ;', 'calls ff with argument 1 = 0..4294967295, but it needs ..12')
-ok(R + ' :mm ([ n -- n ]) $f L& " $d < Uxx ff ;')
-raw_bad(R + ' :mm ([ n -- n ]) $f L& $c O < Uxx ff ;', '13..15')     # the guard the wrong way round
+ok(R + ' :mm ([ n -- n ]) $0000000O L& " $0000000M < Uxx ff ;')
+raw_bad(R + ' :mm ([ n -- n ]) $0000000O L& $0000000L O < Uxx ff ;', '13..15')     # the guard the wrong way round
 # a word with no input rules is checked once, from any input: callers that need
 # more get it a contract, which witness.py proposes from what they pass
-try: _check_source(':ss ([ x u -- y ]) L< ; :dd ([ x -- y ]) $7 ss ;'); raise AssertionError
+try: _check_source(':ss ([ x u -- y ]) L< ; :dd ([ x -- y ]) $00000007 ss ;'); raise AssertionError
 except RangeLawError as e: assert 'ss: shift amount' in str(e), e
-assert witnessed(':ss ([ x u -- y ]) L< ; :dd ([ x -- y ]) $7 ss ;') == ':ss ([ x u:$7..$7 -- y ]) L< ; :dd ([ x -- y ]) $7 ss ;'
-h, info, _ = ok(':ss ([ x u -- y ]) L< ; :dd ([ x -- y ]) $7 ss ;')
+assert witnessed(':ss ([ x u -- y ]) L< ; :dd ([ x -- y ]) $00000007 ss ;') == ':ss ([ x u:$7..$7 -- y ]) L< ; :dd ([ x -- y ]) $00000007 ss ;'
+h, info, _ = ok(':ss ([ x u -- y ]) L< ; :dd ([ x -- y ]) $00000007 ss ;')
 assert info[h.table['ss']]['checked'] == 'contract' and info[h.table['dd']]['checked'] == 'any input'
 bad(':ss ([ x u -- y ]) L< ;', 'shift')                      # nothing calls it: no witness to propose
 # A: its rule is checked at entry and at the jump back; a:keep is checked too
-ok(':ff ([ -- n | A:cell ]) Ac ; :gg ([ -- n ]) $2000 A> ff ;')
-bad(':ff ([ -- n | A:cell ]) Ac ; :gg ([ -- n ]) $2001 A> ff ;', 'it needs A:cell')
-bad(':ff ([ -- | a:keep ]) $1 A> ;', 'a:keep')
-ok(':ff ([ -- | a:keep ]) A< $1 A> A> ; :gg ([ -- n ]) $2000 A> ff Ac ;')   # A put back: kept
-ok(':ff ([ -- ]) ; :gg ([ -- n ]) $2000 A> ff Ac ;')                      # untouched: kept, computed
-bad(':ff ([ -- ]) $1 A> ; :gg ([ -- n ]) $2000 A> ff Ac ;', '@a needs A')
+ok(':ff ([ -- n | A:cell ]) Ac ; :gg ([ -- n ]) $00002000 A> ff ;')
+bad(':ff ([ -- n | A:cell ]) Ac ; :gg ([ -- n ]) $00002001 A> ff ;', 'it needs A:cell')
+bad(':ff ([ -- | a:keep ]) $00000001 A> ;', 'a:keep')
+ok(':ff ([ -- | a:keep ]) A< $00000001 A> A> ; :gg ([ -- n ]) $00002000 A> ff Ac ;')   # A put back: kept
+ok(':ff ([ -- ]) ; :gg ([ -- n ]) $00002000 A> ff Ac ;')                      # untouched: kept, computed
+bad(':ff ([ -- ]) $00000001 A> ; :gg ([ -- n ]) $00002000 A> ff Ac ;', '@a needs A')
 # cell invariants: checked at every store, assumed at every fetch
 C = ':vv ([ -- | @$2000:..31 @$2000:=0 ]) ; '
-ok(C + ':pp ([ x -- ]) $1f L& $2000 ! ; :ss ([ x -- y ]) $2000 @ L< ;')
-bad(C + ':pp ([ x -- ]) $2000 ! ;', 'stores 0..4294967295 into memory at 0x2000')
+ok(C + ':pp ([ x -- ]) $0000001O L& $00002000 ! ; :ss ([ x -- y ]) $00002000 @ L< ;')
+bad(C + ':pp ([ x -- ]) $00002000 ! ;', 'stores 0..4294967295 into memory at 0x2000')
 h, info, obl = ok(C + ':pp ([ x a:cell -- ]) ! ;')
 assert obl and 'needs Law 5' in obl[0] and '0x2000' in obl[0], obl
 bad(':vv ([ -- | @$2000:1.. ]) ;', 'no starting value')          # a rule needs a start
 bad(':vv ([ -- | @$2000:1.. @$2000:=0 ]) ;', 'starts at 0, outside')   # ... that keeps the rule
-ok('$5 $2000 ! :vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :qq ([ a -- r q ]) $2000 @ N/ ;')  # never 0: a safe divisor
-bad('$5 $2000 ! :vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :pp ([ -- ]) $0 $2000 ! ;', 'stores 0')
+ok('$00000005 $00002000 ! :vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :qq ([ a -- r q ]) $00002000 @ N/ ;')  # never 0: a safe divisor
+bad('$00000005 $00002000 ! :vv ([ -- | @$2000:1.. @$2000:=5 ]) ; :pp ([ -- ]) $00000000 $00002000 ! ;', 'stores 0')
 # a starting value is a claim about memory: it must be true when the program begins
 bad(':vv ([ -- | @$2000:1.. @$2000:=5 ]) ;', 'declared to start at 5, but it holds 0')
 # red-team issue #3: a start declared on memory the compiler uses, which holds something else
@@ -127,18 +127,18 @@ assert _r3.get('refused_by') == 'Law 4' and 'declared to start at 0' in _r3['mes
 bad(':vv ([ -- | @$2000:..9 @$2000+$8:=0 @$2004:=1 @$2004:=2 ]) ;', 'two starting values')
 # regions: a rule on every cell of a buffer
 Bf = ':vv ([ -- | @$3000+$10:..9 @$3000+$10:=0 ]) ; '
-ok(Bf + ':pp ([ x i -- ]) $3 L& $4 N* $3000 + % $7 L& % ! ;')        # any cell, value fits
-bad(Bf + ':pp ([ x i -- ]) $3 L& $4 N* $3000 + % $f L& % ! ;', 'into memory at 0x3000..0x300f')
-h, info, obl = ok(Bf + ':pp ([ x i -- ]) $7 L& $4 N* $3000 + % $f L& % ! ;')  # may run past it
+ok(Bf + ':pp ([ x i -- ]) $00000003 L& $00000004 N* $00003000 + % $00000007 L& % ! ;')        # any cell, value fits
+bad(Bf + ':pp ([ x i -- ]) $00000003 L& $00000004 N* $00003000 + % $0000000O L& % ! ;', 'into memory at 0x3000..0x300f')
+h, info, obl = ok(Bf + ':pp ([ x i -- ]) $00000007 L& $00000004 N* $00003000 + % $0000000O L& % ! ;')  # may run past it
 assert len(obl) == 1 and '0x3000..0x300f' in obl[0], obl
-ok(Bf + ':gg ([ i -- n ]) $3 L& $4 N* $3000 + @ ; :ss ([ x i -- y ]) gg $3 L& L< ;')
-ok(Bf + ':gg ([ i -- n ]) $3 L& $4 N* $3000 + @ ; :ss ([ x i -- y ]) gg L< ;')    # fetched value <= 9
-bad(Bf + ':gg ([ i -- n ]) $7 L& $4 N* $3000 + @ ; :ss ([ x i -- y ]) gg L< ;', 'shift')  # may read past
+ok(Bf + ':gg ([ i -- n ]) $00000003 L& $00000004 N* $00003000 + @ ; :ss ([ x i -- y ]) gg $00000003 L& L< ;')
+ok(Bf + ':gg ([ i -- n ]) $00000003 L& $00000004 N* $00003000 + @ ; :ss ([ x i -- y ]) gg L< ;')    # fetched value <= 9
+bad(Bf + ':gg ([ i -- n ]) $00000007 L& $00000004 N* $00003000 + @ ; :ss ([ x i -- y ]) gg L< ;', 'shift')  # may read past
 # rules on the same cell combine
-ok(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :ff ([ -- n ]) $3008 @ @ ; :gg ([ -- ]) $40 $3008 ! ;')
-bad(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :gg ([ -- ]) $41 $3008 ! ;', 'invariant')
-bad(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :gg ([ -- ]) $104 $3008 ! ;', '0..100')
-bad(':vv ([ -- | @$3000+$10:..9 @$3000+$10:=0 ]) ; :pp ([ c -- ]) $3004 MB ;', 'byte')
+ok(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :ff ([ -- n ]) $00003008 @ @ ; :gg ([ -- ]) $00000040 $00003008 ! ;')
+bad(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :gg ([ -- ]) $00000041 $00003008 ! ;', 'invariant')
+bad(':vv ([ -- | @$3000+$10:..100 @$3008:cell @$3000+$10:=0 ]) ; :gg ([ -- ]) $00000104 $00003008 ! ;', '0..100')
+bad(':vv ([ -- | @$3000+$10:..9 @$3000+$10:=0 ]) ; :pp ([ c -- ]) $00003004 MB ;', 'byte')
 
 # the real checkers pass Law 4
 info, obl = check(run(open(_HERE + '/law1.hal').read()))
@@ -176,41 +176,41 @@ for src, frag in [('0 VARIABLE z ([ 1..10 ])', 'starts at 0, outside'),
     except RangeLawError as e: assert frag in str(e), e
 # ---- the new operations under Law 4 ----------------------------------------------------
 ok(':rr ([ x u -- y ]) Ll ;')                                    # rotate: any amount is fine
-ok(':ww ([ i -- n ]) $2 N* $2000 + Mw ;')                       # 16-bit: even is enough
-bad(':ww ([ i -- n ]) $2001 + Mw ;', 'must be even')
-ok(':ww ([ i -- n ]) $ff L& $2 N* $2000 + Mw $1f L& ;')
-ok(':bb ([ -- c ]) $2001 A> Ab ;')                                # byte via A: no alignment
+ok(':ww ([ i -- n ]) $00000002 N* $00002000 + Mw ;')                       # 16-bit: even is enough
+bad(':ww ([ i -- n ]) $00002001 + Mw ;', 'must be even')
+ok(':ww ([ i -- n ]) $000000OO L& $00000002 N* $00002000 + Mw $0000001O L& ;')
+ok(':bb ([ -- c ]) $00002001 A> Ab ;')                                # byte via A: no alignment
 # @a !a a+: A doesn't move, so it must already be aligned; a+ keeps alignment when n is a multiple of 4
-ok(':aa ([ x -- ]) $2000 A> AC  $8 A+ Ac _ ;')
-bad(':aa ([ -- n ]) $2002 A> Ac ;', '@a needs A to be a multiple of 4')
-bad(':aa ([ x -- ]) $2000 A> $2 A+ AC ;', '!a needs A to be a multiple of 4')
-ok(':aa ([ i -- n ]) $3 L& $4 N* $2000 A> A+ Ac ;')                   # a computed, aligned offset
+ok(':aa ([ x -- ]) $00002000 A> AC  $00000008 A+ Ac _ ;')
+bad(':aa ([ -- n ]) $00002002 A> Ac ;', '@a needs A to be a multiple of 4')
+bad(':aa ([ x -- ]) $00002000 A> $00000002 A+ AC ;', '!a needs A to be a multiple of 4')
+ok(':aa ([ i -- n ]) $00000003 L& $00000004 N* $00002000 A> A+ Ac ;')                   # a computed, aligned offset
 # ---- typed declarations: rules on the items, RANGE names, signed ranges -------------
 U = '([ range u8 0..255 ])  ([ range sh 0..31 ])  ([ range i8 -128..+127 ]) '
 ok(U + ':ss ([ x:u8 n:sh -- y ]) L< ;')                         # name:RANGE
 ok(U + ':ss ([ u8 sh -- y ]) L< ;')                              # a RANGE name alone
 bad(U + ':ss ([ x:u8 n:u8 -- y ]) L< ;', 'shift amount')
 ok(U + ':ss ([ x 0..31 -- y ]) L< ;')                            # a range alone
-bad(U + ':cc ([ x -- y:u8 ]) $1ff L& ;', 'output 1 may be 0..511, but the contract says 0..255')
-ok(U + ':cc ([ x -- y:u8 ]) $ff L& ;')
-bad(U + ':cc ([ x:u8 -- y ]) ; :dd ([ -- ]) $100 cc _ ;', 'needs 0..255')
+bad(U + ':cc ([ x -- y:u8 ]) $000001OO L& ;', 'output 1 may be 0..511, but the contract says 0..255')
+ok(U + ':cc ([ x -- y:u8 ]) $000000OO L& ;')
+bad(U + ':cc ([ x:u8 -- y ]) ; :dd ([ -- ]) $00000100 cc _ ;', 'needs 0..255')
 # signed: a range written with + or - ; one crossing zero holds negative values
-ok(U + ':nn ([ -- y:i8 ]) $ffffff80 ;')                          # -128
-ok(U + ':nn ([ -- y:i8 ]) $7f ;')                                # +127
-bad(U + ':nn ([ -- y:i8 ]) $80 ;', 'contract says -128..+127')   # +128
-ok(':nn ([ -- y:-5..-1 ]) $fffffffb ;')
-bad(':nn ([ -- y:-5..-1 ]) $0 ;', '-5..-1')
+ok(U + ':nn ([ -- y:i8 ]) $OOOOOO80 ;')                          # -128
+ok(U + ':nn ([ -- y:i8 ]) $0000007O ;')                                # +127
+bad(U + ':nn ([ -- y:i8 ]) $00000080 ;', 'contract says -128..+127')   # +128
+ok(':nn ([ -- y:-5..-1 ]) $OOOOOOOK ;')
+bad(':nn ([ -- y:-5..-1 ]) $00000000 ;', '-5..-1')
 # a bare `cell` stays a plain name; the alignment rule is  a:cell
-ok(':ff ([ cell -- n ]) $3 L& ;')
+ok(':ff ([ cell -- n ]) $00000003 L& ;')
 bad(':ff ([ a -- n ]) @ ;', 'multiple of 4'); ok(':ff ([ a:cell -- n ]) @ ;')
 ok('([ range ptr 0..$ffffffff cell ]) :ff ([ a:ptr -- n ]) @ ;')  # alignment inside a RANGE
 # RANGE names work in memory rules too
-ok(U + '$3 $2000 ! ([ @$2000:sh @$2000:=3 ]) :ss ([ x -- y ]) $2000 @ L< ;')
+ok(U + '$00000003 $00002000 ! ([ @$2000:sh @$2000:=3 ]) :ss ([ x -- y ]) $00002000 @ L< ;')
 # one number syntax: $hex, #decimal, plain decimal, a sign first
 ok(':ss ([ x u:#0..#31 -- y ]) L< ;'); ok(':ss ([ x u:..$1f -- y ]) L< ;')
 bad(':ss ([ x u:..$20 -- y ]) L< ;', 'shift amount')
-ok(':nn ([ -- y:-$80..+#127 ]) $ffffff80 ;')
-ok('$3 $2000 ! ([ @$2000:..9 @8192:=3 ]) :ss ([ x -- y ]) $2000 @ L< ;')   # $2000 and 8192 are one cell
+ok(':nn ([ -- y:-$80..+#127 ]) $OOOOOO80 ;')
+ok('$00000003 $00002000 ! ([ @$2000:..9 @8192:=3 ]) :ss ([ x -- y ]) $00002000 @ L< ;')   # $2000 and 8192 are one cell
 bad(':ff ([ a:..1f -- ]) _ ;', 'cannot read the number')
 # mistakes are reported
 for src, frag in [(':ff ([ a:nope -- ]) _ ;', 'not a range, cell, or a RANGE name'),
@@ -221,11 +221,11 @@ for src, frag in [(':ff ([ a:nope -- ]) _ ;', 'not a range, cell, or a RANGE nam
     bad(src, frag)
 # parts: helpers tagged  part  belong to the next non-part definition and are
 # analysed only inline there, with the values the parent passes
-h, info, _ = ok(':pp ([ x u -- y | part ]) L< ; :aa ([ x -- y ]) $3 pp ;')
+h, info, _ = ok(':pp ([ x u -- y | part ]) L< ; :aa ([ x -- y ]) $00000003 pp ;')
 assert [v['checked'] for v in info.values() if v['name'] == 'pp'] == ['part of aa'], info
-bad(':pp ([ x u -- y | part ]) L< ; :aa ([ x -- y ]) $20 pp ;', 'shift amount')
-ok(':pp ([ x u -- y | part ]) L< ; :qq ([ x u -- y | part ]) pp ; :aa ([ x -- y ]) $1f qq ;')
-bad(':pp ([ x u -- y | part ]) L< ; :aa ([ x -- y ]) $3 pp ; :bb ([ x -- y ]) $3 pp ;',
+bad(':pp ([ x u -- y | part ]) L< ; :aa ([ x -- y ]) $00000020 pp ;', 'shift amount')
+ok(':pp ([ x u -- y | part ]) L< ; :qq ([ x u -- y | part ]) pp ; :aa ([ x -- y ]) $0000001O qq ;')
+bad(':pp ([ x u -- y | part ]) L< ; :aa ([ x -- y ]) $00000003 pp ; :bb ([ x -- y ]) $00000003 pp ;',
     'bb: uses pp, which is a part of aa')
 bad(":pp ([ x u -- y | part ]) L< ; :aa ([ -- a ]) 'pp ;", 'takes the address of pp')
 bad(':aa ([ x -- y ]) ; :pp ([ x u -- y | part ]) L< ;', 'a part with no parent')

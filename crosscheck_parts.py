@@ -43,7 +43,7 @@ def program(r):
             tgt = r.choice(names)
             how = r.random()
             if how < .1: body.append("'%s _" % tgt)
-            elif how < .3: body.append('$0 U%s' % tgt)
+            elif how < .3: body.append('$00000000 U%s' % tgt)
             else: body.append(tgt)
         nm = 'w' + 'abcdefghij'[k]
         decl = '([ | part ])' if tags[k] else r.choice(['', '([ -- ])'])

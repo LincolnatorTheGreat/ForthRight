@@ -1,13 +1,14 @@
 """Cross-check Law 2 against the HAL model on random programs: the measured
 peak of each stack must never exceed the predicted one, and for straight-line
 words (no conditional exits) it must equal it exactly."""
+from hal_model import hx
 import random
 from depth_check import peaks, DepthLawError
 from stack_check import StackLawError
 from hal_model import HAL, run, SpecViolation
 
 OPS = ['"', '_', '%', 'O', 'Sn', '+', '-', 'N*', 'L&', 'L|', 'L^', 'L~', '=', '<', 'Nm', 'Nc',
-       '$1 ', '$2 ', '{}', '{Sr}', '$3 $2 $1 C?', '{ " } _ ', 'Ll']
+       '$00000001 ', '$00000002 ', '{}', '{Sr}', '$00000003 $00000002 $00000001 C?', '{ " } _ ', 'Ll']
 random.seed(11)
 n_ok = n_exact = n_rej = 0
 for t in range(3000):
@@ -24,7 +25,7 @@ for t in range(3000):
     except (StackLawError, DepthLawError):
         n_rej += 1; continue
     P, R = pk[h0.table['ww']]
-    args = ' '.join('$%x' % (k + 1) for k in range(i + 2))
+    args = ' '.join('%s' % hx(k + 1) for k in range(i + 2))
     h = HAL(src + ' ' + args); h.translate_all()
     base, rbase = h.depth(), h.rdepth()
     h.peak, h.rpeak = base, rbase

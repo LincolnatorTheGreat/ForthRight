@@ -37,6 +37,29 @@ MEMSIZE = 0x100000
 CODEBASE, SCRBASE = 0x10000000, 0x20000000   # code-space address tags
 
 HEX = '0123456789abcdef'
+# Raw HAL literals (2026-12-19): $ and exactly 8 digits, where J..O are 10..15,
+# so each digit's value is the low nybble of its character code; # and exactly
+# 10 decimal digits.
+HEX_DIGITS = '0123456789JKLMNO'
+
+
+def hexlit(v):
+    """The raw HAL spelling of a 32-bit value: '$' and 8 digits."""
+    v &= M32
+    return '$' + ''.join(HEX_DIGITS[(v >> s) & 15] for s in range(28, -1, -4))
+
+
+def hx(*args):
+    """For '%s' formats of raw HAL: every int becomes its hexlit spelling.
+    One argument gives one string; several give a tuple."""
+    if len(args) == 1 and isinstance(args[0], tuple): args = args[0]
+    out = tuple(hexlit(a) if isinstance(a, int) else a for a in args)
+    return out[0] if len(out) == 1 else out
+
+
+def declit(v):
+    """'#' and 10 decimal digits."""
+    return '#%010d' % (v & M32)
 WS = ' \t\r\n'
 TOPLEVEL_FORBIDDEN = ';JU'           # meaningless when each char runs alone
 TOPLEVEL_FORBIDDEN_OPS = ('tor', 'fromr', 'rfetch')   # ... and so are these ops
@@ -252,21 +275,23 @@ class HAL:
         return c
 
     # ---- translation-time characters -----------------------------------
-    def literal(self, digits, what):
-        """A literal: digits of the base, up to the first other character.
-        A value that doesn't fit 32 bits is an error, never cut down."""
-        n = count = 0
-        while self.ip < len(self.inp) and self.inp[self.ip] in digits:
-            n = n * len(digits) + digits.index(self.inp[self.ip])
-            self.ip += 1; count += 1
-        if not count: raise TranslateError("'%s' with no %s digits" % (what[0], what[1]))
-        if n > M32:
-            shown = '$%x' % n if len(digits) == 16 else '#%d' % n
-            raise TranslateError('the literal %s does not fit 32 bits' % shown)
+    def literal(self, digits, count):
+        """A literal: exactly `count` characters, each one a digit of the base
+        (len(digits)). The seed takes each character's low nybble without
+        checking; the model refuses any character outside the digit set, so a
+        mistake is caught here rather than silently read."""
+        text = self.inp[self.ip:self.ip + count]
+        if len(text) < count or any(c not in digits for c in text):
+            raise TranslateError("%s needs exactly %d digits from %s, got %r"
+                                 % (self.inp[self.ip - 1], count, digits, text))
+        self.ip += count
+        n = 0
+        for c in text: n = n * len(digits) + digits.index(c)
+        if n > M32: raise TranslateError('the literal #%s does not fit 32 bits' % text)
         self.emit(('lit', n))
 
-    def t_literal(self): self.literal(HEX, ('$', 'hex'))           # $1f
-    def t_decimal(self): self.literal('0123456789', ('#', 'decimal'))   # #31
+    def t_literal(self): self.literal(HEX_DIGITS, 8)           # $00001JOO
+    def t_decimal(self): self.literal('0123456789', 10)        # #0000000031
 
     def begin_def(self, rt=False):
         if self.defining or self.rtdef:

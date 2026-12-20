@@ -6,13 +6,13 @@ import redteam as rt
 
 def q(**r): return rt.handle(r)
 
-assert q(tool='check', lang='hal', source=':ff ([ n -- n ]) $1 + ;')['accepted']
+assert q(tool='check', lang='hal', source=':ff ([ n -- n ]) $00000001 + ;')['accepted']
 assert q(tool='check', lang='hal', source=':ss ([ x u -- y ]) L< ;')['refused_by'] == 'Law 4'
 assert q(tool='run', lang='forthright', word='sq', source=': sq ([ n -- n ]) dup * ;', inputs=[7])['results'] == [49]
 assert q(tool='attack', lang='hal', word='ss', source=':ss ([ x u:..31 -- y ]) L< ;')['verdict'] == 'no finding'
 a = q(tool='attack', lang='hal', word='pp', source=':pp ([ x a:cell -- ]) ! ;')
 assert a['verdict'] == 'no finding' and a['known_gaps_hit'], a        # Law 5's gap, not a finding
-assert q(tool='crosscheck', lang='hal', source=':ff ([ n -- n ]) $1 + ;  :gg ff ff ;') == {'law1': 'agree', 'decl': 'agree'}
+assert q(tool='crosscheck', lang='hal', source=':ff ([ n -- n ]) $00000001 + ;  :gg ff ff ;') == {'law1': 'agree', 'decl': 'agree'}
 assert q(tool='nope')['error'].startswith('unknown tool')
 
 # plant a bug: Law 4 accepts every word. The oracle must then report the bad shift.
@@ -51,14 +51,14 @@ try:
 finally:
     rt.law4 = real
 # issue #5: rec N's bound must be on the input, so attack can't reach past it
-src5 = ':oo ([ a -- a ]) _ #1 ;\n:aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #1 - aa N* ;\n'
+src5 = ':oo ([ a -- a ]) _ #0000000001 ;\n:aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #0000000001 - aa N* ;\n'
 r = q(tool='check', lang='hal', source=src5)
 assert r['refused_by'] == 'Law 4' and 'rec 5 holds only if input 1 is at most 4' in r['message'], r
 a = q(tool='attack', lang='hal', word='aa', source=src5.replace('n -- n!', 'n:..4 -- n!'), inputs=[[4], [0]])
 assert a['verdict'] == 'no finding', a
 # issue #6: control bytes are not spaces, in any of the three parsers
 assert q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;') == {'decl': 'agree', 'law1': 'both refused'}
-assert q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) _ $1 ;') == {'decl': 'agree', 'law1': 'agree'}
+assert q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) _ $00000001 ;') == {'decl': 'agree', 'law1': 'agree'}
 r = q(tool='crosscheck', lang='hal', source=':aa ([ a\x0b-- b ]) + ;')          # issue #6, shape 2
 assert r['decl'].startswith('agree: both refuse') and 'error 14' in r['decl'], r
 assert q(tool='crosscheck', lang='hal', source=':aa ([ x\x0by -- ]) _ ;') == {'decl': 'agree', 'law1': 'agree'}   # shape 3
@@ -66,12 +66,12 @@ assert q(tool='check', lang='hal', source=':aa ([ x\x0by -- ]) _ ;')['accepted']
 assert 'declared ( 1 -- 1 ) but body does ( 2 -- 1 )' in q(tool='check', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;')['message']
 # issue #7: may-end and forever excuse loops, not recursion; rec N is proven for every class
 for src7 in [':ff ([ -- | forever rec 2 ]) ff ff Jff ;\n',
-             ':ff ([ n -- | forever rec 3 ]) " ff $1 - Jff ;\n',
-             ':ex ([ n -- ]) _ ; :mn ([ n -- | may-end rec 3 ]) " Uex #1 - mn ;',
-             ':mn ([ n -- | may-end rec 1 ]) " mn #1 - mn ;']:
+             ':ff ([ n -- | forever rec 3 ]) " ff $00000001 - Jff ;\n',
+             ':ex ([ n -- ]) _ ; :mn ([ n -- | may-end rec 3 ]) " Uex #0000000001 - mn ;',
+             ':mn ([ n -- | may-end rec 1 ]) " mn #0000000001 - mn ;']:
     r = q(tool='check', lang='hal', source=src7)
     assert r['refused_by'] == 'Law 3' and 'recursion' in r['message'], (src7, r)
-ok7 = ':ex ([ n -- ]) _ ; :mn ([ n:..2 -- | may-end rec 3 dec 1 ]) " Uex #1 - mn ;'
+ok7 = ':ex ([ n -- ]) _ ; :mn ([ n:..2 -- | may-end rec 3 dec 1 ]) " Uex #0000000001 - mn ;'
 assert q(tool='check', lang='hal', source=ok7)['accepted']
 assert q(tool='attack', lang='hal', word='mn', source=ok7, generated=10, step_limit=20000)['verdict'] == 'no finding'
 assert q(tool='check', lang='hal', source=':lp ([ -- | forever ]) Jlp ;')['accepted']   # a plain loop still may run forever

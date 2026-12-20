@@ -2,7 +2,7 @@
 against the Python prototype (depth_check.py) on random programs that pass
 Law 1. They must agree on every word's peaks, or on the first error and its word."""
 import random, sys, collections
-from hal_model import run, TranslateError, SpecViolation
+from hal_model import hx, run, TranslateError, SpecViolation
 from program import from_log
 from stack_check import check as l1, StackLawError
 from depth_check import peaks as l2, DepthLawError
@@ -13,22 +13,22 @@ def gen2(rng):
     """Programs that pass Law 1 by construction: every word is ( n -- n ), built
     from pieces that keep that shape, with calls, conditional and tail jumps,
     self-loops, and true recursion with the tag rec N (sometimes missing, or 0)."""
-    words = ['zz']; out = [':zz $0 + ;']
+    words = ['zz']; out = [':zz $00000000 + ;']
     names = ['gg', 'h!', 'i2', 'j#', 'k(', 'l)', 'm;', 'n:', 'o<', 'p@', 'qq', 'rZ', 's-',
              't.', 'u%', 'v"', 'w~', 'xx', 'y?', 'H', 'K']
     rng.shuffle(names)
     for nm in names[:rng.randint(1, 8)]:
         prev = words[:]
-        pieces = ['" N*', '$%x +' % rng.randint(0, 99), '$1 $2 $3 + + +', '" { " N* } +',
-                  rng.choice(prev), '" U%s $1 +' % rng.choice(prev)]
+        pieces = ['" N*', '%s +' % hx(rng.randint(0, 99)), '$00000001 $00000002 $00000003 + + +', '" { " N* } +',
+                  rng.choice(prev), '" U%s $00000001 +' % rng.choice(prev)]
         body = ' '.join(rng.choice(pieces) for _ in range(rng.randint(1, 4)))
         kind = rng.random()
         if kind < .25:                       # true recursion, declared (or not)
             k = rng.choice([None, 0, 1, 3, 9, 20])
             note = '([ n -- n | rec %d ])' % k if k is not None else '([ n -- n ])'
-            out.append(':%s %s " U%s $1 - %s %s ;' % (nm, note, rng.choice(prev), nm, body))
+            out.append(':%s %s " U%s $00000001 - %s %s ;' % (nm, note, rng.choice(prev), nm, body))
         elif kind < .45:                     # a self-loop with an exit
-            out.append(':%s %s " U%s $1 - J%s ;' % (nm, body, rng.choice(prev), nm))
+            out.append(':%s %s " U%s $00000001 - J%s ;' % (nm, body, rng.choice(prev), nm))
         elif kind < .6:                      # ends in a tail jump
             out.append(':%s %s J%s ;' % (nm, body, rng.choice(prev)))
         else:

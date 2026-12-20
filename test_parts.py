@@ -21,7 +21,7 @@ P = '([ | part ])'
 assert par(':aa ; :bb ;') == [0, 1]                                    # no parts
 assert par(':pp %s ; :qq %s pp ; :aa qq ; :bb ;' % (P, P)) == [2, 2, 2, 3]   # two parts of aa
 assert par(':pp %s ; :aa pp ; :qq %s ; :bb qq ;' % (P, P)) == [1, 1, 3, 3]   # one each
-assert par(':pp %s $0 Upp ; :aa $0 Upp ;' % P) == [1, 1]               # jumps, and to itself
+assert par(':pp %s $00000000 Upp ; :aa $00000000 Upp ;' % P) == [1, 1]               # jumps, and to itself
 err(':aa ; :pp %s ;' % P, 1, 1)                                         # no parent after it
 err(':pp %s ; :aa pp ; :bb pp ;' % P, 2, 2)                             # used by another word
 err(':pp %s ; :qq %s ; :aa ; :bb pp ;' % (P, P), 2, 3)

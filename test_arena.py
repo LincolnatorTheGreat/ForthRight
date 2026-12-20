@@ -13,8 +13,8 @@ from range_check import check as l4, RangeLawError
 from merkle import check_model, Store
 import arena
 
-HDR = '$2040 $3000 ! ([ range xp $2000..$2040 cell ]) ([ @$3000:xp @$3000:=$2040 ])  '
-HDR2 = '$2140 $3004 ! ([ range yp $2100..$2140 cell ]) ([ @$3004:yp @$3004:=$2140 ])  '
+HDR = '$00002040 $00003000 ! ([ range xp $2000..$2040 cell ]) ([ @$3000:xp @$3000:=$2040 ])  '
+HDR2 = '$00002140 $00003004 ! ([ range yp $2100..$2140 cell ]) ([ @$3004:yp @$3004:=$2140 ])  '
 
 
 def laws(src):
@@ -40,7 +40,7 @@ def call(h, name):
 assert OPCODE['xchg'] == 55, 'opcodes are append-only'
 
 # ---- the model: Sx switches stacks, keeps each one's items, and switches back
-h = run(HDR + ':pp ([ x -- ]) { $3000 Sx } $3000 Sx ;  :oo ([ -- x ]) $3000 Sx { $3000 Sx } ;')
+h = run(HDR + ':pp ([ x -- ]) { $00003000 Sx } $00003000 Sx ;  :oo ([ -- x ]) $00003000 Sx { $00003000 Sx } ;')
 arena.limits(h)
 assert h.arena_limits == {0x3000: (0x2000, 0x2044)}
 for v in (7, 8, 9):
@@ -56,48 +56,48 @@ except SpecViolation as e:
     assert 'arena underflow' in str(e), e
 
 # ---- Stack effects: pairing, the literal, re-entry --------------------------
-refused(':pp ([ x -- ]) { $3000 Sx } ;', 'switched in: switch it out first')
-refused(':pp ([ -- ]) $3000 % Sx ;', 'needs the arena\'s descriptor cell as a literal')
-refused(':ee ([ -- ]) $3000 Sx $3000 Sx ;  :ff ([ -- ]) $3000 Sx ee $3000 Sx ;',
+refused(':pp ([ x -- ]) { $00003000 Sx } ;', 'switched in: switch it out first')
+refused(':pp ([ -- ]) $00003000 % Sx ;', 'needs the arena\'s descriptor cell as a literal')
+refused(':ee ([ -- ]) $00003000 Sx $00003000 Sx ;  :ff ([ -- ]) $00003000 Sx ee $00003000 Sx ;',
         'enters the arena at 0x3000, which is already switched in')
 eff = {}
 from stack_check import check as l1a
-assert set(l1a(run(HDR + ':pp ([ x -- ]) { $3000 Sx } $3000 Sx ;'), arenas=eff).values()) == {(1, 0)}
+assert set(l1a(run(HDR + ':pp ([ x -- ]) { $00003000 Sx } $00003000 Sx ;'), arenas=eff).values()) == {(1, 0)}
 assert [u.enters for u in eff.values()] == [frozenset({0x3000})]
 
 # ---- Value ranges: every push and pop is checked against the pointer rule ----
-refused(':pp ([ x -- ]) { $3000 Sx } $3000 Sx ;', 'may overflow the arena at 0x3000')
-refused(':oo ([ -- x ]) $3000 Sx { $3000 Sx } ;', 'may underflow the arena at 0x3000')
+refused(':pp ([ x -- ]) { $00003000 Sx } $00003000 Sx ;', 'may overflow the arena at 0x3000')
+refused(':oo ([ -- x ]) $00003000 Sx { $00003000 Sx } ;', 'may underflow the arena at 0x3000')
 # guarded: test the pointer first, then switch in only where there is room (an IF part)
-PG = ':gp ([ x -- | part ]) { $3000 Sx } $3000 Sx ;  :gd ([ x -- | part ]) _ ;' \
-     '  :pg ([ x -- ]) $3000 @ $2008 < Ugp Jgd ;'
-OG = ':go ([ -- x | part ]) $3000 Sx { $3000 Sx } ;  :gz ([ -- x | part ]) $0 ;' \
-     '  :og ([ -- x ]) $3000 @ $2040 = Ugo Jgz ;'
+PG = ':gp ([ x -- | part ]) { $00003000 Sx } $00003000 Sx ;  :gd ([ x -- | part ]) _ ;' \
+     '  :pg ([ x -- ]) $00003000 @ $00002008 < Ugp Jgd ;'
+OG = ':go ([ -- x | part ]) $00003000 Sx { $00003000 Sx } ;  :gz ([ -- x | part ]) $00000000 ;' \
+     '  :og ([ -- x ]) $00003000 @ $00002040 = Ugo Jgz ;'
 assert laws(PG) == 'ok' and laws(OG) == 'ok' and laws(PG + '  ' + OG) == 'ok'
 # the guard must leave room for everything the region pushes, the switch-out literal included
-refused(PG.replace('$2008', '$2004'), 'may overflow')
-refused(':gp ([ x -- | part ]) { $3000 Sx } $1 $3000 Sx ;  :gd ([ x -- | part ]) _ ;'
-        '  :pg ([ x -- ]) $3000 @ $2008 < Ugp Jgd ;', 'may overflow')
+refused(PG.replace('$00002008', '$00002004'), 'may overflow')
+refused(':gp ([ x -- | part ]) { $00003000 Sx } $00000001 $00003000 Sx ;  :gd ([ x -- | part ]) _ ;'
+        '  :pg ([ x -- ]) $00003000 @ $00002008 < Ugp Jgd ;', 'may overflow')
 # a callee's peak lands on the arena
-refused(':t3 ([ -- ]) $1 $2 $3 _ _ _ ;  :gp ([ x -- | part ]) { $3000 Sx } t3 $3000 Sx ;'
-        '  :gd ([ x -- | part ]) _ ;  :pg ([ x -- ]) $3000 @ $2008 < Ugp Jgd ;', 'may overflow')
-assert laws(':t3 ([ -- ]) $1 $2 $3 _ _ _ ;  :gp ([ x -- | part ]) { $3000 Sx } t3 $3000 Sx ;'
-            '  :gd ([ x -- | part ]) _ ;  :pg ([ x -- ]) $3000 @ $2014 < Ugp Jgd ;') == 'ok'
+refused(':t3 ([ -- ]) $00000001 $00000002 $00000003 _ _ _ ;  :gp ([ x -- | part ]) { $00003000 Sx } t3 $00003000 Sx ;'
+        '  :gd ([ x -- | part ]) _ ;  :pg ([ x -- ]) $00003000 @ $00002008 < Ugp Jgd ;', 'may overflow')
+assert laws(':t3 ([ -- ]) $00000001 $00000002 $00000003 _ _ _ ;  :gp ([ x -- | part ]) { $00003000 Sx } t3 $00003000 Sx ;'
+            '  :gd ([ x -- | part ]) _ ;  :pg ([ x -- ]) $00003000 @ $00002014 < Ugp Jgd ;') == 'ok'
 # after switching out, the word knows the new pointer: two pushes in a row need room for two
-assert laws(':gp ([ x y -- | part ]) { $3000 Sx } $3000 Sx { $3000 Sx } $3000 Sx ;'
-            '  :gd ([ x y -- | part ]) _ _ ;  :pg ([ x y -- ]) $3000 @ $200c < Ugp Jgd ;') == 'ok'
-refused(':gp ([ x y -- | part ]) { $3000 Sx } $3000 Sx { $3000 Sx } $3000 Sx ;'
-        '  :gd ([ x y -- | part ]) _ _ ;  :pg ([ x y -- ]) $3000 @ $2008 < Ugp Jgd ;', 'may overflow')
+assert laws(':gp ([ x y -- | part ]) { $00003000 Sx } $00003000 Sx { $00003000 Sx } $00003000 Sx ;'
+            '  :gd ([ x y -- | part ]) _ _ ;  :pg ([ x y -- ]) $00003000 @ $0000200L < Ugp Jgd ;') == 'ok'
+refused(':gp ([ x y -- | part ]) { $00003000 Sx } $00003000 Sx { $00003000 Sx } $00003000 Sx ;'
+        '  :gd ([ x y -- | part ]) _ _ ;  :pg ([ x y -- ]) $00003000 @ $00002008 < Ugp Jgd ;', 'may overflow')
 # the descriptor cell: no stores, no reads while it holds the way back, and it needs a rule
-refused(PG + '  :sx ([ -- ]) $2040 $3000 ! ;', 'only Sx may write it')
-refused(':rr ([ -- ]) $3000 Sx $3000 @ _ $3000 Sx ;', 'holds the way back')
-refused(':pp ([ -- ]) $3008 Sx $3008 Sx ;', 'needs a memory rule')
+refused(PG + '  :sx ([ -- ]) $00002040 $00003000 ! ;', 'only Sx may write it')
+refused(':rr ([ -- ]) $00003000 Sx $00003000 @ _ $00003000 Sx ;', 'holds the way back')
+refused(':pp ([ -- ]) $00003008 Sx $00003008 Sx ;', 'needs a memory rule')
 
 # ---- two arenas: move three items from one to the other, order kept ---------
-MOVE = ':mv ([ -- | part ]) $3000 Sx { { { $3000 Sx $3004 Sx } } } $3004 Sx ;  :mz ([ -- | part ]) ;' \
-       '  :m2 ([ -- | part ]) $3004 @ $2110 < Umv Jmz ;  :mw ([ -- ]) $2034 $3000 @ < Um2 Jmz ;'
+MOVE = ':mv ([ -- | part ]) $00003000 Sx { { { $00003000 Sx $00003004 Sx } } } $00003004 Sx ;  :mz ([ -- | part ]) ;' \
+       '  :m2 ([ -- | part ]) $00003004 @ $00002110 < Umv Jmz ;  :mw ([ -- ]) $00002034 $00003000 @ < Um2 Jmz ;'
 assert laws(PG + '  ' + MOVE) == 'ok', laws(PG + '  ' + MOVE)
-h = run(HDR + HDR2 + PG + '  ' + MOVE + '  :oy ([ -- x ]) $3004 Sx { $3004 Sx } ;')
+h = run(HDR + HDR2 + PG + '  ' + MOVE + '  :oy ([ -- x ]) $00003004 Sx { $00003004 Sx } ;')
 arena.limits(h)
 for v in (1, 2, 3): h.push(v); call(h, 'pg')
 call(h, 'mw')
@@ -105,15 +105,15 @@ out = []
 for _ in range(3): call(h, 'oy'); out.append(h.pop())
 assert out == [3, 2, 1] and h.ld32(0x3000) == 0x2040, (out, hex(h.ld32(0x3000)))
 # a nested switch: from inside arena X into arena Y and back, then out of X
-NEST = (':nn ([ -- | part ]) $3000 Sx $3004 Sx $3004 Sx $3000 Sx ;  :nz ([ -- | part ]) ;'
-        '  :n2 ([ -- | part ]) $3000 @ $2004 < Unn Jnz ;  :ny ([ -- | part ]) ;'
-        '  :nw ([ -- ]) $3004 @ $2104 < Un2 Jny ;')
+NEST = (':nn ([ -- | part ]) $00003000 Sx $00003004 Sx $00003004 Sx $00003000 Sx ;  :nz ([ -- | part ]) ;'
+        '  :n2 ([ -- | part ]) $00003000 @ $00002004 < Unn Jnz ;  :ny ([ -- | part ]) ;'
+        '  :nw ([ -- ]) $00003004 @ $00002104 < Un2 Jny ;')
 assert laws(NEST) == 'ok', laws(NEST)
-refused(NEST.replace('$3004 @ $2104 <', '$3004 @ $2100 <'), 'may overflow the arena at 0x3004')
-refused(':nn ([ -- ]) $3000 Sx $3004 Sx $3000 Sx $3004 Sx ;', 'already switched in')
+refused(NEST.replace('$00003004 @ $00002104 <', '$00003004 @ $00002100 <'), 'may overflow the arena at 0x3004')
+refused(':nn ([ -- ]) $00003000 Sx $00003004 Sx $00003000 Sx $00003004 Sx ;', 'already switched in')
 
 # ---- run the guarded push many times: it never overflows, the unguarded one does
-h = run(HDR + PG + '  :uu ([ -- ]) $9 { $3000 Sx } $3000 Sx ;')
+h = run(HDR + PG + '  :uu ([ -- ]) $00000009 { $00003000 Sx } $00003000 Sx ;')
 arena.limits(h)
 for i in range(40): h.push(i); call(h, 'pg')
 assert h.ld32(0x3000) == 0x2004 and stack(h) == [], hex(h.ld32(0x3000))
@@ -131,7 +131,7 @@ assert any(c['cites']['memory'] for c in certs.values()), 'an arena word rests o
 _, _, n2, _ = check_model(run(HDR + PG), st)
 assert n2 == 0
 try:
-    check_model(run(HDR + ':ee ([ -- ]) $3000 Sx $3000 Sx ;  :ff ([ -- ]) $3000 Sx ee $3000 Sx ;'), st)
+    check_model(run(HDR + ':ee ([ -- ]) $00003000 Sx $00003000 Sx ;  :ff ([ -- ]) $00003000 Sx ee $00003000 Sx ;'), st)
     raise AssertionError('re-entry through a reused certificate')
 except StackLawError as e:
     assert 'already switched in' in str(e), e

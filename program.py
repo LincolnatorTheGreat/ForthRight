@@ -18,7 +18,7 @@ def decls_of(prog):
     """Every declaration text that may hold program-wide facts: the words'
     own declarations and the program-wide ones."""
     return [w['comment'] for w in prog if w.get('comment')] + list(getattr(prog, 'decls', ()))
-from hal_model import (SIMPLE, OPCODES, LOG_LO, SYSVARS, LOG_DEF, LOG_NOTE, LOG_OP, LOG_LIT,
+from hal_model import (hx, SIMPLE, OPCODES, LOG_LO, SYSVARS, LOG_DEF, LOG_NOTE, LOG_OP, LOG_LIT,
                        LOG_CALL, LOG_TJ, LOG_TJZ, LOG_END, LOG_ADDR, LOG_NAME2, CODEBASE)
 
 
@@ -92,7 +92,7 @@ def seeHAL(prog, num=None):
         if w['comment'] is not None: s.append('([ %s ])' % w['comment'].strip())
         for op in w['ops']:
             k = op[0]
-            if k == 'lit': s.append('$%x' % op[1])
+            if k == 'lit': s.append('%s' % hx(op[1]))
             elif k == 'addr': s.append("'" + ref(op[1]))
             elif k == 'call': s.append(ref(op[1]))
             elif k == 'tj': s.append('J' + ref(op[1]))

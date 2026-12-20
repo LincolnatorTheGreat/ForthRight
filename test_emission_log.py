@@ -4,7 +4,7 @@
   3. seeHAL text of the log re-translates to the same log.
 """
 import random
-from hal_model import run, TranslateError, SpecViolation
+from hal_model import hx, run, TranslateError, SpecViolation
 from program import from_code, from_log, seeHAL
 from stack_check import check as l1, StackLawError
 from depth_check import peaks as l2, DepthLawError
@@ -45,13 +45,13 @@ def gen(rng):
         for _ in range(rng.randint(0, 8)):
             r = rng.random()
             if r < .45: toks.append(rng.choice(SIMPLE))
-            elif r < .58: toks.append('$%x' % rng.randint(0, 300))
+            elif r < .58: toks.append('%s' % hx(rng.randint(0, 300)))
             elif r < .68 and defined: toks.append(rng.choice(defined))
             elif r < .8: toks.append(rng.choice('JU') + rng.choice(defined + [nm]))
             elif r < .85: toks.append('{ %s }' % rng.choice(SIMPLE))
             elif r < .89 and defined: toks.append("'" + rng.choice(defined) + ' _')
-            elif r < .93: toks.append('[ $%x Tl ]' % rng.randint(0, 99))
-            else: toks.append('$1 $2')
+            elif r < .93: toks.append('[ %s Tl ]' % hx(rng.randint(0, 99)))
+            else: toks.append('$00000001 $00000002')
         return ' '.join(toks)
     for i in range(rng.randint(1, 6)):
         r = rng.random()
@@ -61,7 +61,7 @@ def gen(rng):
                 inner.append(':%s %s ;' % (nm, body(nm))); defined.append(nm)
             parts.append('B ' + ' '.join(inner) + ' E')
         elif r < .25:                                     # code built at run time
-            parts.append('Td $%x Tl $22 Th $4e Th $2a Th $3b Th' % rng.randint(0, 50))
+            parts.append('Td %s Tl $00000022 Th $0000004N Th $0000002J Th $0000003K Th' % hx(rng.randint(0, 50)))
         else:
             nm = rng.choice(NAMES)
             note = rng.choice(['', '([ a -- b ])', '([ a b -- c | rec 5 ])', '([ -- | forever ])', '( a comment )',

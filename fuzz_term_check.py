@@ -6,19 +6,19 @@ allowed to: the checker is cautious, not complete)."""
 import random
 from term_check import check_source, TermLawError
 from stack_check import StackLawError
-from hal_model import HAL, SpecViolation, run
+from hal_model import hx, HAL, SpecViolation, run
 from witness import measures_for_source, hal_names
 
-PIECES = ['$1 -', '$2 -', '$3 -', '$1 L>', '$2 L>', '$1 +', '" $1 - L&', '$3 N*',
-          '$2 O < Uxx', '" Uxx', '$0 O = L~ $1 L& Uxx', '$7 L^', '']
+PIECES = ['$00000001 -', '$00000002 -', '$00000003 -', '$00000001 L>', '$00000002 L>', '$00000001 +', '" $00000001 - L&', '$00000003 N*',
+          '$00000002 O < Uxx', '" Uxx', '$00000000 O = L~ $00000001 L& Uxx', '$00000007 L^', '']
 random.seed(5)
 acc = rej = hang_rej = 0
 for t in range(3000):
     body = ' '.join(random.choice(PIECES) for _ in range(random.randint(1, 4)))
     if t % 2:   # half the time, shape it like a real loop: guard, then shrink
-        body = random.choice(['" Uxx', '$2 O < Uxx', '$0 O = L~ $1 L& Uxx']) + ' ' + \
-               random.choice(['$7 L^ $7 L^', '$3 N* $3 N/' if False else '', '" _']) + ' ' + \
-               random.choice(['$1 -', '$1 L>', '" $1 - L&', '$2 -', '$3 -', '$1 +'])
+        body = random.choice(['" Uxx', '$00000002 O < Uxx', '$00000000 O = L~ $00000001 L& Uxx']) + ' ' + \
+               random.choice(['$00000007 L^ $00000007 L^', '$00000003 N* $00000003 N/' if False else '', '" _']) + ' ' + \
+               random.choice(['$00000001 -', '$00000001 L>', '" $00000001 - L&', '$00000002 -', '$00000003 -', '$00000001 +'])
     src = ':xx _ ;  :ll %s Jll ;' % body
     try:
         src = measures_for_source(src, run, hal_names)[0]   # witness.py writes dec N; the checker verifies it
@@ -27,7 +27,7 @@ for t in range(3000):
     except (TermLawError, StackLawError):
         accepted = False
     for n in [0, 1, 2, 3, 7, 100, 255] + [random.getrandbits(8) for _ in range(3)]:
-        m = HAL(src + ' $%x ll' % n)
+        m = HAL(src + ' %s ll' % hx(n))
         m.step_limit = 20000
         try:
             m.translate_all(); halted = True

@@ -148,3 +148,7 @@ When the RISC-V emitter exists, a second oracle becomes possible: run the same p
 > Try both `hal` and `forthright` sources.
 >
 > **Work method:** form a hypothesis about a specific weakness, write the smallest program that tests it, use `check` to see how the checkers see it, then `attack` it. When you find something, minimise it to the smallest program that still shows it, and explain in two or three sentences which law's claim it breaks and why the checker missed it.
+
+## Update 2026-12-19: raw HAL literals are fixed width
+
+Raw HAL (`lang: hal`) literals are now `$` plus exactly 8 digits from `0123456789JKLMNO` (J–O are 10–15), or `#` plus exactly 10 decimal digits. The old `$1f` and `#31` are refused. Forthright source (`lang: forthright`) still takes ordinary numbers. Rebuild the image and run `--prepare` again: the snapshot detects the changed model and rebuilds itself.
