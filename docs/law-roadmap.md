@@ -29,7 +29,7 @@ G-core is the axiom Law 8's proofs rely on. A proof about a program's meaning on
 | **L2 Max stack depth** | ✅ draft 0 | Both stacks have a proven peak, so overflow is impossible when the peak fits. |
 | **L3 Termination and recursion depth** | ✅ draft 0 | Every word finishes or is declared `forever`. Recursion depth is proven, or left as an obligation. |
 | **L4 Value ranges (no UB)** | ✅ draft 0 (`range-law.md`) | Every HAL §7 precondition holds: shift amount ≤ 31, divisor ≠ 0, select flag is 0 or 1, cell addresses aligned. It also discharges L3's recursion obligations. |
-| **L5 Memory safety** | | Every `@ ! G P F Q ,` stays inside a region it's allowed to use. Code space is never written. Stores never hit the stacks or another buffer. |
+| **L5 Memory safety** | | Every `@ ! G P F Q ,` stays inside a region it's allowed to use. Code space is never written. Stores never hit the stacks or another buffer. Its obligations must allow invariants that relate cells (tag → payload, length → valid prefix, index < count); see design-decisions.md, "Requirements for the Memory safety design". |
 | **L6 Typed execution tokens** | | `X` and dynamic `Z` only target words with the expected declared effect, so L1–L5 stay sound with jump tables and callbacks, and the `X` restriction is lifted. |
 
 **Dependencies:** L1 → L2 → L3 → L4 → L5. L6 can be done any time after L1, but it has to extend L2–L5 so they handle `X`.

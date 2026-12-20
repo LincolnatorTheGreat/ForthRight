@@ -451,6 +451,29 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
    
    Goose can't index its growable arrays, because their elements vary in size. Ours are cells, so item k is at P + 4k.
 
+### Requirements for the Memory safety design (2026-12-19)
+Data structures and functional idioms are otherwise covered by libraries:
+- terms as RPN sequences in arenas (a postfix sequence is a tree written out);
+- sharing as indices into declared tables;
+- maps as a crit-bit library;
+- map and fold as FOR plus a typed xt;
+- closures as an xt plus an arena frame;
+- pattern matching as CASE on a tag;
+- backtracking as mark-and-release;
+- generators as threads.
+
+What no library can supply is what the laws are able to *say*. Three abilities are therefore part of the foundation, and the first shapes Memory safety from the start:
+1. **Invariants that relate cells, not only rules on each cell.** Real structures need these:
+   - a tag decides the payload's layout (sum types, AST nodes);
+   - a stored length decides how much of a buffer is valid;
+   - an index stays within a table's count.
+
+   The arena pointer rule is one such invariant, built in specially. Memory safety's obligation language (structured RPN terms) must allow multi-cell invariants in general, so that each case is a declared user law whose obligations Law 8 discharges, not another built-in special case.
+2. **Measures over data, for Termination.** Recursion over a term ends because the subterm is shorter: a measure computed from declared memory, not from a stack value. Law 3's witnesses must allow measures that are RPN expressions over declared regions, or the proof checker's own recursion can't be proven to end.
+3. **Structural induction in the proof kernel.** Loop declarations are already invariants, so folds are covered. Facts about RPN terms need induction over their structure as a kernel rule; that is a Law 8 decision.
+
+None of the three adds run-time machinery; the trusted run-time surface stays the same.
+
 ### Port early; targets (2026-12-19)
 - **Port the checkers to Forthright early,** before more features are added in Python. Reasons: testing on real targets, fuzzing speed (native code in QEMU instead of the Python model), and finding gaps in the language by programming in it. Python stays as the executable spec, cross-checked against the port.
 - **Targets:** RISC-V bare metal (QEMU's `virt` machine for fast fuzzing, then a Raspberry Pi Pico 2, whose RP2350 has Hazard3 RISC-V cores) and WebAssembly (browser and server).
