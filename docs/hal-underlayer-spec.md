@@ -106,6 +106,8 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 - **`{ }` balance.** A word body has no internal branches, only exits, so the translator keeps a running count. `}` and `Sr` need the count to be at least 1. The count must be exactly 0 at every `J`, `U` and `;`. This guarantees that the top of the return stack is the caller's return address whenever control leaves the word.
 - **No nesting.** No definitions inside definitions, and no scopes inside definitions.
 
+**Retired 2026-12-19:** `Sd` (depth), `Nd` (um/mod) and `Lz` (clz). Their opcodes (43, 44, 47) are never reused; `clz` and `um/mod` are Forthright words in `arith.fs`.
+
 ## 5. Operations: 13 single characters and 8 prefix tables (33 kernel characters)
 
 The spellings are provisional; the semantics and the fixed opcode numbers are what matter. The log and hashes use opcodes, so a spelling can change without changing any hash. Stack pictures read deepest to top. **f** is a flag: exactly 1 or 0.
@@ -130,7 +132,6 @@ The spellings are provisional; the semantics and the fixed opcode numbers are wh
 | | Effect | Meaning |
 |---|---|---|
 | `Sn` | a b -- b | nip |
-| `Sd` | -- n | **depth**: items on the stack before this one |
 | `Sr` | -- a (R: a -- a) | r@ (inside a definition; counted in the `{ }` balance) |
 | `Sx` | D -- | **exchange stacks** (opcode 55): spill W onto the current data stack, swap PSP with the cell at D, reload W from the stack now current. The same operation switches into an arena and back out. A stack that isn't current is a pointer, held in its descriptor cell, to its top item's cell. `Sd` measures the main stack, so it's undefined while an arena is switched in. Checked code writes `lit D Sx` (stack-arenas-study.md §11). |
 
@@ -141,7 +142,6 @@ The spellings are provisional; the semantics and the fixed opcode numbers are wh
 | `Nm` | a b -- lo hi | **um\***: full 64-bit unsigned product | |
 | `Nc` | a b -- sum carry | **um+**: add with carry-out (0/1) | |
 | `N/` | a b -- rem quot | unsigned divide | b ≠ 0 |
-| `Nd` | lo hi d -- rem quot | **um/mod**: 64-bit hi:lo divided by 32-bit d | d ≠ 0 and hi < d, so the quotient fits |
 
 ### `L` logic and bits
 | | Effect | Meaning | Precondition |
@@ -152,7 +152,6 @@ The spellings are provisional; the semantics and the fixed opcode numbers are wh
 | `L>` | a u -- n | shift right, logical | u ≤ 31 |
 | `Ls` | a u -- n | shift right, arithmetic | u ≤ 31 |
 | `Ll` `Lr` | a u -- n | **rotate** left, right. The amount is taken mod 32, so any u is defined. | |
-| `Lz` | a -- n | **count leading zeros**: 0–32, and 32 for a = 0 | |
 
 ### `C` compare and select
 | | Effect | Meaning | Precondition |
@@ -264,7 +263,7 @@ The model checks these while running. **The real translator emits no runtime che
 - misaligned cell access
 - a store outside data space
 - a shift by more than 31 (rotations take any amount)
-- division by zero, and for `Nd` a quotient that doesn't fit (hi ≥ d)
+- division by zero
 - a 16-bit access at an odd address
 - a select flag that isn't 0 or 1
 - `X` or `Tr` on something that isn't a definition entry
@@ -293,7 +292,6 @@ Each definition has two entry points:
 | `Nc` | `lw x10,0(x3) ; add x11,x10,x4 ; sltu x4,x11,x10 ; sw x11,0(x3)` |
 | `Cs` | `lw x10,0(x3) ; addi x3,x3,4 ; slt x4,x10,x4` |
 | `Lr` | with the bit-manipulation extension (Zbb): `lw x10,0(x3) ; addi x3,x3,4 ; ror x4,x10,x4`. Without it: two shifts and an or, with the amount masked to 5 bits. |
-| `Lz` | Zbb: `clz x4,x4`. Without it: a short fixed sequence (binary search on the bits), so the time is constant. |
 
 Every jump goes **backward to a known address**. The conditional is a fixed `bne` over one `jal`, so nothing is patched. `jal` reaches ±1 MiB. A system bigger than that would need a long-jump form, which is still fixed-size and unpatched.
 
