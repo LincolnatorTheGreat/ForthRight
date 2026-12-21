@@ -622,3 +622,10 @@ Today the Python model plays the seed and the HAL translator.
 - A running thread may change to a new build only between iterations of its top-level loop. There, both stacks have a declared shape, and the old and new builds must agree on it.
 - The swap is a context switch that never returns, the same register save and load as an interrupt.
 - Still open: who triggers the swap, and how state is handed over. Both depend on how contexts communicate, which is undecided; channels are only a proposal.
+
+## 2026-12-21: Concurrency is GALS: synchronous islands in a Kahn network
+
+- The top level is Kahn: blocking reads, no select. Synchronous islands are Kahn nodes, never the reverse.
+- Crossings are explicit per channel: `recv` or `sample` in; blocking send or latest-value mailbox out.
+- Island channels have a one-tick delay, so no causality check is needed and islands are deadlock-free by construction. This keeps the checker small, which matters most for safety-critical use.
+- Study §20.

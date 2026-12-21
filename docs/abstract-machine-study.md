@@ -407,7 +407,38 @@ A new body with the same summary gets the same hash and needs no caller re-check
    - **Hot-swapping on a live system** goes through `defer:`: load the new version on top, switch with `IS`, which checks the contract, and leave the old one in place until it can be released.
    - To be revisited if a use case needs any-order unloading. That would need dependency counts and a way to handle the hole: leave it, reuse it as a heap, or move code with call tables. All are against the design so far.
 
-## 20. Open questions
+## 20. Concurrency: islands in a Kahn network (2026-12-21)
+
+**Decided:**
+1. **GALS: globally asynchronous, locally synchronous.**
+   - The top level is a Kahn network: threads joined by channels with one writer and one reader, blocking reads, and no select, peeking or timeouts.
+   - Some nodes are **synchronous islands**: threads sharing one tick, each running one loop iteration per tick. Seen from outside, an island is one Kahn process.
+   - Nesting goes one way only: an island never contains a blocking Kahn read, so a tick stays bounded.
+2. **Crossing into an island,** chosen per channel:
+   - `recv` waits for exactly one value. It is deterministic, and the island is paced by its producer.
+   - `sample` takes a value if present, else "absent". The result depends on timing, and is treated like an interrupt: an outside input, recordable for replay.
+3. **Crossing out of an island,** chosen per channel:
+   - a blocking send;
+   - a latest-value mailbox ("last is best"): a cell the island overwrites each tick. It never stalls the tick, but intermediate values can be lost.
+4. **Channels inside an island have a one-tick delay** (Lustre's `pre`): written in tick n, read in tick n+1. A value can never depend on itself within a tick, so **no causality check is needed**. Within an island, "select" is ordinary code: test the present flags and pick with `C?`.
+   - Islands are deadlock-free by construction, with nothing to prove.
+   - The cost is one tick of latency per hop, lockstep timing, and a barrier per tick.
+5. **Hot swap happens only at a thread's loop boundary,** which is also the tick boundary.
+   - It is a context switch that never returns: the same save and load of W, PSP, RSP and A as an interrupt. With a context cell pointing at a block of saved registers, it is one store.
+   - Each thread has its own module branch above a shared base (a cactus stack). After the swap the old branch is released whole.
+
+**Leaning, to confirm:**
+- **Buffers crossing threads:** `send` copies plain values; `give` moves a block from a pool the channel declares at load (N blocks of size S). Blocks circulate and come back; nothing is ever freed. Handles are never duplicated or stored in regions.
+- **The channel graph is fixed between loads** (cycle warnings only, 3a). Optional rate-checking (synchronous dataflow) could be a library law later, outside the trusted core.
+
+**Open:**
+- who triggers a hot swap;
+- how state is handed over in a swap (likely pool blocks owned below both branches);
+- a time bound for handlers and ticks, which needs a timing law;
+- how interrupts latch into an island's inputs;
+- clock division for islands with different rates.
+
+## 21. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
