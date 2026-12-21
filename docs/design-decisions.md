@@ -629,3 +629,9 @@ Today the Python model plays the seed and the HAL translator.
 - Crossings are explicit per channel: `recv` or `sample` in; blocking send or latest-value mailbox out.
 - Island channels have a one-tick delay, so no causality check is needed and islands are deadlock-free by construction. This keeps the checker small, which matters most for safety-critical use.
 - Study §20.
+
+## 2026-12-21: Interrupts: latch only by default, handlers are threads
+
+- The kernel's latch is the only default code in interrupt context. Its slots can be replaced by a library, under a contract; the proof is the library's.
+- Handlers are ordinary prioritised threads blocked on the interrupt's channel. Scheduling is preemptive, which ownership and Kahn determinism make safe.
+- An island's tick is a `recv` on a timer channel. Study §20.

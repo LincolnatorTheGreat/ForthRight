@@ -441,6 +441,18 @@ A new body with the same summary gets the same hash and needs no caller re-check
 - how interrupts latch into an island's inputs;
 - clock division for islands with different rates.
 
+### Interrupts (2026-12-21)
+
+**Decided:**
+1. **By default, the only code in interrupt context is the kernel's latch.** It reads the device, writes the interrupt's channel, marks the waiting thread ready, and returns. Its time is constant.
+   - **The latch slots can be replaced by a library,** through a contract on each slot, like `defer:`. The proof obligation (it ends, has bounded time, and writes only its device region and its channel's write end) is the library's.
+2. **A handler is an ordinary thread** blocked in `recv` on the interrupt's channel, with a priority. Scheduling is preemptive. This is safe anywhere, even mid-word, because threads share no writable memory and Kahn results don't depend on timing.
+3. **An island's tick is a `recv` on a timer channel.** How a port provides the timer is still to be planned (see below).
+
+**Open:**
+- what a full interrupt channel does;
+- the port interface for traps, interrupt controllers and timers.
+
 ## 21. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
