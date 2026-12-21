@@ -449,9 +449,18 @@ A new body with the same summary gets the same hash and needs no caller re-check
 2. **A handler is an ordinary thread** blocked in `recv` on the interrupt's channel, with a priority. Scheduling is preemptive. This is safe anywhere, even mid-word, because threads share no writable memory and Kahn results don't depend on timing.
 3. **An island's tick is a `recv` on a timer channel.** How a port provides the timer is still to be planned (see below).
 
-**Open:**
-- what a full interrupt channel does;
-- the port interface for traps, interrupt controllers and timers.
+4. **Interrupt channel types:** three built in, all keeping one writer per cell.
+   - **Ring:** when full, the new value is dropped and an overrun is counted; the thread can read the count.
+   - **Mailbox:** one cell, overwritten ("last is best"). It is one cell because one store can't be half-done; a multi-cell mailbox would risk torn reads.
+   - **Counter:** the latch increments a cell it alone writes; the reader subtracts its last-seen value, mod 2³².
+   - **Libraries may add types.** A type is a latch-side word and a reader-side word over a declared region, with a contract; the proof is the library's. The three built-in types use the same mechanism, with no privileged path.
+5. **The portable boundary is the port block.** New entries:
+   - `p_save` and `p_load`: a context block of W, PSP, RSP, A, then a port-declared scratch area;
+   - `p_irq_on`, `p_irq_off` and `p_irq_ack`, taking portable interrupt numbers that the port maps from its hardware causes;
+   - `p_timer`, which arms the period;
+   - `p_fence`.
+
+   Latches, channels, the scheduler and ticks are portable HAL above the port block. A port without interrupts may poll its devices in the idle loop, with the same channel semantics.
 
 ## 21. Open questions
 
