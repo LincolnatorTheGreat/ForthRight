@@ -219,7 +219,30 @@ That is the slot map of §11 with full trees.
 7. **Paths.** A word with `U` has one tree per path. Its formula is a choice between them, the way `C?` (select) is: a node keyed by the path's condition tree.
 8. **Size.** Trees are DAGs through interning: `x x * x *` shares x. A formula's size is the number of distinct subterms, not the size of its written-out expression.
 
-## 14. Open questions
+## 14. Arenas first, for the checkers' own data (proposed 2026-12-20)
+
+**Arenas become the one way to allocate,** from the start; checking them (overflow, underflow, descriptor cells) comes later. Every structure is an arena plus indexes into it. That's Goose's relative references, an offset from a named pool's base.
+
+**Goose's rule, as Forthright sees it:** a Goose data stack holds at most one resizable value, always on top, so growing it never moves anything and freeing is one store to the top. Below a mark, items are fixed and addressed by index; above it, one item grows; freeing stores the mark back.
+
+| Structure | Today | As an arena |
+|---|---|---|
+| HAL data space | bump pointer `dp`; HALforth's `unlink` gives back the newest entry | the first arena |
+| HALforth's dictionary | linked list in data space, crit-bit nodes beside each entry | a dictionary arena |
+| Walker nodes | a table released to a mark after each word | the scratch arena (below) |
+| The trail | pushed and popped to a mark at each `U` | its own arena |
+| Summaries | a fixed table, sized by a first pass | append-only, one record per word, indexed by word number |
+| Term store (declared formulas) | append-only | the formula arena (below) |
+
+This replaces the hand-placed addresses (`$20000`, `$50000`, `$57400`…) and the walker's per-program layout pass.
+
+**Two arenas for formulas, copied on finish:**
+- **The formula arena** only grows, for the whole program. It holds every word's derived formula (§13) and every declared one, interned, so equal terms from different words are one node.
+- **The scratch arena** is used while one word is checked: its nodes, ranges, facts. It is freed with one store at the word's end.
+- **At the end of a word,** the trees its summary keeps (outputs, memory writes) are copied from scratch into the formula arena, then the scratch is freed. The copy goes bottom-up from each root. Each scratch node copied gets the index of its copy written into it, a forwarding cell, so shared subterms are copied once. Each copy is interned in the formula arena, so a term another word already made is found, not duplicated. The cost is the size of the kept trees, not of everything the word computed.
+- This is Goose's rule exactly: the formula arena's top is its one growing item; the scratch arena is freed whole.
+
+## 15. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
