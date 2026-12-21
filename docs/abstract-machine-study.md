@@ -438,7 +438,7 @@ A new body with the same summary gets the same hash and needs no caller re-check
 
 **Open:**
 - how state is handed over in a swap (likely pool blocks owned below both branches);
-- a time bound for handlers and ticks, which needs a timing law;
+- (the timing bound is now planned: see Time below)
 - how interrupts latch into an island's inputs;
 - clock division for islands with different rates.
 
@@ -462,6 +462,20 @@ A new body with the same summary gets the same hash and needs no caller re-check
    - `p_fence`.
 
    Latches, channels, the scheduler and ticks are portable HAL above the port block. A port without interrupts may poll its devices in the idle loop, with the same channel semantics.
+
+### Time (2026-12-21)
+
+**Decided:**
+1. **The timing law is built later,** outside the trusted core: a word's worst-case time is the sum along its worst path, with each loop counted as its bound times the cost of one iteration. Three structural rules keep it possible from now on:
+   - nothing inside a tick may wait;
+   - every loop bound inside a tick must come out as a number (Termination plus Value ranges), not merely "ends";
+   - the port block has a table of cycle costs per HAL operation, which may be empty at first. It is exact on simple in-order cores and an upper bound elsewhere.
+2. **One base timer drives a counter channel, which is logical time.**
+   - Each island has a period k and a deadline `next`; the scheduler wakes it when `next` ≤ count, then adds k to `next`, so it never drifts.
+   - count − next ≥ k on waking means missed periods, counted like an overrun. That is the run-time check; the timing law is the proof.
+3. **Two forms of multi-rate:**
+   - **Sub-clocks inside one island,** with periods that are powers of two. A thread with period 2ⁿ runs when `count mask L& phase =`, where mask = 2ⁿ − 1: one AND and one compare, with no division. Rates nest, the pattern repeats every slowest period, and phases spread threads of the same rate across ticks. This is fully deterministic, with delayed channels; outputs hold between runs.
+   - **Separate islands with independent periods,** joined by Kahn crossings (a mailbox or a ring). Their interaction goes through `sample`, so it is recorded nondeterminism.
 
 ## 21. Open questions
 

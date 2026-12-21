@@ -644,3 +644,9 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Hot swap is triggered by a message at the loop boundary
 
 - The thread being replaced receives "new build ready" at its loop boundary, checks the certificate, and swaps itself with one store. Study §20.
+
+## 2026-12-21: Time: a counter as logical time, power-of-two sub-clocks, timing law later
+
+- One base timer drives a counter channel. Island deadlines advance by `next += k`, and missed periods are counted.
+- Sub-clocks inside an island use power-of-two periods with a mask test and a phase. Independent rates are separate islands.
+- The timing law comes later; for now, ticks never wait, loop bounds inside ticks are numeric, and the port block gets a cycle-cost table. Study §20.
