@@ -242,7 +242,44 @@ This replaces the hand-placed addresses (`$20000`, `$50000`, `$57400`…) and th
 - **At the end of a word,** the trees its summary keeps (outputs, memory writes) are copied from scratch into the formula arena, then the scratch is freed. The copy goes bottom-up from each root. Each scratch node copied gets the index of its copy written into it, a forwarding cell, so shared subterms are copied once. Each copy is interned in the formula arena, so a term another word already made is found, not duplicated. The cost is the size of the kept trees, not of everything the word computed.
 - This is Goose's rule exactly: the formula arena's top is its one growing item; the scratch arena is freed whole.
 
-## 15. Open questions
+## 15. State as formulas (proposed 2026-12-20)
+
+**Memory is one more input and output of a word.** A word that touches state is still a function:
+
+```
+( stack inputs, M, A, In )  ->  ( stack outputs, M', A', In', Out' )
+```
+
+- **A store** makes a new memory: `v a !` gives `M' = (store M a v)`.
+- **A fetch** is a node: `a @` gives `(load M a)`.
+- **Two rules simplify them** (McCarthy's theory of arrays):
+  - `(load (store M a v) a)` is v;
+  - `(load (store M a v) b)` is `(load M b)` when a and b are shown to differ.
+- **I/O:** `Ik` gives `(head In)` and `In' = (tail In)`; `Ie` gives `Out' = (snoc Out c)`.
+- **A** is one more input and output, as the walker already treats it.
+
+```
+: bump ([ p -- ]) dup @ 1 + swap ! ;
+  M' = (store M p (+ (load M p) 1))
+```
+
+**What follows:**
+- **Footprints are part of the summary:** the write set is the addresses in M′'s stores; the read set is the addresses of its loads.
+- **Calls compose by substitution:** the caller's M goes into the callee's M′.
+- **"a and b differ" is decided by what already exists:** the same node, disjoint ranges, separate memory rules or arenas. Undecided means less precise, never unsound, unless a law needs it, when it is an obligation.
+- **Laws on state are invariants:** a word keeps a law if the law for M implies it for M′, M′ substituted. A word that never stores to what a law reads passes through the two rules at no cost.
+
+**Limits:**
+- Loops that store build an unbounded chain: they need an invariant over M, checked at the jump back.
+- `X` needs typed execution tokens (Law 6).
+- Arenas and `Sx` move a stack into M: the hardest case, last.
+
+**Being explored (2026-12-20):**
+1. **Other models of memory** before choosing this one: separate regions, handles instead of addresses, device memory as streams.
+2. **Conditionals in formulas:** select nodes, path trees, Factor-style combinators.
+3. **Precision for enormous trees without a size limit:** keep a tree only where a law or declaration mentions it; or treat calls as opaque until a law needs to look inside.
+
+## 16. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
