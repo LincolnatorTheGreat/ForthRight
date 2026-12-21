@@ -666,3 +666,8 @@ Today the Python model plays the seed and the HAL translator.
 
 - Interning sizes its table from the word's length, so it never fills; a full interning table must fail rather than duplicate.
 - A growable hash table lives alone in its own arena: build bigger above, re-insert, slide down. Study §20.
+
+## 2026-12-21: One dataflow model replaces the free-running Kahn level
+
+- Each iteration receives one message per input and sends one per output ("absent" allowed); every cycle contains a delay; each ring holds at least its initial messages + 1. This proves deadlock freedom (marked graphs).
+- Islands are the same network with a timer input. Free-running threads are a library. Study §20.

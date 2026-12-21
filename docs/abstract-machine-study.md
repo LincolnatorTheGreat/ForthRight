@@ -442,6 +442,18 @@ A new body with the same summary gets the same hash and needs no caller re-check
 - how interrupts latch into an island's inputs;
 - clock division for islands with different rates.
 
+### Revised: one dataflow model, deadlock-free by proof (2026-12-21)
+
+This replaces the free-running Kahn level of items 1–4 above.
+
+- **Each thread iteration receives exactly one message from every input channel and sends exactly one to every output channel.** A message may be "absent" (present flag 0). The walker checks this on every path, like a stack effect.
+- **Every cycle in the channel graph contains a delay:** a channel that starts with one message, written at load. Removing those channels must leave the graph without cycles (a topological sort). Each ring holds at least its initial messages + 1.
+- **These two rules prove there is no deadlock,** read deadlock or capacity deadlock, by the marked-graph theorem (Commoner et al., 1971): such a network is live exactly when every directed cycle holds a token. A ring's free space counts as tokens on a backward edge.
+- **An island is the same network with every thread also reading the timer channel.** Delayed channels are channels that start with one message, and no barrier is needed.
+- **Nondeterminism still enters only through** `sample`, mailboxes and device latches.
+- **The cost:** idle threads send "absent"; variable output is one variable-length message; independent rates need a crossing. Free-running threads with arbitrary `recv` patterns are a library, with weaker guarantees or their own proof.
+- The channel graph stays fixed between loads.
+
 ### Interrupts (2026-12-21)
 
 **Decided:**
