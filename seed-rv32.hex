@@ -1,0 +1,1072 @@
+# seed-rv32.hex -- the RISC-V seed of Forthright: the source of record.
+#
+# Loaded as it is: "@address" sets where the next words go; each word is
+# 8 hex digits, a 32-bit little-endian cell; "#" starts a comment. The
+# comments give each instruction in assembly, and the labels; they are
+# checked against the words by test_seed.py, never used to make them.
+#
+# What it holds:
+#   at $80000000  the seed: a minimal translator, enough HAL for tr.hal
+#                 (operations, :name ; $literals ' J U, comments), which
+#                 translates tr.hal from $80300000 (ending with an EOT
+#                 byte) to $80040000, then calls its last word, tm, with
+#                 the next free address; then prints the stack and stops.
+#                 After it, the port's routines, called by HAL code.
+#   at $801C8000  the class of each character, and from $801C8400 the
+#                 prefix tables: HAL's spelling, the same on every CPU.
+#   at $801CA400  the emitter table, its words from $801CA800, and at $801CB800
+#                 the port block: the RISC-V templates for every HAL operation,
+#                 and where the port's routines are.
+
+@80000000
+801004b7  # _start: lui x9, 524544
+00048493  # addi x9, x9, 0
+801f01b7  # lui x3, 524784
+00018193  # addi x3, x3, 0
+80200137  # lui x2, 524800
+00010113  # addi x2, x2, 0
+00000237  # lui x4, 0
+00020213  # addi x4, x4, 0
+000002b7  # lui x5, 0
+00028293  # addi x5, x5, 0
+80300937  # lui x18, 525056
+00090913  # addi x18, x18, 0
+80040a37  # lui x20, 524352
+000a0a13  # addi x20, x20, 0
+00000ab7  # lui x21, 0
+000a8a93  # addi x21, x21, 0
+801c8c37  # lui x24, 524744
+000c0c13  # addi x24, x24, 0
+801c8cb7  # lui x25, 524744
+400c8c93  # addi x25, x25, 1024
+801cad37  # lui x26, 524746
+400d0d13  # addi x26, x26, 1024
+801c0db7  # lui x27, 524736
+400d8d93  # addi x27, x27, 1024
+2e8000ef  # loop: jal x1, getc
+16054063  # blt x10, x0, done
+00251593  # slli x11, x10, 2
+018585b3  # add x11, x11, x24
+0005a583  # lw x11, 0(x11) # its class
+00100613  # addi x12, x0, 1
+fec584e3  # beq x11, x12, loop # blank
+00200613  # addi x12, x0, 2
+02c58e63  # beq x11, x12, comment # ( a comment or a declaration )
+00300613  # addi x12, x0, 3
+04c58463  # beq x11, x12, colon
+0085d613  # srli x12, x11, 8
+00100693  # addi x13, x0, 1
+06d60863  # beq x12, x13, op1
+00200693  # addi x13, x0, 2
+06d60a63  # beq x12, x13, op2
+00300693  # addi x13, x0, 3
+08d60c63  # beq x12, x13, trans
+1bc000ef  # jal x1, name # a word: call it
+00050613  # addi x12, x10, 0
+03a00593  # addi x11, x0, 58
+18c000ef  # jal x1, tmpl_jump
+fa9ff06f  # jal x0, loop
+28c000ef  # comment: jal x1, getc
+10054263  # blt x10, x0, done
+02900613  # addi x12, x0, 41
+fec51ae3  # bne x10, x12, comment
+f95ff06f  # jal x0, loop
+278000ef  # colon: jal x1, getc
+1f8000ef  # jal x1, name_idx
+00050b93  # addi x23, x10, 0
+000a8513  # addi x10, x21, 0
+284000ef  # jal x1, emit_word
+001a8a93  # addi x21, x21, 1
+000a0b13  # addi x22, x20, 0
+002b9593  # slli x11, x23, 2
+01b585b3  # add x11, x11, x27
+0145a023  # sw x20, 0(x11)
+03e00593  # addi x11, x0, 62
+274000ef  # jal x1, tmpl
+f61ff06f  # jal x0, loop
+0ff5f593  # op1: andi x11, x11, 255
+10c000ef  # jal x1, op
+f55ff06f  # jal x0, loop
+0ff5fb93  # op2: andi x23, x11, 255
+234000ef  # jal x1, getc
+00ab9593  # slli x11, x23, 10
+00251613  # slli x12, x10, 2
+00c585b3  # add x11, x11, x12
+019585b3  # add x11, x11, x25
+0005a583  # lw x11, 0(x11)
+fff58593  # addi x11, x11, -1
+0c05cc63  # blt x11, x0, bad
+0e0000ef  # jal x1, op
+f29ff06f  # jal x0, loop
+0ff5f593  # trans: andi x11, x11, 255
+02058463  # beq x11, x0, t_lit
+00200613  # addi x12, x0, 2
+02c58663  # beq x11, x12, t_semi
+00300613  # addi x12, x0, 3
+02c58863  # beq x11, x12, t_tick
+00400613  # addi x12, x0, 4
+02c58e63  # beq x11, x12, t_jump
+00500613  # addi x12, x0, 5
+04c58663  # beq x11, x12, t_cjump
+0a40006f  # jal x0, bad
+118000ef  # t_lit: jal x1, read_hex
+0e4000ef  # jal x1, emit_lit
+ef1ff06f  # jal x0, loop
+03d00593  # t_semi: addi x11, x0, 61
+1f8000ef  # jal x1, tmpl
+ee5ff06f  # jal x0, loop
+1c8000ef  # t_tick: jal x1, getc
+0e0000ef  # jal x1, name
+00050613  # addi x12, x10, 0
+0c4000ef  # jal x1, emit_lit
+ed1ff06f  # jal x0, loop
+1b4000ef  # t_jump: jal x1, getc
+0cc000ef  # jal x1, name
+00050613  # addi x12, x10, 0
+03b00593  # addi x11, x0, 59
+09c000ef  # jal x1, tmpl_jump
+eb9ff06f  # jal x0, loop
+19c000ef  # t_cjump: jal x1, getc
+0b4000ef  # jal x1, name
+00050613  # addi x12, x10, 0
+03c00593  # addi x11, x0, 60
+084000ef  # jal x1, tmpl_jump
+ea1ff06f  # jal x0, loop
+ffc18193  # done: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+000a0213  # addi x4, x20, 0
+000b00e7  # jalr x1, 0(x22)
+801f0737  # lui x14, 524784 # then print the stack, top first, and stop
+00070713  # addi x14, x14, 0
+00e18663  # d_stack: beq x3, x14, d_done
+1dc000ef  # jal x1, hexout
+ff9ff06f  # jal x0, d_stack
+00a00513  # d_done: addi x10, x0, 10
+1b8000ef  # jal x1, putc
+00100537  # lui x10, 256
+00050513  # addi x10, x10, 0
+000055b7  # lui x11, 5
+55558593  # addi x11, x11, 1365
+00b52023  # sw x11, 0(x10)
+0000006f  # d_hang: jal x0, d_hang
+00000237  # bad: lui x4, 0
+06320213  # addi x4, x4, 99
+298000ef  # jal x1, p_stop
+00008e13  # op: addi x28, x1, 0
+00058f13  # addi x30, x11, 0
+154000ef  # jal x1, tmpl
+004f1593  # slli x11, x30, 4
+01a585b3  # add x11, x11, x26
+0085a683  # lw x13, 8(x11)
+00200713  # addi x14, x0, 2
+00e69663  # bne x13, x14, op_done
+00c5a603  # lw x12, 12(x11)
+0bc000ef  # jal x1, fill_jump_here
+000e0067  # op_done: jalr x0, 0(x28)
+00008e13  # tmpl_jump: addi x28, x1, 0
+12c000ef  # jal x1, tmpl
+0ac000ef  # jal x1, fill_jump_here
+000e0067  # jalr x0, 0(x28)
+00008e13  # emit_lit: addi x28, x1, 0
+03800593  # addi x11, x0, 56
+118000ef  # jal x1, tmpl
+0c8000ef  # jal x1, fill_lit_here
+000e0067  # jalr x0, 0(x28)
+00008e13  # name: addi x28, x1, 0
+064000ef  # jal x1, name_idx
+00251513  # slli x10, x10, 2
+01b50533  # add x10, x10, x27
+00052503  # lw x10, 0(x10)
+f80508e3  # beq x10, x0, bad
+000e0067  # jalr x0, 0(x28)
+00008e13  # read_hex: addi x28, x1, 0
+00000637  # lui x12, 0
+00060613  # addi x12, x12, 0
+00800813  # addi x16, x0, 8
+0b8000ef  # rh_digit: jal x1, getc
+fd050693  # addi x13, x10, -48
+00a00713  # addi x14, x0, 10
+00e6ee63  # bltu x13, x14, rh_ok
+fc050693  # addi x13, x10, -64
+01000713  # addi x14, x0, 16
+00e6e463  # bltu x13, x14, rh_hi
+f5dff06f  # jal x0, bad
+00a00713  # rh_hi: addi x14, x0, 10
+f4e6eae3  # bltu x13, x14, bad
+00461613  # rh_ok: slli x12, x12, 4
+00d66633  # or x12, x12, x13
+fff80813  # addi x16, x16, -1
+fc0816e3  # bne x16, x0, rh_digit
+000e0067  # jalr x0, 0(x28)
+f9f50613  # name_idx: addi x12, x10, -97
+01a00693  # addi x13, x0, 26
+00d67e63  # bgeu x12, x13, ni_one
+00008e93  # addi x29, x1, 0
+00861f13  # slli x30, x12, 8
+100f0f13  # addi x30, x30, 256
+064000ef  # jal x1, getc
+00af0533  # add x10, x30, x10
+000e8067  # jalr x0, 0(x29)
+00008067  # ni_one: jalr x0, 0(x1)
+00008e93  # fill_jump_here: addi x29, x1, 0
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00060213  # addi x4, x12, 0
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+ffca0213  # addi x4, x20, -4
+12c000ef  # jal x1, p_jump
+ee021ae3  # bne x4, x0, bad
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+000e8067  # jalr x0, 0(x29)
+00008e93  # fill_lit_here: addi x29, x1, 0
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00060213  # addi x4, x12, 0
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+ff8a0213  # addi x4, x20, -8
+0bc000ef  # jal x1, p_lit
+000e8067  # jalr x0, 0(x29)
+00094503  # getc: lbu x10, 0(x18)
+00400593  # addi x11, x0, 4
+00b50663  # beq x10, x11, getc_end
+00190913  # addi x18, x18, 1
+00008067  # jalr x0, 0(x1)
+fff00513  # getc_end: addi x10, x0, -1
+00008067  # jalr x0, 0(x1)
+00aa2023  # emit_word: sw x10, 0(x20)
+004a0a13  # addi x20, x20, 4
+00008067  # jalr x0, 0(x1)
+00459693  # tmpl: slli x13, x11, 4
+01a686b3  # add x13, x13, x26
+0046a703  # lw x14, 4(x13)
+0006a683  # lw x13, 0(x13)
+009686b3  # add x13, x13, x9
+00070e63  # tm_word: beq x14, x0, tm_done
+0006a783  # lw x15, 0(x13)
+00fa2023  # sw x15, 0(x20)
+004a0a13  # addi x20, x20, 4
+00468693  # addi x13, x13, 4
+fff70713  # addi x14, x14, -1
+fe9ff06f  # jal x0, tm_word
+00008067  # tm_done: jalr x0, 0(x1)
+10000637  # putc: lui x12, 0x10000
+00564583  # putc_wait: lbu x11, 5(x12)
+0205f593  # andi x11, x11, 32
+fe058ce3  # beq x11, x0, putc_wait
+00a60023  # sb x10, 0(x12)
+00008067  # jalr x0, 0(x1)
+00008793  # hexout: addi x15, x1, 0
+00800693  # addi x13, x0, 8
+01c25513  # hx_digit: srli x10, x4, 28
+00421213  # slli x4, x4, 4
+03050513  # addi x10, x10, 48
+03a00593  # addi x11, x0, 58
+00b56463  # bltu x10, x11, hx_out
+02750513  # addi x10, x10, 39
+fc9ff0ef  # hx_out: jal x1, putc
+fff68693  # addi x13, x13, -1
+fe0690e3  # bne x13, x0, hx_digit
+02000513  # addi x10, x0, 32
+fb9ff0ef  # jal x1, putc
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00078067  # jalr x0, 0(x15)
+0001a583  # p_lit: lw x11, 0(x3)
+000016b7  # lui x13, 1
+80068693  # addi x13, x13, -2048
+00d58633  # add x12, x11, x13
+fffff6b7  # lui x13, 0xfffff
+00d67633  # and x12, x12, x13
+00022703  # lw x14, 0(x4)
+00c76733  # or x14, x14, x12
+00e22023  # sw x14, 0(x4)
+01459613  # slli x12, x11, 20
+00422703  # lw x14, 4(x4)
+00c76733  # or x14, x14, x12
+00e22223  # sw x14, 4(x4)
+0041a203  # lw x4, 4(x3)
+00818193  # addi x3, x3, 8
+00008067  # jalr x0, 0(x1)
+00020513  # p_jump: addi x10, x4, 0
+0001a583  # lw x11, 0(x3)
+00418193  # addi x3, x3, 4
+40a585b3  # sub x11, x11, x10
+00100637  # lui x12, 0x100
+00c586b3  # add x13, x11, x12
+00200637  # lui x12, 0x200
+00c6b733  # sltu x14, x13, x12
+00174213  # xori x4, x14, 1
+0145d613  # srli x12, x11, 20
+00167613  # andi x12, x12, 1
+01f61613  # slli x12, x12, 31
+0015d693  # srli x13, x11, 1
+3ff6f693  # andi x13, x13, 1023
+01569693  # slli x13, x13, 21
+00d66633  # or x12, x12, x13
+00b5d693  # srli x13, x11, 11
+0016f693  # andi x13, x13, 1
+01469693  # slli x13, x13, 20
+00d66633  # or x12, x12, x13
+000ff6b7  # lui x13, 0xff
+00d5f6b3  # and x13, x11, x13
+00d66633  # or x12, x12, x13
+00052683  # lw x13, 0(x10)
+00c6e6b3  # or x13, x13, x12
+00d52023  # sw x13, 0(x10)
+00008067  # jalr x0, 0(x1)
+01021513  # p_stop: slli x10, x4, 16
+000035b7  # lui x11, 3
+33358593  # addi x11, x11, 819
+00b56533  # or x10, x10, x11
+001005b7  # lui x11, 0x100
+00a5a023  # sw x10, 0(x11)
+0000006f  # p_hang: jal x0, p_hang
+10000537  # p_emit: lui x10, 0x10000
+00554583  # pe_wait: lbu x11, 5(x10)
+0205f593  # andi x11, x11, 32
+fe058ce3  # beq x11, x0, pe_wait
+00450023  # sb x4, 0(x10)
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+ffc18193  # p_read: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+10000537  # lui x10, 0x10000
+00554583  # pr_wait: lbu x11, 5(x10)
+0015f593  # andi x11, x11, 1
+fe058ce3  # beq x11, x0, pr_wait
+00054203  # lbu x4, 0(x10)
+00008067  # jalr x0, 0(x1)
+
+# the class of each character: 1 blank, 2 ( 3 : 4 B 5 E 6 ), $100 + opcode,
+# $200 + prefix, $300 + translation character
+@801c8024
+00000001  # '\t'
+@801c8028
+00000001  # '\n'
+@801c8034
+00000001  # '\r'
+@801c8080
+00000001  # ' '
+@801c8084
+0000011a  # '!'
+@801c8088
+00000100  # '"'
+@801c808c
+00000301  # '#'
+@801c8090
+00000300  # '$'
+@801c8094
+00000102  # '%'
+@801c809c
+00000303  # "'"
+@801c80a0
+00000002  # '('
+@801c80a4
+00000006  # ')'
+@801c80ac
+00000108  # '+'
+@801c80b4
+00000109  # '-'
+@801c80e8
+00000003  # ':'
+@801c80ec
+00000302  # ';'
+@801c80f0
+00000116  # '<'
+@801c80f4
+00000115  # '='
+@801c8100
+00000119  # '@'
+@801c8104
+00000200  # 'A'
+@801c8108
+00000004  # 'B'
+@801c810c
+00000201  # 'C'
+@801c8114
+00000005  # 'E'
+@801c8124
+00000202  # 'I'
+@801c8128
+00000304  # 'J'
+@801c8130
+00000203  # 'L'
+@801c8134
+00000204  # 'M'
+@801c8138
+00000205  # 'N'
+@801c813c
+00000103  # 'O'
+@801c814c
+00000206  # 'S'
+@801c8150
+00000207  # 'T'
+@801c8154
+00000305  # 'U'
+@801c8160
+00000123  # 'X'
+@801c816c
+00000306  # '['
+@801c8174
+00000307  # ']'
+@801c817c
+00000101  # '_'
+@801c81ec
+00000105  # '{'
+@801c81f4
+00000106  # '}'
+
+# per prefix, 256 cells: opcode + 1 for each second character
+@801c8484
+00000021  # A! storea
+@801c84ac
+00000037  # A+ adda
+@801c84f0
+0000001f  # A< froma
+@801c84f8
+0000001e  # A> toa
+@801c8500
+00000020  # A@ fetcha
+@801c8508
+00000034  # AB cstorea
+@801c850c
+00000036  # AC storeat
+@801c8588
+00000033  # Ab cfetcha
+@801c858c
+00000035  # Ac fetchat
+@801c88fc
+00000019  # C? select
+@801c89cc
+00000018  # Cs slt
+@801c8d94
+00000023  # Ie emitc
+@801c8dac
+00000022  # Ik key
+@801c9098
+0000000f  # L& and
+@801c90f0
+00000013  # L< lsh
+@801c90f8
+00000014  # L> rsh
+@801c9178
+00000011  # L^ xor
+@801c91b0
+0000002e  # Ll rotl
+@801c91c8
+0000002f  # Lr rotr
+@801c91cc
+00000015  # Ls ash
+@801c91f0
+00000010  # L| or
+@801c91f8
+00000012  # L~ inv
+@801c9508
+0000001d  # MB cstore
+@801c955c
+00000032  # MW wstore
+@801c9588
+0000001c  # Mb cfetch
+@801c95dc
+00000031  # Mw wfetch
+@801c98a8
+0000000b  # N* mul
+@801c98bc
+0000000e  # N/ umod
+@801c998c
+0000000d  # Nc umplus
+@801c99b4
+0000000c  # Nm umstar
+@801c9db8
+00000005  # Sn nip
+@801c9dc8
+00000008  # Sr rfetch
+@801c9de0
+00000038  # Sx xchg
+@801ca090
+00000026  # T$ sysvars
+@801ca0b0
+00000025  # T, comma
+@801ca190
+00000027  # Td defn
+@801ca1a0
+0000002a  # Th compchar
+@801ca1b0
+00000028  # Tl complit
+@801ca1c8
+00000029  # Tr compref
+@801ca1dc
+0000002b  # Tw note
+
+# the port block
+@801cb800
+80100000  # machine base of HAL memory
+80040000  # where main code usually starts
+800f0000  # the scratch code area
+800003fc  # routine: fill a literal ( n a -- )
+8000043c  # routine: fill a branch ( t a -- f )
+800004a8  # routine: stop ( code -- )
+800004e4  # routine: read a character ( -- c )
+
+# the emitter table: per operation, its words' HAL address, their count, the kind
+# (0 plain, 2 a call whose target is the 4th cell), and the target
+@801ca400  # 0 dup
+000ca800
+00000002
+00000000
+00000000
+@801ca410  # 1 drop
+000ca808
+00000002
+00000000
+00000000
+@801ca420  # 2 swap
+000ca810
+00000003
+00000000
+00000000
+@801ca430  # 3 over
+000ca81c
+00000004
+00000000
+00000000
+@801ca440  # 4 nip
+000ca82c
+00000001
+00000000
+00000000
+@801ca450  # 5 tor
+000ca830
+00000004
+00000000
+00000000
+@801ca460  # 6 fromr
+000ca840
+00000004
+00000000
+00000000
+@801ca470  # 7 rfetch
+000ca850
+00000003
+00000000
+00000000
+@801ca480  # 8 add
+000ca85c
+00000003
+00000000
+00000000
+@801ca490  # 9 sub
+000ca868
+00000003
+00000000
+00000000
+@801ca4a0  # 10 mul
+000ca874
+00000003
+00000000
+00000000
+@801ca4b0  # 11 umstar
+000ca880
+00000004
+00000000
+00000000
+@801ca4c0  # 12 umplus
+000ca890
+00000004
+00000000
+00000000
+@801ca4d0  # 13 umod
+000ca8a0
+00000004
+00000000
+00000000
+@801ca4e0  # 14 and
+000ca8b0
+00000003
+00000000
+00000000
+@801ca4f0  # 15 or
+000ca8bc
+00000003
+00000000
+00000000
+@801ca500  # 16 xor
+000ca8c8
+00000003
+00000000
+00000000
+@801ca510  # 17 inv
+000ca8d4
+00000001
+00000000
+00000000
+@801ca520  # 18 lsh
+000ca8d8
+00000003
+00000000
+00000000
+@801ca530  # 19 rsh
+000ca8e4
+00000003
+00000000
+00000000
+@801ca540  # 20 ash
+000ca8f0
+00000003
+00000000
+00000000
+@801ca550  # 21 eq
+000ca8fc
+00000004
+00000000
+00000000
+@801ca560  # 22 ult
+000ca90c
+00000003
+00000000
+00000000
+@801ca570  # 23 slt
+000ca918
+00000003
+00000000
+00000000
+@801ca580  # 24 select
+000ca924
+00000007
+00000000
+00000000
+@801ca590  # 25 fetch
+000ca940
+00000002
+00000000
+00000000
+@801ca5a0  # 26 store
+000ca948
+00000005
+00000000
+00000000
+@801ca5b0  # 27 cfetch
+000ca95c
+00000002
+00000000
+00000000
+@801ca5c0  # 28 cstore
+000ca964
+00000005
+00000000
+00000000
+@801ca5d0  # 29 toa
+000ca978
+00000003
+00000000
+00000000
+@801ca5e0  # 30 froma
+000ca984
+00000003
+00000000
+00000000
+@801ca5f0  # 31 fetcha
+000ca990
+00000005
+00000000
+00000000
+@801ca600  # 32 storea
+000ca9a4
+00000005
+00000000
+00000000
+@801ca610  # 33 key
+000ca9b8
+00000001
+00000002
+00000000
+@801ca620  # 34 emitc
+000ca9bc
+00000001
+00000002
+800004c4
+@801ca630  # 35 exec
+000ca9c0
+00000005
+00000000
+00000000
+@801ca640  # 36 comma
+000ca9d4
+00000001
+00000002
+00000000
+@801ca650  # 37 sysvars
+000ca9d8
+00000001
+00000002
+00000000
+@801ca660  # 38 defn
+000ca9dc
+00000001
+00000002
+00000000
+@801ca670  # 39 complit
+000ca9e0
+00000001
+00000002
+00000000
+@801ca680  # 40 compref
+000ca9e4
+00000001
+00000002
+00000000
+@801ca690  # 41 compchar
+000ca9e8
+00000001
+00000002
+00000000
+@801ca6a0  # 42 note
+000ca9ec
+00000001
+00000002
+00000000
+@801ca6d0  # 45 rotl
+000ca9f0
+00000008
+00000000
+00000000
+@801ca6e0  # 46 rotr
+000caa10
+00000008
+00000000
+00000000
+@801ca700  # 48 wfetch
+000caa30
+00000002
+00000000
+00000000
+@801ca710  # 49 wstore
+000caa38
+00000005
+00000000
+00000000
+@801ca720  # 50 cfetcha
+000caa4c
+00000005
+00000000
+00000000
+@801ca730  # 51 cstorea
+000caa60
+00000005
+00000000
+00000000
+@801ca740  # 52 fetchat
+000caa74
+00000004
+00000000
+00000000
+@801ca750  # 53 storeat
+000caa84
+00000004
+00000000
+00000000
+@801ca760  # 54 adda
+000caa94
+00000003
+00000000
+00000000
+@801ca770  # 55 xchg
+000caaa0
+0000000c
+00000000
+00000000
+@801ca780  # 56 lit
+000caad0
+00000004
+00000000
+00000000
+@801ca7a0  # 58 call
+000caae0
+00000001
+00000000
+00000000
+@801ca7b0  # 59 tj
+000caae4
+00000003
+00000000
+00000000
+@801ca7c0  # 60 tjz
+000caaf0
+00000007
+00000000
+00000000
+@801ca7d0  # 61 ret
+000cab0c
+00000003
+00000000
+00000000
+@801ca7e0  # 62 entry
+000cab18
+00000002
+00000000
+00000000
+
+# the template words
+@801ca800  # dup
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+@801ca808  # drop
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801ca810  # swap
+0001a503  # lw x10, 0(x3)
+0041a023  # sw x4, 0(x3)
+00050213  # addi x4, x10, 0
+@801ca81c  # over
+0001a503  # lw x10, 0(x3)
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00050213  # addi x4, x10, 0
+@801ca82c  # nip
+00418193  # addi x3, x3, 4
+@801ca830  # tor
+ffc10113  # addi x2, x2, -4
+00412023  # sw x4, 0(x2)
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801ca840  # fromr
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00012203  # lw x4, 0(x2)
+00410113  # addi x2, x2, 4
+@801ca850  # rfetch
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00012203  # lw x4, 0(x2)
+@801ca85c  # add
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00450233  # add x4, x10, x4
+@801ca868  # sub
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+40450233  # sub x4, x10, x4
+@801ca874  # mul
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+02450233  # mul x4, x10, x4
+@801ca880  # umstar
+0001a503  # lw x10, 0(x3)
+024505b3  # mul x11, x10, x4
+02453233  # mulhu x4, x10, x4
+00b1a023  # sw x11, 0(x3)
+@801ca890  # umplus
+0001a503  # lw x10, 0(x3)
+004505b3  # add x11, x10, x4
+00a5b233  # sltu x4, x11, x10
+00b1a023  # sw x11, 0(x3)
+@801ca8a0  # umod
+0001a503  # lw x10, 0(x3)
+024575b3  # remu x11, x10, x4
+02455233  # divu x4, x10, x4
+00b1a023  # sw x11, 0(x3)
+@801ca8b0  # and
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00457233  # and x4, x10, x4
+@801ca8bc  # or
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00456233  # or x4, x10, x4
+@801ca8c8  # xor
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00454233  # xor x4, x10, x4
+@801ca8d4  # inv
+fff24213  # xori x4, x4, -1
+@801ca8d8  # lsh
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00451233  # sll x4, x10, x4
+@801ca8e4  # rsh
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00455233  # srl x4, x10, x4
+@801ca8f0  # ash
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+40455233  # sra x4, x10, x4
+@801ca8fc  # eq
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+40450233  # sub x4, x10, x4
+00123213  # sltiu x4, x4, 1
+@801ca90c  # ult
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00453233  # sltu x4, x10, x4
+@801ca918  # slt
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00452233  # slt x4, x10, x4
+@801ca924  # select
+0001a503  # lw x10, 0(x3)
+0041a583  # lw x11, 4(x3)
+00818193  # addi x3, x3, 8
+40400633  # sub x12, x0, x4
+00a5c6b3  # xor x13, x11, x10
+00c6f6b3  # and x13, x13, x12
+00d54233  # xor x4, x10, x13
+@801ca940  # fetch
+00920533  # add x10, x4, x9
+00052203  # lw x4, 0(x10)
+@801ca948  # store
+00920533  # add x10, x4, x9
+0001a583  # lw x11, 0(x3)
+00b52023  # sw x11, 0(x10)
+0041a203  # lw x4, 4(x3)
+00818193  # addi x3, x3, 8
+@801ca95c  # cfetch
+00920533  # add x10, x4, x9
+00054203  # lbu x4, 0(x10)
+@801ca964  # cstore
+00920533  # add x10, x4, x9
+0001a583  # lw x11, 0(x3)
+00b50023  # sb x11, 0(x10)
+0041a203  # lw x4, 4(x3)
+00818193  # addi x3, x3, 8
+@801ca978  # toa
+00020293  # addi x5, x4, 0
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801ca984  # froma
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00028213  # addi x4, x5, 0
+@801ca990  # fetcha
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00928533  # add x10, x5, x9
+00052203  # lw x4, 0(x10)
+00428293  # addi x5, x5, 4
+@801ca9a4  # storea
+00928533  # add x10, x5, x9
+00452023  # sw x4, 0(x10)
+00428293  # addi x5, x5, 4
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801ca9b8  # key
+000000ef  # jal x1, 0
+@801ca9bc  # emitc
+000000ef  # jal x1, 0
+@801ca9c0  # exec
+00020513  # addi x10, x4, 0
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+0000100f  # fence.i
+000500e7  # jalr x1, 0(x10)
+@801ca9d4  # comma
+000000ef  # jal x1, 0
+@801ca9d8  # sysvars
+000000ef  # jal x1, 0
+@801ca9dc  # defn
+000000ef  # jal x1, 0
+@801ca9e0  # complit
+000000ef  # jal x1, 0
+@801ca9e4  # compref
+000000ef  # jal x1, 0
+@801ca9e8  # compchar
+000000ef  # jal x1, 0
+@801ca9ec  # note
+000000ef  # jal x1, 0
+@801ca9f0  # rotl
+01f27593  # andi x11, x4, 31
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00b51633  # sll x12, x10, x11
+40b005b3  # sub x11, x0, x11
+01f5f593  # andi x11, x11, 31
+00b55533  # srl x10, x10, x11
+00a66233  # or x4, x12, x10
+@801caa10  # rotr
+01f27593  # andi x11, x4, 31
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00b55633  # srl x12, x10, x11
+40b005b3  # sub x11, x0, x11
+01f5f593  # andi x11, x11, 31
+00b51533  # sll x10, x10, x11
+00a66233  # or x4, x12, x10
+@801caa30  # wfetch
+00920533  # add x10, x4, x9
+00055203  # lhu x4, 0(x10)
+@801caa38  # wstore
+00920533  # add x10, x4, x9
+0001a583  # lw x11, 0(x3)
+00b51023  # sh x11, 0(x10)
+0041a203  # lw x4, 4(x3)
+00818193  # addi x3, x3, 8
+@801caa4c  # cfetcha
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00928533  # add x10, x5, x9
+00054203  # lbu x4, 0(x10)
+00128293  # addi x5, x5, 1
+@801caa60  # cstorea
+00928533  # add x10, x5, x9
+00450023  # sb x4, 0(x10)
+00128293  # addi x5, x5, 1
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801caa74  # fetchat
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00928533  # add x10, x5, x9
+00052203  # lw x4, 0(x10)
+@801caa84  # storeat
+00928533  # add x10, x5, x9
+00452023  # sw x4, 0(x10)
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801caa94  # adda
+004282b3  # add x5, x5, x4
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801caaa0  # xchg
+00020513  # addi x10, x4, 0
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+009505b3  # add x11, x10, x9
+0005a603  # lw x12, 0(x11)
+409186b3  # sub x13, x3, x9
+00d5a023  # sw x13, 0(x11)
+009601b3  # add x3, x12, x9
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+@801caad0  # lit
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00000237  # lui x4, 0
+00020213  # addi x4, x4, 0
+@801caae0  # call
+000000ef  # jal x1, 0
+@801caae4  # tj
+00012083  # lw x1, 0(x2)
+00410113  # addi x2, x2, 4
+0000006f  # jal x0, 0
+@801caaf0  # tjz
+00020513  # addi x10, x4, 0
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00051863  # bne x10, x0, 16
+00012083  # lw x1, 0(x2)
+00410113  # addi x2, x2, 4
+0000006f  # jal x0, 0
+@801cab0c  # ret
+00012083  # lw x1, 0(x2)
+00410113  # addi x2, x2, 4
+00008067  # jalr x0, 0(x1)
+@801cab18  # entry
+ffc10113  # addi x2, x2, -4
+00112023  # sw x1, 0(x2)

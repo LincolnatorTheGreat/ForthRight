@@ -24,23 +24,23 @@ for t in OK + ERR:
 
 sizes = []
 from build_cache import layered
+sizes = []
 for name, parts in [('HALforth', [HALFORTH + PRIMS]), ('ForthRight', [HALFORTH + PRIMS, W.B]),
                     ('the walker system', [HALFORTH + PRIMS, W.B, W.D, W.A, W.W + W.DRIVER])]:
-    r, n, h, dt = T.compare_system(''.join(parts), layered(*parts))
+    h = layered(*parts)
+    r, n, h, dt = T.compare_system(''.join(parts), h)
     assert r is None, (name, r)
     sizes.append('%s %d words in %.1fs' % (name, len(h.defs), dt))
-# the fixed point: translating its own source natively gives exactly the cross-emitter's code;
-# then that self-built translator, alone in code space, builds itself again and the walker system
-code, ref, tm = T.self_built()
-assert code == ref, 'the native translator does not reproduce its own code'
-import rv_emit
-from rv32 import assemble
-src = ''.join(open(f).read() for f in T.SRC)
-n2, emitted = T.translate_gen2(src, (code, ref, tm))
-assert n2.err == 0 and emitted == assemble(rv_emit.code_text(T.build()[0]), T.GEN2_CODE)[0], 'generation 2 differs'
-n2, _ = T.translate_gen2(''.join([HALFORTH + PRIMS, W.B, W.D, W.A, W.W + W.DRIVER]), (code, ref, tm))
-assert n2.err == 0 and n2.log == n.log, 'the self-built translator builds the walker system differently'
-sizes.append('self-built translator reproduces itself (%d bytes) and builds the walker system' % len(code))
+# the same system sent over the UART, nothing but the seed and tr.hal in the image
+r, n2, h, dt = T.compare_system(''.join(parts), h, stdin=''.join(parts).encode('latin-1') + T.EOT)
+assert r is None, ('over the UART', r)
+assert n2.log == n.log
+sizes.append('the walker system over the UART in %.1fs' % dt)
 
-print('tr_native: %d hand cases and %d errors agree with the model; built natively from source, same log and '
-      'memory: %s' % (len(OK), len(ERR), '; '.join(sizes)))
+# the fixed point: the translator the seed built, translating its own source, gives
+# the same code, moved to where it was put
+wa, wb, delta, bad = T.fixed_point()
+assert len(wa) == len(wb) and not bad, ('the translator does not reproduce itself', len(wa), len(wb), bad[:5])
+sizes.append('seed-built translator == self-built (%d words)' % len(wa))
+
+print('tr_native: %d hand cases and %d errors agree with the model; %s' % (len(OK), len(ERR), '; '.join(sizes)))

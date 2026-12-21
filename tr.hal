@@ -1,8 +1,9 @@
 ( tr.hal -- the HAL translator, written in HAL: the portable core.
 
   Translates HAL source one character at a time, as hal_model.py's translator
-  does, and emits machine code through the port file's table, tr-rv32.hal,
-  translated before this file. The same text on every CPU. See
+  does, and emits machine code through the emitter table the seed left in
+  memory, with the seed's routines for filling in literals and branches. The
+  same text on every CPU: nothing here is specific to one. See
   native-bootstrap.md.
 
   Memory, HAL addresses:
@@ -16,7 +17,7 @@
       3c undo log pointer   40 scope depth   44 pending character of Th, 0 none
       48 the next character, given by Th, -1 none   4c machine base of HAL memory
       50 scratch base   58 5c note source and length   60 at top level
-      68 6c target and [ ] saved by Th   70 emitter table fill pointer, the port's
+      68 6c target and [ ] saved by Th   74 the input stream has ended   78 where main code started
     $000L0400  names: one cell per name, the entry address or 0. A one-character
             name c at c; a two-character name, lowercase c then d, at
             256 + 256 times c - 'a', + d
@@ -25,7 +26,7 @@
             $00000100 + opcode an operation, $00000200 + i the i-th prefix, $00000300 + i a
             translation character: $ # ; ' J U [ ]
     $000L8400  per prefix, 256 cells: opcode + 1 for each second character, or 0
-    $000LJ400  the emitter table, from the port
+    $000LK800  the port block, $000LJ400 the emitter table: both left by the seed
   The input is at HAL $00100000. SYSVARS at $00000100 as in the spec; the emission log
   from $00080000.
 
@@ -44,21 +45,41 @@
     39 too many names bound in scopes )
 
 :vv ([ off -- a ]) $000L0000 + ;
+
+( -- the port block, filled by the seed: the only place this file meets the
+  machine. Values: the machine base of HAL memory, the scratch code area.
+  Routines, called with X: fill a literal into the instructions at machine
+  address a; fill a branch to t into the instruction at a, 1 if out of reach;
+  stop with a code; read one character from the input stream -- )
+:zm ([ -- b ]) $000LK800 @ ;
+:zs ([ -- a ]) $000LK808 @ ;
+:zl ([ n a -- ]) $000LK80L @ X ;
+:zj ([ t a -- f ]) $000LK810 @ X ;
+:zq ([ code -- ]) $000LK814 @ X ;
+:zr ([ -- c ]) $000LK818 @ X ;
 :qq ([ -- ]) ;
 :xq ([ x -- ]) _ ;
 :x2 ([ x y -- ]) _ _ ;
 
 ( -- errors: E, the code and the input address in hex, then stop -- )
-:hd ([ n -- ]) $0000000O L& " $0000000J < { $00000030 $00000057 } C? + zc ;
+:hd ([ n -- ]) $0000000O L& " $0000000J < { $00000030 $00000057 } C? + Ie ;
 :h8 ([ n k -- ]) " Ux2 { " $0000001L L> hd $00000004 L< } $00000001 - Jh8 ;
-:ph ([ n -- ]) $00000008 h8 $00000020 zc ;
-:er ([ code -- ]) $00000045 zc " ph $00000000 vv @ ph $0000000J zc zq ;
+:ph ([ n -- ]) $00000008 h8 $00000020 Ie ;
+:er ([ code -- ]) $00000045 Ie " ph $00000000 vv @ ph $0000000J Ie zq ;
 :ee ([ f code -- ]) % Uxq Jer ;
 
 ( -- input: gi reads the next character, -1 at the end; gc takes the one
   Th supplies first, if any -- )
 :g1 ([ x -- c ]) _ $OOOOOOOO ;
-:gi ([ -- c ]) $00000000 vv @ " $00000004 vv @ < Ug1 " $00000001 + $00000000 vv ! Mb ;
+( -- the input: a buffer at HAL $00100000, from the input pointer to its end.
+  Text placed there before the start ends at an EOT or NUL byte; if there is
+  none, characters come from the port's input stream, appended as they are
+  needed, until an EOT. ia appends one, ib reads one more, ic makes sure the
+  byte at a is in the buffer unless the input has ended -- )
+:ia ([ c -- ]) $00000004 vv @ MB $00000004 vv @ $00000001 + $00000004 vv ! ;
+:ib ([ -- ]) zr " $00000004 = Uia _ $00000001 $00000074 vv ! ;
+:ic ([ a -- a ]) " $00000004 vv @ < $00000000 = $00000074 vv @ $00000000 = L& Uqq ib Jic ;
+:gi ([ -- c ]) $00000000 vv @ ic " $00000004 vv @ < Ug1 " $00000001 + $00000000 vv ! Mb ;
 :go ([ -- c ]) $00000048 vv @ $OOOOOOOO $00000048 vv ! ;
 :gc ([ -- c ]) $00000048 vv @ $OOOOOOOO = Ugo Jgi ;
 :ws ([ c -- f ]) " $00000020 = O $00000009 = L| O $0000000J = L| % $0000000M = L| ;
@@ -128,13 +149,13 @@
 :dt ([ s e -- ]) % $00000001 + % rx O O < $00000000 = $00000012 ee " $00000001 - Mb $0000005M = $00000000 = $00000012 ee $00000001 - Jln ;
 ( the first close paren at or after a, or -1 )
 :f1 ([ a -- k ]) _ $OOOOOOOO ;
-:fp ([ a -- k ]) " $00000004 vv @ < Uf1 " Mb $00000029 = $00000000 = Uqq $00000001 + Jfp ;
+:fp ([ a -- k ]) " ic $00000004 vv @ < Uf1 " Mb $00000029 = $00000000 = Uqq $00000001 + Jfp ;
 ( skip blanks from a )
-:pw ([ a -- a ]) " $00000004 vv @ < Uqq " Mb ws Uqq $00000001 + Jpw ;
+:pw ([ a -- a ]) " ic $00000004 vv @ < Uqq " Mb ws Uqq $00000001 + Jpw ;
 ( after :c, a declaration: it is logged now, and skipped when read )
 :dz ([ a k -- ]) % " $00000030 vv ! $00000001 + % Jdt ;
 :dh ([ a -- ]) " fp " $OOOOOOOO = Udz Jx2 ;
-:pd ([ -- ]) $00000000 vv @ pw " $00000001 + $00000004 vv @ < Uxq " Mb $00000028 = Uxq " $00000001 + Mb $0000005K = Uxq Jdh ;
+:pd ([ -- ]) $00000000 vv @ pw " $00000001 + ic $00000004 vv @ < Uxq " Mb $00000028 = Uxq " $00000001 + Mb $0000005K = Uxq Jdh ;
 ( a comment or a declaration, its ( just read )
 :p1 ([ k -- e ]) _ $00000004 vv @ " $00000000 vv ! ;
 :p2 ([ k -- e ]) " $00000001 + $00000000 vv ! ;
@@ -155,7 +176,7 @@
 :hv ([ c -- d ]) " $00000030 - " $0000000J < Uhy % _ ;
 :hl ([ n k -- n ]) " Uxq { $00000004 L< gi hv + } $00000001 - Jhl ;
 :dv ([ c -- d ]) $00000030 - " $0000000J < $00000000 = $0000000N ee ;
-:d1 ([ a k -- ]) " Ux2 { " $00000004 vv @ < $00000000 = $0000000N ee " Mb dv _ $00000001 + } $00000001 - Jd1 ;
+:d1 ([ a k -- ]) " Ux2 { " ic $00000004 vv @ < $00000000 = $0000000N ee " Mb dv _ $00000001 + } $00000001 - Jd1 ;
 :dk ([ n -- n ]) " $19999999 % < O $19999999 = $00000058 vv @ $00000005 % < L& L| $0000000O ee ;
 :dl ([ n k -- n ]) " Uxq { gi dv $00000058 vv ! dk $0000000J N* $00000058 vv @ + } $00000001 - Jdl ;
 
@@ -308,12 +329,15 @@
 
 ( -- start and run -- )
 :tt ([ a k -- ]) et $0000000L + ! ;
-:ti ([ base len -- ]) $00100000 + $00000004 vv !  $00100000 $00000000 vv !  $00000008 vv !  zs " $0000000L vv ! $00000050 vv !
+:ie ([ a -- a ]) " $00200000 < Uqq " Mb " $00000000 = % $00000004 = L| $00000000 = Uqq $00000001 + Jie ;
+:im ([ a -- ]) " $00000004 vv ! " $00100000 = % Mb $00000000 = L& $00000000 = $00000074 vv ! ;
+:nz ([ a n -- ]) " Ux2 { $00000000 O ! $00000004 + } $00000001 - Jnz ;
+:ti ([ base -- ]) $00100000 " $00000000 vv ! ie im " $00000078 vv ! $00000008 vv !  zs " $0000000L vv ! $00000050 vv !
    $00000000 $00000010 vv ! $00000000 $00000014 vv ! $00000000 $00000018 vv ! $00000000 $0000001L vv ! $00000000 $00000020 vv ! $00000000 $00000024 vv ! $00000000 $00000028 vv !
    $00000000 $00000030 vv ! $OOOOOOOO $00000034 vv ! $000L7000 $0000003L vv ! $00000000 $00000040 vv ! $00000000 $00000044 vv ! $OOOOOOOO $00000048 vv !
-   zm $0000004L vv !  $00001000 $00000100 ! $00000000 $00000104 ! $00080000 $00000108 ! $00000000 $0000010L !
-   zt si  'rk $00000021 tt 'zc $00000022 tt 'rc $00000024 tt 'rs $00000025 tt 'rd $00000026 tt 'rl $00000027 tt 'rr $00000028 tt 'rh $00000029 tt 'rw $0000002J tt ;
+   zm $0000004L vv !  $00001000 $00000100 ! $00000000 $00000104 ! $00080000 $00000108 ! $00000000 $0000010L !  $000L0400 $00001K00 nz
+   si  'rk $00000021 tt 'rc $00000024 tt 'rs $00000025 tt 'rd $00000026 tt 'rl $00000027 tt 'rr $00000028 tt 'rh $00000029 tt 'rw $0000002J tt ;
 :en ([ c -- ]) _ $00000014 vv @ $00000018 vv @ L| $00000001 ee $00000040 vv @ $00000002 ee ;
 :tl ([ -- ]) gi " $OOOOOOOO = $00000000 = Uen tr Jtl ;
-( the whole input, len bytes at HAL $00100000; main code from machine address base )
-:tm ([ base len -- ]) ti tl ;
+( translate the whole input; main code from machine address base )
+:tm ([ base -- ]) ti tl ;

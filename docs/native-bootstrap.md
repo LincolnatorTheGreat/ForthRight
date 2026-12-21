@@ -71,3 +71,40 @@ What each piece is, in machine terms:
 - **The seed emits the same code as tr.hal,** from a full emitter table: every HAL operation's template, used or not. The templates are what each port proves, so they should all be plainly present in the one table the seed carries, not added later by tr.hal. A bigger table adds data, not logic: the seed is a lookup on raw character codes either way. The check is direct: the seed's output for tr.hal equals the self-built translator, byte for byte.
 - **The hex text is the source of record.** One 32-bit word per line, its mnemonic as a comment. An assembler or disassembler is used only to check the hex against its comments, outside the chain, never to produce it.
 - **The seed's subset is syntax, not vocabulary.** tr.hal grows by defining words and using them, which needs nothing new from the seed. Only new syntax (`B E [ ] #`, the `T` operations, the log) would. tr.hal uses none of these today; a test keeps it that way, and the seed gains any of them only if tr.hal needs them.
+
+## 7. The seed, built (2026-12-20)
+
+**The chain now has no Python in it:**
+
+```
+seed-rv32.hex  --translates-->  tr.hal  --translates-->  everything else, from memory or the UART
+```
+
+- **seed-rv32.hex** is the source of record.
+  - It holds 321 instructions: a minimal translator for the syntax tr.hal uses, plus the port's routines.
+  - It holds data: HAL's spelling tables, the full emitter table (every operation's RISC-V template) and the port block.
+  - `test_seed.py` checks every instruction against its comment with llvm-mc, independent of our assembler. It checks the tables against the model's.
+  - `gen_seed.py` wrote it and is only an authoring aid.
+- **tr.hal is fully portable:** tr-rv32.hal is gone. tr.hal meets the machine only through the port block the seed leaves at HAL `$CB800`:
+
+  | Offset | What |
+  |---|---|
+  | +0 | the machine base of HAL memory |
+  | +4 | where main code usually starts |
+  | +8 | the scratch code area |
+  | +c | routine: fill a literal `( n a -- )` |
+  | +10 | routine: fill a branch `( t a -- f )` |
+  | +14 | routine: stop `( code -- )` |
+  | +18 | routine: read a character `( -- c )` |
+
+  - The routines are called with `X` and follow HAL's calling convention.
+  - Output uses the HAL operation `Ie`, whose template calls the seed's UART routine.
+  - The emitter table is at `$CA400`, the spelling tables at `$C8000` and `$C8400`.
+- **Input is a stream.** Text placed in memory at HAL `$100000`, ending with EOT, is read from there. If there is none, the translator reads the UART until an EOT, byte 4 or Ctrl-D, keeping what it reads in that buffer so it can look ahead. `Ik` reads the same stream, so HALforth and ForthRight do too.
+  - An image is just the seed and tr.hal. Everything else is sent: `python3 tr_native.py out.elf` makes one, then run `qemu-system-riscv32 -machine virt -bios none -nographic -kernel out.elf < source-with-EOT`.
+  - Many identical cores can be started and fed different streams.
+- **Checked (`test_tr_native.py`):**
+  - the model's results on hand cases and 30 errors;
+  - HALforth, ForthRight and the walker system: the same log and memory, from memory and over the UART;
+  - the fixed point: the translator the seed built, translating its own source, gives the same 7,119 words. The only differences are where it was moved: code addresses in literals, and the offsets of calls to the port's routines.
+- **What Python still does:** packing the hex and the texts into an ELF, which is a plain copy; and the tests, as an untrusted oracle.

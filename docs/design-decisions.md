@@ -591,3 +591,9 @@ Today the Python model plays the seed and the HAL translator.
 
 - tr.hal (portable) and tr-rv32.hal (the RISC-V port) translate HAL natively. The whole checker system now builds on the target in about half a second, the same as the model's build, byte for byte in the log. The native suites use it.
 - `Tr` kind 3 compiles a word's address, logged as a reference; ForthRight's `[']` uses it. Before, `[']` put the port-specific address into the log as a literal.
+
+## 2026-12-20: The seed, and tr.hal made portable
+
+- seed-rv32.hex is the per-CPU root: a minimal translator, the port's routines, and every operation's template. tr.hal holds nothing machine-specific; it reaches the port through a port block at HAL `$CB800`. tr-rv32.hal is gone.
+- Input is one stream: text in memory ending with EOT, or else the UART until EOT. An image is the seed and tr.hal; everything else is sent.
+- QEMU's virt machine with `-bios none` starts at the base of RAM, not at the ELF entry; rvemu now does the same.
