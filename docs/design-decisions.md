@@ -616,3 +616,9 @@ Today the Python model plays the seed and the HAL translator.
 
 - Every word belongs to a module; the top level is an implicit `main`. Even pure global words were rejected: rebinding names in a shared dictionary during another compilation is unsafe once there is concurrency.
 - A module owns its regions (checked by footprints), is hashed by its exported summaries, and lives in its own arenas. Unloading is newest-first; hot-swap goes through `defer:`. Study §19.
+
+## 2026-12-20: Hot swap happens only at a thread's loop boundary
+
+- A running thread may change to a new build only between iterations of its top-level loop. There, both stacks have a declared shape, and the old and new builds must agree on it.
+- The swap is a context switch that never returns, the same register save and load as an interrupt.
+- Still open: who triggers the swap, and how state is handed over. Both depend on how contexts communicate, which is undecided; channels are only a proposal.
