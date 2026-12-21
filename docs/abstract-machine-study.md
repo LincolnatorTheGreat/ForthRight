@@ -357,6 +357,7 @@ values: crc-tab ([ i -- v ])  $00000000 $77073096 ...  ;values
 
 - **`table:` … `;table`** defines a word that takes the index from the top of the stack, loads cell i of its private, never-written region and calls that word. The entries' stack effect is the table's declaration minus the index: here each entry is `( x -- y )`.
 - **`values:` … `;values`** defines a pure word, i to the i-th constant: its formula is a select over constants keyed by i.
+- **Two keywords on purpose:** `table:` entries are words only, `values:` entries numbers only. The programmer chooses the representation; the compiler never swaps one for the other. A `values:` table is a bare lookup (index, load, one cell per entry); a `table:` dispatches (load, call). What is written is what is compiled.
 - **The index's rule** is set at the terminator from the count of entries: `0..n-1`. A rule written in the declaration must lie within it.
 - **The declaration is required,** as for every word, at least the stack effect, so a wrong entry is reported at the table. Ranges, footprint and formula are optional and checked when given.
 - **Callers use the exact entries:** a select over the calls keyed by i, narrowed by i's range, a plain call when i is constant. The hash is the derived summary (rule 2), built from the entries'.

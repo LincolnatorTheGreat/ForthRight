@@ -601,3 +601,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-20: The character table is the dispatch, as designed
 
 - One table indexed by the character code: an operation's entry, a prefix's table, or tr.hal's routine for a translation character. No class table and no opcode-indexed table in between. The opcode stays in each entry only for the emission log. The seed fills the operations; tr.hal fills its translation characters at start.
+
+## 2026-12-20: What is written is what is compiled
+
+- Forthright stays ruthlessly explicit, close to assembly: shorter, tighter source gives a shorter, tighter binary matching the algorithm one for one. The compiler does no hidden optimisation that changes representation; where two representations exist (a word table and a value table), the programmer picks one with its own keyword.
