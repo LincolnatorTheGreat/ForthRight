@@ -348,7 +348,13 @@ c Ufoo rest...    ->    (select c (the rest, on s) (call foo s))
 - `table: commands stop go turn` declares a region of word addresses, filled when the program is built and never stored to.
 - At `i cells commands + @ X` the checker knows the word is one of the listed ones. It checks them like the branches of an IF: the same stack effect, the union of their footprints, every law for each, and the formula a select over the calls.
 
-**Still open: B, contracts.** Needs careful design that fits the rest.
+**B, contracts (designed 2026-12-20):** a contract is a declaration with no body.
+- **Syntax:** Forth's `DEFER`/`IS`. `defer: handler ([ ev:0..9 -- ok:0..1 | writes R_log may-end ])` makes one cell holding a word; `' w IS handler` checks w's summary meets the declaration, the same check every word gets against its own; a call applies the declaration.
+- **What a call assumes:** outputs within their rules, only the listed regions written, the termination class, laws listed as kept.
+- **Formulas:** a contract may include one (`[ x 3 * ]`), and then every installed word must compute it, so calls are exact again.
+- **Hashing:** callers depend on the contract's hash; swapping the installed word re-checks only the `IS`.
+- **One rule for all cells:** tables, defers and index-typed cells are all declarations of what a cell may hold, checked at every store and assumed at every load.
+- **New declaration words:** `writes R` (a footprint) and `keeps L` (laws kept), both needed for laws on state anyway.
 
 **What a word's hash covers (preferred: rule 2).** Callers are checked against their callees' derived summaries, so a word's Merkle hash must cover exactly that summary:
 - the formula, interned;
