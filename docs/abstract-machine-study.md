@@ -334,7 +334,31 @@ c Ufoo rest...    ->    (select c (the rest, on s) (call foo s))
 - load and store on region values;
 - the stream nodes for I/O.
 
-## 18. Open questions
+## 18. Execution tokens, and what a word's hash covers (2026-12-20)
+
+**Options looked at for calling a word by value (`X`):**
+- **A,** typed by stack effect only;
+- **B,** typed by a contract: a declared summary that many words can meet;
+- **C,** an index into a declared, never-written table of words: exact, an n-way select over calls;
+- **D,** compile-time quotations as in Factor.
+
+**Not adopted: D.** It's ForthRight's existing helper-word and inline-part system spelt Factor's way, with no compelling advantage.
+
+**Still open:**
+- **C** needs a simpler explanation and a decision.
+- **B** needs more exploration.
+
+**What a word's hash covers (preferred: rule 2).** Callers are checked against their callees' derived summaries, so a word's Merkle hash must cover exactly that summary:
+- the formula, interned;
+- the footprint;
+- the ranges;
+- the termination class.
+
+A new body with the same summary gets the same hash and needs no caller re-checked. That lets libraries be exchanged. A declaration is what the programmer promises; the check is that the summary meets it.
+
+**The alternative still being weighed:** hashing only the declarations of pure words. Rule 2 is preferred partly because a contract (B) is then just a declared summary, so the same mechanism serves execution tokens.
+
+## 19. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
