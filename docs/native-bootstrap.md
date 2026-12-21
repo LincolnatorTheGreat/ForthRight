@@ -16,7 +16,7 @@ The native port runs translated code but can't translate. The image is made by t
 ## 2. The translator in HAL: `tr.hal`
 
 One HAL program, in two parts:
-- **the portable core:** reading characters, the dispatch, names, definitions, scopes, `[ ]`, comments and declarations, the emission log, the translation-time checks. The same text on every CPU.
+- **the portable core:** reading characters, the dispatch, names, definitions, `[ ]`, comments and declarations, the emission log, the translation-time checks. The same text on every CPU.
 - **the port file (`tr-rv32.hal`):** the emitter table as data (machine words per HAL operation), and two small words that fill holes: a literal into `lui` + `addi`, and a branch offset into `jal`. **Per port, this file is what's trusted**, the same thing rv_emit.py's `EMIT` is now.
 
 What each piece is, in machine terms:
@@ -26,7 +26,7 @@ What each piece is, in machine terms:
 | Code space | a region of machine memory. The translator writes instruction words into it through HAL stores at addresses outside data space. It is the only program allowed to (it is the emitter). |
 | A definition's address (`'c`, `Td`) | its machine address. The spec already says this value is port-specific, and the log records references by definition number, so no checker sees it. |
 | Names | a direct table: one cell per one-character name (128), and per lowercase prefix × second character (26 × 128). One load to look a name up. |
-| Scopes `B … E` | an undo log: binding a name inside a scope records the old value; `E` puts them back, then re-binds the scope's last definition. The same result as the model's saved copy of the whole table. |
+| Scopes `B … E` | removed 2026-12-20: names bind statically, and redefinition is enough |
 | Top-level characters and `[ ]` | emitted into a scratch region, then called. `X` gains a `fence.i` so freshly written code is fetched afresh. |
 | Input (`Ik`, and the translator's own reads) | one buffer in memory with a read pointer, shared, as in the model. `$ffffffff` at the end. A board would fill it from the UART. |
 | `T` operations | calls into tr.hal's own words, using the ordinary calling convention. |
@@ -124,7 +124,7 @@ D + 4c  (HAL $C8000 + 4c)
 - **Operations and prefixes:** translating `+` is one load and a copy; `L&` is two loads.
 - **The opcode in an entry is used only for the emission log,** so the log, and hashes, stay the same on every CPU.
 - **The seed fills the operation and prefix cells,** since their contents are machine code. **tr.hal fills the translation characters' cells when it starts** (decision (a)): `$ # ; ' J U [ ]` → its routines.
-- **Neither the seed nor tr.hal puts the translator's own syntax in the table:** blanks, `(`, `:`, `B`, `E`. Each compares the character directly. The seed also compares the five translation characters it needs (`$ ; ' J U`), because it runs before tr.hal has filled their cells.
+- **Neither the seed nor tr.hal puts the translator's own syntax in the table:** blanks, `(`, `:`. Each compares the character directly. The seed also compares the five translation characters it needs (`$ ; ' J U`), because it runs before tr.hal has filled their cells.
 - The literal, call, jump, return and entry templates have no character. The port block points at them, at +1c..+30.
 - **Gone:** the class table, the opcode-indexed emitter table, and in tr.hal the class decoder, the dispatch chain and `si` with its spelling lines. HAL's spelling is now the seed's character table: per CPU, as in the Quarter design.
 - **Size:**

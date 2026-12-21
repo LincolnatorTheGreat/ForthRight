@@ -53,15 +53,13 @@ ok(src + cp + '$00003000 $00004000 $00000003 cc $00004000 @ $00004004 @ $0000400
 h = run(':dd _ ;  :ll " Udd $00000001 - Jll ;  $000O4240 ll')
 assert stack(h) == [] and h.rdepth() == 0
 
-# ---- scopes: helpers are freed, the last definition is kept ----------
-sc = 'B  :rr $00000064 + ;  :ee $00000001 L> Jrr ;  :ww " $00000001 L& Uee $00000003 N* Jrr ;  E '
+# ---- names bind statically: a redefinition leaves earlier callers alone ----------
+sc = ':rr $00000064 + ;  :ee $00000001 L> Jrr ;  :ww " $00000001 L& Uee $00000003 N* Jrr ;  :rr $00000007 ;  :ee ; '
 ok(sc + '$00000007 ww $00000008 ww', [121, 104])
-bad(sc + '$00000007 rr', TranslateError)               # helper r no longer has a name
-bad(sc + '$00000007 ee', TranslateError)
-ok(':rr $00000001 ; ' + sc + 'rr', [1])                 # outer r is restored after E
-ok('B :aa $00000001 ; B :bb aa $00000001 + ; E :cc bb bb + ; E cc', [4])   # nested scopes
-bad('B :aa $00000001 ;', TranslateError)               # unclosed scope
-bad(':xx B ;', TranslateError)                   # scopes only between definitions
+ok(sc + '$00000007 rr', [7, 7])                       # the name now means the newest rr
+ok(sc + 'ee', [])                                    # and the newest ee
+ok(':aa $00000001 ; :bb aa $00000001 + ; :aa $00000005 ; :cc bb bb + ; cc', [4])   # bb keeps the first aa
+ok(':B $00000002 ; :E B B N* ; E', [4])                          # B and E are ordinary names now
 
 # ---- memory, A register, data comma ------------------------------------
 ok('$00001234 $00002000 ! $00002000 @', [0x1234])
@@ -128,7 +126,7 @@ print('declaration tests passed')
 
 # ---- prefix tables: one level, a prefix is never an op by itself ------------------
 from hal_model import KERNEL_CHARS, op_prefixes
-assert len(KERNEL_CHARS) == 33 and op_prefixes() == set('SNLCMAIT')
+assert len(KERNEL_CHARS) == 31 and op_prefixes() == set('SNLCMAIT')   # B and E are names now
 for bad_src in ['$00000001 S', '$00000001 S $00000002', '$00000001 Sq', '$00000001 N ;']:               # prefix alone, or an unknown entry
     try: run(bad_src); raise AssertionError(bad_src)
     except TranslateError: pass

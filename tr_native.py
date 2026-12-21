@@ -36,7 +36,7 @@ Native = namedtuple('Native', 'err stack log data out code mem')
 
 # the model's messages -> the native error codes (tr.hal's header)
 CODES = [
-    (r'input ended inside a definition', 1), (r'input ended inside a B', 2),
+    (r'input ended inside a definition', 1),
     (r'a declaration .* inside a definition', 3), (r'only valid inside a definition', 4),
     (r"'[:BE]' not allowed inside a definition", 5), (r'not allowed inside \[ \]', 6),
     (r'undefined HAL operation', 7), (r'with nothing stashed', 10), (r'undefined HAL word', 11),
@@ -44,7 +44,7 @@ CODES = [
     (r'a definition is already open', 16), (r'cannot bind', 17), (r'must end with \]\)', 18),
     (r'\{ \} unbalanced at a compiled jump', 34), (r'\{ \} unbalanced', 19),
     (r'needs an existing word', 20), (r'\[ outside definition or nested', 21),
-    (r'\] without \[', 22), (r'E without B', 23), (r'emission log full', 24),
+    (r'\] without \[', 22), (r'emission log full', 24),
     (r'W inside a source definition', 30), (r'W must come right after D', 31),
     (r'with no definition open', 32), (r'Z kind must be', 33), (r'cannot compile', 35),
 ]

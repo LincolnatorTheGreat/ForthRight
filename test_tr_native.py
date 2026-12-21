@@ -9,8 +9,7 @@ if not rvc.available():
     print('tr_native: skipped (no C compiler for rvemu)'); raise SystemExit
 
 OK = ['', '$00000005 $00000007 +', ':aa ([ a -- b ]) $00000001 + ; $00000002 aa', ':aa ;  ( c ) :bb ([ x -- ]) _ ;',
-      '#0000000012 #0000000030 N*', ':aa ([ n -- n ]) " Uaa $00000001 - Jaa ;', 'B :aa ; :bb aa ; E bb',
-      'B :aa ; B :cc ; E :bb aa cc ; E bb', ':aa { " } _ ;', '([ range xx 0..5 ]) :aa ;', ':ab [ $00000001 Tl ] ;',
+      '#0000000012 #0000000030 N*', ':aa ([ n -- n ]) " Uaa $00000001 - Jaa ;', ':aa $00000001 ; :bb aa ; :aa $00000002 ; bb aa', ':B $00000003 ; :E B B + ; E', ':aa { " } _ ;', '([ range xx 0..5 ]) :aa ;', ':ab [ $00000001 Tl ] ;',
       'Td $00000005 Tl $0000003K Th X', '$0000000J $00000001 L<',
       ":aa ; :bb [ 'aa $00000003 Tr ] ;", ':aa ; :bb [ $00000061 Th $00000061 Th ] ;', ':aa Sn Sx Lr C? ;']
 ERR = [':aa', ':aa ; :bb [ Td _ ] ;', 'B :aa ;', ':aa ( x ) ([ a ]) ;', ';', ':aa : ;', ':aa [ ; ] ;', 'Sq', '}', ':aa } ;', 'zz', 'a',

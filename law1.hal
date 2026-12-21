@@ -60,7 +60,6 @@
    $00010000 $0000900L @ - $0000901L @ mm $0000901L ! ;
 
 ( end of a word: never returns, or store the declared or the computed effect )
-B
 ( never returns: its inputs are the larger of what it needs and what it
   declares, and it may not declare fewer than it needs )
 :bb ([ -- ]) $0000904L @ $00000000 = $00000001 L^ $00009050 @ $0000901L @ < L& $00000007 ee
@@ -73,18 +72,14 @@ B
    $00000001 $00009010 @ $00000004 N* $00020000 + ! ;
 :3 ([ -- ]) $0000904L @ Uhh Jii ;
 :ff ([ -- ]) $00000000 $00009020 !  $00009018 @ Ubb J3 ;
-E
 
 ( jump target that is another word, by its status )
-B
 :bb ([ c st -- ]) zz $00000001 $00000005 ee ;
 :hh ([ c st -- ]) " $00000002 = Ubb _ $00000004 N* $00021000 + @ dz ;
 :ii ([ c st -- ]) " $00000001 = Uhh _ " $00000004 N* $00021000 + @ % $00000004 N* $00022000 + @ yy ;
 :gg ([ c -- ]) " $00000004 N* $00020000 + @ Jii ;
-E
 
 ( a call, by the callee's status; status 3 is this word calling itself )
-B
 :bb ([ c st -- ]) zz $00000001 $00000003 ee ;
 :3 ([ c st -- ]) zz $00009050 @ $00009054 @ aa ;
 :4 ([ c st -- ]) $0000904L @ Ubb J3 ;
@@ -92,23 +87,18 @@ B
 :ii ([ c st -- ]) " $00000001 = Uhh _ " $00000004 N* $00021000 + @ % $00000004 N* $00022000 + @ aa ;
 :H ([ c st -- ]) " $00000000 = Uii zz $00000001 $00000005 ee ;
 :uu ([ c -- ]) " $00000004 N* $00020000 + @ JH ;
-E
 
 ( one simple operation, by opcode number: its effect from the table, or X, refused )
-B
 :bb ([ op k -- ]) zz $00000001 $00000004 ee ;
 :dd ([ op -- ]) " $00000004 N* $0000J000 + @ " $00001000 L& Ubb % _ " $00000004 L> $0000000O L& % $0000000O L& aa ;
-E
 
 ( a new definition starts )
 :oo ([ pay -- ]) $000OOOOO L& " $00009010 ! $00000003 % $00000004 N* $00020000 + !  $00010000 $00009008 !  $00010000 $0000900L !
    $00000000 $00009014 !  $00000000 $00009018 !  $00000000 $0000901L !  $00000000 $00009020 !  $00000000 $0000904L ! ;
 
 ( target of J: jumping back to this word is a loop; dead code after either way )
-B
 :bb ([ c -- ]) gg $00000001 $00009020 ! ;
 :jj ([ c -- ]) " $00009010 @ = Ubb _ ss $00000001 $00009020 ! ;
-E
 
 ( target of U: the flag was already counted; the fall-through goes on )
 :kk ([ c -- ]) " $00009010 @ = Ugg _ ss ;
@@ -124,7 +114,6 @@ E
 :9 ([ -- ]) 8 $00009030 @ $0000904L !  $00009040 @ $00009050 !  $00009044 @ $00009054 !  $00000000 $00009004 ! ;
 :nn ([ len -- ]) " $00009048 !  $00000000 $00009030 !  $00000000 $00009034 !  $00000000 $00009038 !  $00000000 $0000903L !  $00000000 $00009058 !  $00000000 $0000905L !
    $00000000 $00009040 !  $00000000 $00009044 !  U9 $00000002 $00009004 ! ;
-B
 :bb ([ b -- ]) _ $00009038 @ $00000001 - $00009038 ! 8 $00000001 $00009030 ! $00000000 $00009034 ! ;
 :hh ([ b -- ]) $00009038 @ $00000001 + $00009038 ! $0000903L ! ;
 :ii ([ b -- ]) " $0000002M = $00009030 @ $00000000 = L& $00009058 @ $00000000 = L& $0000905L @ $00000000 = L& $00009034 !
@@ -134,10 +123,8 @@ B
 :H ([ w -- w ]) 9 J4 ;
 :0 ([ w -- w ]) $00009048 @ U4 " $000000OO L& 3 $00009048 @ $00000001 - " $00009048 ! UH J4 ;
 :pp ([ w -- ]) 0 0 0 0 _ ;
-E
 
 ( a kind cell: dispatch on the top 4 bits )
-B
 :bb ([ p k -- ]) " $00000009 = Uzz zz $00000000 $00000001 aa ;
 :hh ([ p k -- ]) " $00000008 = Ubb zz $00009020 @ $00000000 = Uff xx Jff ;
 :ii ([ p k -- ]) " $00000007 = Uhh _ $00000001 $00000000 aa Jkk ;
@@ -148,21 +135,16 @@ B
 :1 ([ p k -- ]) " $00000002 = U0 _ Jnn ;
 :2 ([ p k -- ]) " $00000001 = U1 _ Joo ;
 :cc ([ cell -- ]) " $0OOOOOOO L& % $0000001L L> J2 ;
-E
 
 ( one cell: read it, advance, dispatch on the mode )
-B
 :bb ([ w m -- ]) _ Jpp ;
 :hh ([ w m -- ]) " $00000001 = Ubb zz $00000000 $00009004 ! ;
 :ii ([ w m -- ]) " $00000000 = Uhh _ Jcc ;
 :tt ([ -- ]) $00009000 @ " $00000004 + $00009000 ! @ $00009004 @ Jii ;
-E
 
 ( the main loop: one pass per cell, so the cell count is the measure )
-B
 :bb ([ n -- ]) _ ;
 :ww ([ n -- | dec 1 ]) " Ubb tt $00000001 - Jww ;
-E
 
 :rr ([ addr:cell ncells -- ]) % $00009000 !  $00000000 $00009004 !  $00000000 $00009024 !  $00000000 $00009028 !  Jww ;
 

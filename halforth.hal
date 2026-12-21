@@ -54,27 +54,21 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
 
 ( read one token into the token buffer; the end of input sets a flag.
   If unread is set, the token already in the buffer is given back instead )
-B
 :hh ([ c -- c ]) ;
 :ss ([ -- c ]) Ik " bb Uhh _ Jss ;
 :aa ([ c -- ]) $00000008 vv @ $00070100 + MB  $00000008 vv @ $00000001 + $00000008 vv ! ;
 :tt ([ c -- ]) " bb O $OOOOOOOO = L| $00000000 = Uxx aa Ik Jtt ;
 :yy ([ -- ]) $00000000 $00000008 vv !  ss " $OOOOOOOO = $00000014 vv !  tt ;
 :ww ([ -- ]) $00000040 vv @ Uyy $00000000 $00000040 vv ! ;
-E
 
 ( compare n bytes at two addresses: 1 if all equal )
-B
 :hh ([ a1 a2 n -- f ]) zz _ $00000001 ;
 :jj ([ a1 a2 n -- f ]) zz _ $00000000 ;
 :mm ([ a1 a2 n -- f ]) " Uhh { O O Mb % Mb = } % Ujj $00000001 - { $00000001 + % $00000001 + % } Jmm ;
-E
 
 ( does the token equal this entry's name )
-B
 :hh ([ en -- f ]) _ $00000000 ;
 :ee ([ en -- f ]) " $00000014 + @ $00000008 vv @ = Uhh $00000018 + $00070100 $00000008 vv @ mm ;
-E
 
 ( q1: bit p of the token )
 :q1 ([ p -- d ]) " $00000003 L> " $00070100 + Mb % $00000008 vv @ < $00000000 % C? % $00000007 L& $00000007 % - L> $00000001 L& ;
@@ -91,7 +85,6 @@ E
    O $00000041 - " $00000006 < { $0000000J + % } C?  Sn ;
 
 ( the token as a number: value and ok flag )
-B
 :ll ([ n -- ]) " Uxx $00000034 vv @ $00070100 + Mb dd " $00000030 vv @ < $00000018 vv @ L& $00000018 vv !
    $00000028 vv @ $00000030 vv @ Nm { Nc } L| $00000000 = $00000018 vv @ L& $00000018 vv ! $00000028 vv !  $00000034 vv @ $00000001 + $00000034 vv !  $00000001 - Jll ;
 :uu ([ -- n f ]) $00000000 $00000034 vv !  $00000000 $00000028 vv !  $00000001 $00000018 vv !
@@ -99,19 +92,14 @@ B
    $00000034 vv @ $00070100 + Mb " $00000024 = % $00000023 = O L|  $00000034 vv @ + $00000034 vv !  { $00000010 $0000000J } C? $00000030 vv !
    $00000008 vv @ $00000034 vv @ - " $00000000 = $00000001 L^ $00000018 vv @ L& $00000018 vv !  ll
    $00000028 vv @ " $00000000 % - % $0000002L vv @ C?  $00000018 vv @ ;
-E
 
 ( copy n bytes from s to d )
-B
 :hh ([ s d n -- ]) zz _ ;
 :yy ([ s d n -- ]) " Uhh { O Mb O MB $00000001 + % $00000001 + % } $00000001 - Jyy ;
-E
 
 ( print the token, then mark that an error was seen )
-B
 :hh ([ a n -- ]) " Uzz { " Mb Ie $00000001 + } $00000001 - Jhh ;
 :V ([ -- ]) $0000003O Ie $00000020 Ie $00070100 $00000008 vv @ hh $0000000J Ie  $00000001 $00000010 vv ! ;
-E
 
 ( q4, q5: byte i of the token, and of the entry at v 4c; 0 past the end )
 :q4 ([ i -- c ]) " $00070100 + Mb % $00000008 vv @ < $00000000 % C? ;
@@ -166,18 +154,14 @@ E
 :ql ([ en -- ]) " $00000004 vv @ % ! $00000004 vv !  qh qc ;
 
 ( read a name and make its entry; a name already in use is an error )
-B
 :hh ([ flags -- ]) V Jkk ;
 :H ([ flags -- ]) ww ff $00000000 = Uhh kk ;
-E
 
 ( the declaration: the next token must be the two characters that open one;
   t reads its text up to the close paren, and drops the bracket just before it )
-B
 :hh ([ -- ]) Ik " $00000029 = O $OOOOOOOO = L| $00000000 = Uxx  $00000020 vv @ $00070200 + MB  $00000020 vv @ $00000001 + $00000020 vv ! Jhh ;
 :gg ([ -- ]) $00000020 vv @ $00000001 - $00000020 vv ! ;
 :tt ([ -- ]) $00000000 $00000020 vv !  hh  $00000020 vv @ $00000001 - $00070200 + Mb $0000005M = $00000000 = Ugg V ;
-E
 ( n: read the declaration and attach it to the definition just started.
   The token must be the two characters that open a declaration )
 :nn ([ -- ]) ww $00000008 vv @ $00000002 = $00070100 Mb $00000028 = L& $00070101 Mb $0000005K = L& UV tt  $00070200 $00000020 vv @ Tw ;
@@ -193,7 +177,6 @@ E
 
 ( replay raw HAL text into the open definition: $hex and #decimal are
   literals, and one that doesn't fit 32 bits is an error )
-B
 :5 ([ -- ]) $0000003L vv @ Tl  $00000000 $00000038 vv ! ;
 :1 ([ c -- ]) Th ;
 :2 ([ c -- ]) " bb U1 _ ;
@@ -205,17 +188,14 @@ B
 :jj ([ c -- ]) $00000038 vv @ U6 J7 ;
 :hh ([ a n -- ]) " Uzz { " Mb jj $00000001 + } $00000001 - Jhh ;
 :ll ([ a n -- ]) $00000000 $00000038 vv !  hh  $00000038 vv @ Uqq 5 ;
-E
 
 ( collect raw HAL tokens up to ;hal0 at here, and note where they are )
-B
 :aa ([ -- ]) $00070100 $0000000L vv @ $00000008 vv @ yy  $0000000L vv @ $00000008 vv @ + " $00000020 % MB $00000001 + $0000000L vv ! ;
 :hh ([ -- f ]) $00000000 ;
 :tt ([ -- f ]) $00000008 vv @ $00000005 = Uhh $00070100 $00070300 $00000005 mm ;
 :jj ([ -- ]) ww $00000014 vv @ $00000000 = Uqq  tt $00000000 = Uqq  aa Jjj ;
 :gg ([ -- ]) $0000000L vv @ " $00000004 vv @ $0000000L + !  jj  $0000000L vv @ % - $00000004 vv @ $00000010 + !
    $0000000L vv @ $00000003 + $00000003 L~ L& $0000000L vv ! ;
-E
 
 ( hal0: name, stack comment, raw HAL, ;hal0  -- inlined, and also callable )
 :cc ([ -- ]) $00000002 H  Td $00000004 vv @ $00000004 + !  nn  gg  $00000004 vv @ " $0000000L + @ % $00000010 + @ ll  $0000003K Th ;
@@ -230,7 +210,6 @@ E
 :rr ([ xt flags -- ]) H $00000004 vv @ $00000004 + ! ;
 
 ( the interpreter: one token at a time until the input ends )
-B
 :0 ([ xt -- ]) _ V ;
 :1 ([ en -- ]) $00000004 + @ " U0 X ;
 :3 ([ en -- ]) $00000004 + @ $00000000 Tr ;
@@ -244,7 +223,6 @@ B
 :9 ([ -- ]) $00000008 vv @ $00000001 = $00070100 Mb $00000028 = L& U8 pp ;
 '9 $00000000 rr interpret
 :aa ([ -- ]) ww $00000014 vv @ $00000000 = Uqq 9 Jaa ;
-E
 
 ( start: the built-in words, then Forth )
 'oo $00000000 rr :0

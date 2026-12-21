@@ -34,9 +34,9 @@ assert s1 == s2, 'self-references use the SELF marker, not a name'
 t1, _ = hashes(':ss " N* ;  :qq ss ;')
 t2, _ = hashes(':ss " N* ;  :qq Jss ;')
 assert t1[1] != t2[1], 'call and tail-jump are different content'
-u1, _ = hashes('B :rr $00000064 + ; :ww rr ; E  :rr $00000007 ;  :zz ww ;')
+u1, _ = hashes(':rr $00000064 + ; :ww rr ;  :rr $00000007 ;  :zz ww ;')
 u2, _ = hashes(':kk $00000064 + ;  :ww kk ;  :rr $00000007 ;  :zz ww ;')
-assert u1 == u2, 'scopes and shadowing are invisible to identity'
+assert u1 == u2, 'shadowing is invisible to identity'
 
 # ---- reassigning HAL characters changes no hash (hashes use opcode numbers) --
 import hal_model

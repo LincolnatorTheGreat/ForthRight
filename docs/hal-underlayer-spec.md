@@ -44,7 +44,7 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 | code space | **append-only**, written only by emitters. Not readable by checked programs: native bytes differ per CPU. See the note below. |
 | input stream | HAL source. The translator *and* `Ik` (key) read from the same stream. |
 | output stream | written by `Ie` (emit) |
-| translator state | DHERE and CHERE, the name table, the scope stack, the `{ }` counter, the current mode |
+| translator state | DHERE and CHERE, the name table, the `{ }` counter, the current mode |
 
 **Stack depth:** `(PS0 − PSP) / 4`. W counts as an item once depth is at least 1.
 
@@ -89,7 +89,7 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 - **At top level**, each item is emitted to a scratch area, run, and discarded. `; J U { } Sr` aren't allowed at top level.
 - **`:c … ;`** defines a word and binds the name `c` to it. The name is bound *at the colon*, so the body can call or jump to itself.
 - **`[ … ]`** inside a definition: the characters between the brackets are emitted to scratch and run once, at `]`.
-- **`B … E`** (only between definitions): a scope. At `E`, every name bound inside goes back to what it was before `B`, **except the last definition, which stays visible**. Scopes can nest. The freed helpers' code stays in memory, and already-compiled calls and jumps to it still work. Only the names are released.
+- **Names bind statically, and may be redefined** (2026-12-20; `B … E` scopes removed). A call, jump or `'` resolves the name when it is translated, to the definition bound at that moment, and a later `:c` rebinds the name for what follows. So helpers with short names can be reused freely: every earlier caller keeps the helper it was compiled with. Hiding names, with enforcement, is the job of ForthRight's modules. `B` and `E` are ordinary name characters.
 - **Literals (fixed width, 2026-12-19):** `$` followed by exactly 8 digits from `0123456789JKLMNO` (`$0000001O` is 31), or `#` followed by exactly 10 decimal digits (`#0000000031`). Each hex digit's value is the low nybble of its character code, so the HAL seed decodes a digit with one AND and never looks for where a literal ends. The model refuses any other character in a literal (conventional `a`–`f` included), since the seed would silently misread it. Tools write literals with `hexlit` and `declit` (hal_model.py); `hal_literal_convert.py` converts text in the old form.
 - **Whitespace is only cosmetic in raw HAL.** Every item is self-delimiting: an operation is one character or a prefix and one, a name one or two, and a literal a fixed width. Space, tab, CR and LF are skipped; nothing else counts as a separator.
   - **A decimal literal above 4294967295 is a translation error.** It's never cut down to its low 32 bits.
@@ -97,14 +97,14 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 - **Names of user words** are either:
   - **one character** that isn't a kernel character or a lowercase letter: the digits, `H V \`, and the characters freed by the prefix tables, such as `K G P Y F Q D Z W R & | ^ ~ > ? / , .`;
   - **or two characters: a lowercase letter, then any printable character.** `:sq`, `:a(`, `:x#`. Lowercase letters are only ever name prefixes.
-  - That's about 2,400 two-character names plus about 35 single ones. Scopes still recycle names.
+  - That's about 2,400 two-character names plus about 37 single ones. Redefinition recycles names.
 - **Kernel characters can never be rebound.** An unknown name, or an unknown entry after a prefix, is a translation error.
 - **Prefixes.** `S N L C M A I T` are **prefix characters**. A prefix is never an operation by itself: it means "look up the next character in this prefix's own table". There is **one level only**: no entry is itself a prefix. So the translator stays a pure table lookup, at most two deep. The same goes for name prefixes.
 
 ### Translation-time checks
 - **Jump targets must exist.** The name after `J`, `U` or `'` must already be bound.
 - **`{ }` balance.** A word body has no internal branches, only exits, so the translator keeps a running count. `}` and `Sr` need the count to be at least 1. The count must be exactly 0 at every `J`, `U` and `;`. This guarantees that the top of the return stack is the caller's return address whenever control leaves the word.
-- **No nesting.** No definitions inside definitions, and no scopes inside definitions.
+- **No nesting.** No definitions inside definitions.
 
 **Retired 2026-12-19:** `Sd` (depth), `Nd` (um/mod) and `Lz` (clz). Their opcodes (43, 44, 47) are never reused; `clz` and `um/mod` are Forthright words in `arith.fs`.
 
@@ -217,7 +217,6 @@ A is the address register: a pointer kept out of the data stack, for walking a b
 | `$hex` `#dec` | | literal: `$0000001O`, `#0000000031` |
 | `[ … ]` | | run code once during translation |
 | `( … )` `([ … ])` | | comment; declaration |
-| `B` `E` | | open and close a scope (between definitions only). The last definition inside stays visible; all other names are restored. |
 
 **There are no forward branches.** Every target is a word that already exists, or the word being defined.
 
@@ -268,7 +267,7 @@ The model checks these while running. **The real translator emits no runtime che
 - a select flag that isn't 0 or 1
 - `X` or `Tr` on something that isn't a definition entry
 
-These are **checked by the translator instead**, so they can't occur in translated code: `{ }` balance, jump targets existing, definition and scope structure.
+These are **checked by the translator instead**, so they can't occur in translated code: `{ }` balance, jump targets existing, definition structure.
 
 ## 8. RISC-V translator sketch
 
@@ -299,7 +298,7 @@ Every jump goes **backward to a known address**. The conditional is a fixed `bne
 
 1. **Endianness:** fixed little-endian (draft 0 and 1), or a per-port parameter?
 2. **Errors in the real translator:** halt, or print an error code and halt?
-3. **Limits:** scratch-area size, scope depth, and the 128-entry table, which is recycled by scopes.
+3. **Limits:** scratch-area size and the name table.
 4. **Code bigger than 1 MiB:** add a long-jump form when needed.
 5. **Interrupts:** not modelled yet. Each emitter's scratch registers must be documented (the x14 lesson from Dusk).
 6. **The select flag:** the precondition "f is 0 or 1" is a proof obligation. An alternative is to have `C?` accept any nonzero value, at the cost of two more instructions to normalize it.

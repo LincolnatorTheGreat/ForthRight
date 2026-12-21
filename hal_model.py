@@ -98,8 +98,6 @@ class HAL:
         self.bracket = False         # inside [ ... ]
         self.table = {}              # user chars -> entry address
         self.entries = set()         # every valid call / jump target
-        self.scopes = []             # saved tables for B ... E
-        self.last_def = None         # (char, addr) of most recent :c
         self.defs = []               # [{'entry', 'name', 'comment'}] for the checker
         self.decls = []              # program-wide declarations, in order
         self.decl_at = None          # input position of the declaration after :c
@@ -199,7 +197,6 @@ class HAL:
             if c is None: break
             self.translate(c)
         if self.defining or self.rtdef: raise TranslateError('input ended inside a definition')
-        if self.scopes: raise TranslateError('input ended inside a B ... E scope')
 
     def translate(self, c):
         """Translate one HAL character. At top level, the char is emitted to
@@ -222,8 +219,6 @@ class HAL:
             return
         if not self.defining:
             if c == ':': return self.t_colon()
-            if c == 'B': return self.t_scope_open()
-            if c == 'E': return self.t_scope_close()
             if c in TOPLEVEL_FORBIDDEN:
                 raise TranslateError("'%s' only valid inside a definition" % c)
             self.target = 'scratch'; start = self.here()
@@ -231,7 +226,7 @@ class HAL:
             self.emit(('ret',)); self.target = 'main'
             self.run(start); self.scr.clear()
             return
-        if c in ':BE': raise TranslateError("'%s' not allowed inside a definition" % c)
+        if c == ':': raise TranslateError("'%s' not allowed inside a definition" % c)
         self.translate_one(c)
 
     def translate_one(self, c, toplevel=False, nxt=None):
@@ -312,11 +307,11 @@ class HAL:
     def t_colon(self):
         c = self.getc()
         if c is None or c in WS or c in SIMPLE or c in op_prefixes() or c in TRANSLATION \
-                or c in '():BE':
+                or c in '():':
             raise TranslateError('cannot bind %r' % c)
         c = self.read_name(c)
         a = self.begin_def()
-        self.table[c] = a; self.last_def = (c, a)   # bound now, so Jc / Uc can loop
+        self.table[c] = a                     # bound now, so Jc / Uc can loop
         self.defs[-1]['name'] = c
         self.st32(self.loghere - 4, LOG_DEF | ord(c[0]) << 20 | (len(self.defs) - 1))
         if len(c) > 1: self.log_cell(LOG_NAME2 | ord(c[1]))   # a two-character name
@@ -377,16 +372,6 @@ class HAL:
         if not self.bracket: raise TranslateError('] without [')
         self.emit(('ret',)); self.target = 'main'; self.bracket = False
         self.run(self._scr_start); self.scr.clear()
-
-    def t_scope_open(self):
-        self.scopes.append(dict(self.table)); self.last_def = None
-
-    def t_scope_close(self):
-        if not self.scopes: raise TranslateError('E without B')
-        keep = self.last_def
-        self.table = self.scopes.pop()
-        if keep: self.table[keep[0]] = keep[1]   # export the last definition
-        self.last_def = keep
 
     # ---- execution of abstract ops --------------------------------------
     def run(self, entry):
@@ -659,7 +644,7 @@ LOG_CALL, LOG_TJ, LOG_TJZ, LOG_END, LOG_ADDR = 0x50000000, 0x60000000, 0x7000000
 LOG_REF = {'call': LOG_CALL, 'tj': LOG_TJ, 'tjz': LOG_TJZ}
 LOG_NAME2 = 0xA0000000            # the second character of a two-character name
 
-KERNEL_CHARS = {k for k in SIMPLE if len(k) == 1} | op_prefixes() | set(TRANSLATION) | set(':BE(')
+KERNEL_CHARS = {k for k in SIMPLE if len(k) == 1} | op_prefixes() | set(TRANSLATION) | set(':(')
 
 
 def run(text):

@@ -605,3 +605,9 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-20: What is written is what is compiled
 
 - Forthright stays ruthlessly explicit, close to assembly: shorter, tighter source gives a shorter, tighter binary matching the algorithm one for one. The compiler does no hidden optimisation that changes representation; where two representations exist (a word table and a value table), the programmer picks one with its own keyword.
+
+## 2026-12-20: `B … E` scopes removed
+
+- HAL names bind statically: a call resolves the name when it is translated, so redefining a helper never affects earlier callers. Removing every `B` and `E` from halforth.hal and law1.hal gave byte-identical code and emission logs. What scopes added beyond that (hiding helpers afterwards, restoring an outer name) was unused.
+- Calling an old helper by mistake after redefining its name is the programmer's concern, not the language's. Hiding with enforcement belongs to ForthRight's modules.
+- Removed from the model, tr.hal (the undo log, `sb se su ke ub`, errors 2, 23, 39; the translator went from 6,333 to 5,730 words), the HAL sources and the spec. `B` and `E` are ordinary names now. Earlier docs (emission-log, law1-hal-checker) describe scopes historically.

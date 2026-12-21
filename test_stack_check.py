@@ -33,7 +33,7 @@ sm = ':dd _ ;  :uu " Udd " { + } $00000001 - Juu ;  :ss $00000000 % Juu ; '
 eff(sm, 'ss', (1, 1))
 cp = ':xx _ _ ;  :ll " Uxx $00000001 - % " @ A! $00000004 + % Jll ;  :cc % A> Jll ; '
 eff(cp, 'll', (2, 0));  eff(cp, 'cc', (3, 0))
-eff('B :rr $00000064 + ; :ee $00000001 L> Jrr ; :ww " $00000001 L& Uee $00000003 N* Jrr ; E', 'ww', (1, 1))
+eff(':rr $00000064 + ; :ee $00000001 L> Jrr ; :ww " $00000001 L& Uee $00000003 N* Jrr ;', 'ww', (1, 1))
 
 # ---- declared effects (ordinary Forth stack comments) are checked -----
 eff(':ss ([ n -- n2 ]) " N* ;', 'ss', (1, 1))
