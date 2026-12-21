@@ -611,3 +611,8 @@ Today the Python model plays the seed and the HAL translator.
 - HAL names bind statically: a call resolves the name when it is translated, so redefining a helper never affects earlier callers. Removing every `B` and `E` from halforth.hal and law1.hal gave byte-identical code and emission logs. What scopes added beyond that (hiding helpers afterwards, restoring an outer name) was unused.
 - Calling an old helper by mistake after redefining its name is the programmer's concern, not the language's. Hiding with enforcement belongs to ForthRight's modules.
 - Removed from the model, tr.hal (the undo log, `sb se su ke ub`, errors 2, 23, 39; the translator went from 6,333 to 5,730 words), the HAL sources and the spec. `B` and `E` are ordinary names now. Earlier docs (emission-log, law1-hal-checker) describe scopes historically.
+
+## 2026-12-20: Modules: every word in one, no globals, newest-first unloading
+
+- Every word belongs to a module; the top level is an implicit `main`. Even pure global words were rejected: rebinding names in a shared dictionary during another compilation is unsafe once there is concurrency.
+- A module owns its regions (checked by footprints), is hashed by its exported summaries, and lives in its own arenas. Unloading is newest-first; hot-swap goes through `defer:`. Study §19.

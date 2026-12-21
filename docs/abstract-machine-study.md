@@ -384,7 +384,30 @@ A new body with the same summary gets the same hash and needs no caller re-check
 
 **The alternative still being weighed:** hashing only the declarations of pure words. Rule 2 is preferred partly because a contract (B) is then just a declared summary, so the same mechanism serves execution tokens.
 
-## 19. Open questions
+## 19. Modules (2026-12-20)
+
+**Builds on forth-design §9, decided 2026-11-23:**
+- prefixed imports: `import sha256`, `import sha256 as h`, with words referred to as `sha256:round`;
+- exports marked, everything else hidden;
+- a library's identity is the hash of its exports;
+- pinning with `import sha256 @<hash>`;
+- shared dependencies compiled once;
+- the host feeds library source into the input stream.
+
+**Added now:**
+1. **A module is also the unit of ownership.** Only a module's own words may write its regions, enforced by the footprint check. Encapsulation becomes a checked fact.
+2. **Its hash covers the derived summaries of its exported words** (rule 2, §18). The internals can change freely while the exports keep their summaries.
+3. **Arenas:** each module has a dictionary arena, a code arena and its data regions. They grow while it is compiled and are frozen at its end. Modules stack in load order.
+4. **Every word is in a module; there are no global words** (decided 2026-12-20). The top level is an implicit module, `main`, which the interactive session adds to; the HAL level (tr.hal, HALforth) is one implicit kernel module.
+   - **Why:** global words, even pure ones, are rebound in a shared dictionary while other code compiles. A redefinition arriving in the middle of another series of definitions would rebind a name some of them use. With modules there is no shared namespace to rebind, which interrupts and multithreading need.
+   - **Ownership is total:** every region has exactly one owner, so two contexts can never write the same region.
+5. **Unloading is newest-first, Forth's FORGET:** each of the module's arenas back to its mark, one store each.
+   - **No dangling references, by construction:** a module can only import modules loaded before it, since there are no forward references.
+   - **Replacing a module in the middle** means reloading what is above it. Rule-2 hashing makes that cheap: unchanged modules reuse their cached builds and certificates.
+   - **Hot-swapping on a live system** goes through `defer:`: load the new version on top, switch with `IS`, which checks the contract, and leave the old one in place until it can be released.
+   - To be revisited if a use case needs any-order unloading. That would need dependency counts and a way to handle the hole: leave it, reuse it as a heap, or move code with call tables. All are against the design so far.
+
+## 20. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
