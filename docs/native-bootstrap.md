@@ -108,3 +108,26 @@ seed-rv32.hex  --translates-->  tr.hal  --translates-->  everything else, from m
   - HALforth, ForthRight and the walker system: the same log and memory, from memory and over the UART;
   - the fixed point: the translator the seed built, translating its own source, gives the same 7,119 words. The only differences are where it was moved: code addresses in literals, and the offsets of calls to the port's routines.
 - **What Python still does:** packing the hex and the texts into an ELF, which is a plain copy; and the tests, as an untrusted oracle.
+
+## 8. The direct character table (2026-12-20)
+
+The design from the start: **each character's code is the address of its cell in one table, and the cell is the thing itself.** The first native translator had drifted from that: a class table, then an opcode, then an emitter table indexed by the opcode. It copied the Python model, which keys everything by opcode. Now:
+
+```
+D + 4c  (HAL $C8000 + 4c)
+  0                     a name: look it up in the name table
+  an entry's address    an operation: [opcode, kind, target, count, machine words...]
+  a table's address + 1 a prefix: its own 256 cells, indexed by the next character
+  a routine + 2         a translation character: tr.hal's routine for it
+```
+
+- **Operations and prefixes:** translating `+` is one load and a copy; `L&` is two loads.
+- **The opcode in an entry is used only for the emission log,** so the log, and hashes, stay the same on every CPU.
+- **The seed fills the operation and prefix cells,** since their contents are machine code. **tr.hal fills the translation characters' cells when it starts** (decision (a)): `$ # ; ' J U [ ]` → its routines.
+- **Neither the seed nor tr.hal puts the translator's own syntax in the table:** blanks, `(`, `:`, `B`, `E`. Each compares the character directly. The seed also compares the five translation characters it needs (`$ ; ' J U`), because it runs before tr.hal has filled their cells.
+- The literal, call, jump, return and entry templates have no character. The port block points at them, at +1c..+30.
+- **Gone:** the class table, the opcode-indexed emitter table, and in tr.hal the class decoder, the dispatch chain and `si` with its spelling lines. HAL's spelling is now the seed's character table: per CPU, as in the Quarter design.
+- **Size:**
+  - tr.hal went from 343 to 279 lines, and the translator it makes from 7,119 to 6,333 words.
+  - The seed went from 321 to 313 instructions. It lost the class decoding but gained the comparisons for its own characters.
+  - The seed's hex has 823 words, 18 fewer.

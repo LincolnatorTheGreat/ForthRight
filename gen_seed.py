@@ -9,16 +9,15 @@ this script.
 """
 from rv32 import assemble
 from rv_emit import EMIT
-from hal_model import OPCODES, RETIRED
-from gen_tr import CALLED, EXTRA, lines_for, words, spelling_pairs
+from hal_model import OPCODES, RETIRED, SIMPLE
+from gen_tr import CALLED, EXTRA, lines_for, words
 
 CODE = 0x80000000
 MEMB = 0x80100000            # HAL memory: HAL address a is machine MEMB + a
 PORT = MEMB + 0xCB800        # the port block
-ET = MEMB + 0xCA400          # the emitter table, 16 bytes per operation
-TW = MEMB + 0xCA800          # its template words
-CT = MEMB + 0xC8000          # the class of each character
-PT = MEMB + 0xC8400          # per prefix, 256 cells: opcode + 1
+ENT = MEMB + 0xCA400         # the entries: opcode, kind, target, count, words
+D = MEMB + 0xC8000           # the character table, one cell per character code
+PT = MEMB + 0xC8400          # per prefix, its table of 256 cells
 NT = MEMB + 0xC0400          # the name table
 SRC = 0x80300000             # tr.hal's text, ending with EOT
 MAIN = 0x80040000            # where the seed puts the translator's code
@@ -27,7 +26,8 @@ PS0, RS0 = MEMB + 0xF0000, MEMB + 0x100000
 
 # Registers. HAL's: x4 W (top of stack), x3 PSP, x2 RSP, x5 A, x9 HAL memory's base.
 # The seed's own: x18 input pointer, x20 here, x21 the next definition's number,
-# x22 the last definition's entry, x24 CT, x25 PT, x26 ET, x27 NT; x28 x29 hold
+# x22 the last definition's entry, x24 the character table, x26 the port block,
+# x27 NT; x28 x29 hold
 # return addresses one and two calls deep; x10..x17, x23, x30 scratch.
 SEED = r'''
 _start:                         # set up HAL's registers and the seed's own
@@ -39,32 +39,55 @@ _start:                         # set up HAL's registers and the seed's own
     li x18, %(SRC)d
     li x20, %(MAIN)d
     li x21, 0
-    li x24, %(CT)d
-    li x25, %(PT)d
-    li x26, %(ET)d
+    li x24, %(D)d
+    li x26, %(PORT)d
     li x27, %(NT)d
 loop:                           # one item of tr.hal
     jal x1, getc
     blt x10, x0, done
-    slli x11, x10, 2
+    addi x12, x0, 32            # blanks
+    beq x10, x12, loop
+    addi x12, x0, 9
+    beq x10, x12, loop
+    addi x12, x0, 10
+    beq x10, x12, loop
+    addi x12, x0, 13
+    beq x10, x12, loop
+    addi x12, x0, 40
+    beq x10, x12, comment       # ( a comment or a declaration )
+    addi x12, x0, 58
+    beq x10, x12, colon
+    addi x12, x0, 36
+    beq x10, x12, t_lit
+    addi x12, x0, 59
+    beq x10, x12, t_semi
+    addi x12, x0, 39
+    beq x10, x12, t_tick
+    addi x12, x0, 74
+    beq x10, x12, t_jump
+    addi x12, x0, 85
+    beq x10, x12, t_cjump
+    slli x11, x10, 2            # the character's cell
     add x11, x11, x24
-    lw x11, 0(x11)              # its class
-    addi x12, x0, 1
-    beq x11, x12, loop          # blank
-    addi x12, x0, 2
-    beq x11, x12, comment       # ( a comment or a declaration )
-    addi x12, x0, 3
-    beq x11, x12, colon
-    srli x12, x11, 8
-    addi x13, x0, 1
-    beq x12, x13, op1
-    addi x13, x0, 2
-    beq x12, x13, op2
-    addi x13, x0, 3
-    beq x12, x13, trans
-    jal x1, name                # a word: call it
+    lw x11, 0(x11)
+    beq x11, x0, call_name      # 0: a name
+    andi x12, x11, 3
+    beq x12, x0, is_op          # an entry
+    addi x23, x11, -1           # a prefix: its table, then the next character
+    jal x1, getc
+    andi x10, x10, 255
+    slli x10, x10, 2
+    add x11, x23, x10
+    add x11, x11, x9
+    lw x11, 0(x11)
+    beq x11, x0, bad
+is_op:
+    jal x1, op
+    j loop
+call_name:                      # a word: call it
+    jal x1, name
     mv x12, x10
-    addi x11, x0, 58
+    lw x11, 32(x26)
     jal x1, tmpl_jump
     j loop
 comment:
@@ -84,43 +107,15 @@ colon:                          # :name -- the header word, then the entry
     slli x11, x23, 2
     add x11, x11, x27
     sw x20, 0(x11)
-    addi x11, x0, 62
+    lw x11, 48(x26)
     jal x1, tmpl
     j loop
-op1:                            # a one-character operation
-    andi x11, x11, 255
-    jal x1, op
-    j loop
-op2:                            # a prefix and its second character
-    andi x23, x11, 255
-    jal x1, getc
-    slli x11, x23, 10
-    slli x12, x10, 2
-    add x11, x11, x12
-    add x11, x11, x25
-    lw x11, 0(x11)
-    addi x11, x11, -1
-    blt x11, x0, bad
-    jal x1, op
-    j loop
-trans:                          # $ ; ' J U  -- and nothing else
-    andi x11, x11, 255
-    beq x11, x0, t_lit
-    addi x12, x0, 2
-    beq x11, x12, t_semi
-    addi x12, x0, 3
-    beq x11, x12, t_tick
-    addi x12, x0, 4
-    beq x11, x12, t_jump
-    addi x12, x0, 5
-    beq x11, x12, t_cjump
-    j bad
 t_lit:
     jal x1, read_hex
     jal x1, emit_lit
     j loop
 t_semi:
-    addi x11, x0, 61
+    lw x11, 44(x26)
     jal x1, tmpl
     j loop
 t_tick:
@@ -133,14 +128,14 @@ t_jump:
     jal x1, getc
     jal x1, name
     mv x12, x10
-    addi x11, x0, 59
+    lw x11, 36(x26)
     jal x1, tmpl_jump
     j loop
 t_cjump:
     jal x1, getc
     jal x1, name
     mv x12, x10
-    addi x11, x0, 60
+    lw x11, 40(x26)
     jal x1, tmpl_jump
     j loop
 done:                           # call the translator's last word, tm, with here as its base
@@ -166,27 +161,26 @@ bad:                            # what the seed can't read: stop with code 99
     jal x1, p_stop
 
 # -- one level deep: x28 holds the return address --
-op:                             # operation x11: its template; a call template gets its target
+op:                             # the entry at HAL x11: its words; a call gets its target
     mv x28, x1
     mv x30, x11
     jal x1, tmpl
-    slli x11, x30, 4
-    add x11, x11, x26
-    lw x13, 8(x11)
+    add x11, x30, x9
+    lw x13, 4(x11)
     addi x14, x0, 2
     bne x13, x14, op_done
-    lw x12, 12(x11)
+    lw x12, 8(x11)
     jal x1, fill_jump_here
 op_done:
     jalr x0, 0(x28)
-tmpl_jump:                      # template x11, then its jal at here - 4 aimed at x12
+tmpl_jump:                      # the entry x11's words, then their jal at here - 4 aimed at x12
     mv x28, x1
     jal x1, tmpl
     jal x1, fill_jump_here
     jalr x0, 0(x28)
 emit_lit:                       # the literal x12
     mv x28, x1
-    addi x11, x0, 56
+    lw x11, 28(x26)
     jal x1, tmpl
     jal x1, fill_lit_here
     jalr x0, 0(x28)
@@ -272,12 +266,10 @@ emit_word:                      # x10 at here
     sw x10, 0(x20)
     addi x20, x20, 4
     ret
-tmpl:                           # operation x11's template words, copied to here
-    slli x13, x11, 4
-    add x13, x13, x26
-    lw x14, 4(x13)
-    lw x13, 0(x13)
-    add x13, x13, x9
+tmpl:                           # the words of the entry at HAL x11, copied to here
+    add x13, x11, x9
+    lw x14, 12(x13)
+    addi x13, x13, 16
 tm_word:
     beq x14, x0, tm_done
     lw x15, 0(x13)
@@ -391,7 +383,7 @@ pr_wait:
     beq x11, x0, pr_wait
     lbu x4, 0(x10)
     ret
-''' % dict(MEMB=MEMB, PS0=PS0, RS0=RS0, SRC=SRC, MAIN=MAIN, CT=CT, PT=PT, ET=ET, NT=NT)
+''' % dict(MEMB=MEMB, PS0=PS0, RS0=RS0, SRC=SRC, MAIN=MAIN, D=D, PORT=PORT, NT=NT)
 
 
 def lines_with_labels(text):
@@ -440,24 +432,46 @@ def hexfile():
            '#                 byte) to $80040000, then calls its last word, tm, with',
            '#                 the next free address; then prints the stack and stops.',
            '#                 After it, the port\'s routines, called by HAL code.',
-           '#   at $801C8000  the class of each character, and from $801C8400 the',
-           '#                 prefix tables: HAL\'s spelling, the same on every CPU.',
-           '#   at $801CA400  the emitter table, its words from $801CA800, and at $801CB800',
-           '#                 the port block: the RISC-V templates for every HAL operation,',
-           '#                 and where the port\'s routines are.',
+           '#   at $801C8000  the character table: each character code\'s cell holds',
+           '#                 its operation\'s entry, or its prefix\'s table (from',
+           '#                 $801C8400) + 1. tr.hal adds its own routines for the',
+           '#                 translation characters.',
+           '#   at $801CA400  the entries: each HAL operation\'s RISC-V words, with its',
+           '#                 opcode, kind and call target.',
+           '#   at $801CB800  the port block: where things are, and the port\'s routines.',
            '', '@%08x' % CODE]
     for w, note in code:
         out.append('%08x  # %s' % (w, note))
-    # spelling
-    ct, pt = spelling_pairs()
-    out += ['', '# the class of each character: 1 blank, 2 ( 3 : 4 B 5 E 6 ), $100 + opcode,',
-            '# $200 + prefix, $300 + translation character']
-    for c, v in ct:
-        out += ['@%08x' % (CT + 4 * c), '%08x  # %s' % (v, repr(chr(c)))]
-    out += ['', '# per prefix, 256 cells: opcode + 1 for each second character']
-    for pid, d, v, name in pt:
-        out += ['@%08x' % (PT + 1024 * pid + 4 * d), '%08x  # %s' % (v, name)]
-    # port block
+    # the entries: every operation's, then the structural ones
+    ops = [(k, op) for k, op in enumerate(OPCODES) if op not in RETIRED] + EXTRA
+    from rv32 import expand
+    at, entry = ENT, {}
+    ent_lines = ['', '# the entries: opcode, kind (0 plain, 2 a call), the call\'s target, word count, words']
+    for k, op in ops:
+        ls = lines_for(op)
+        ws = words(ls)
+        ins = [x for l in ls for x in expand(l)]
+        assert len(ins) == len(ws), (op, ins)
+        kind = 2 if op in CALLED else 0
+        target = labels['p_emit'] if op == 'emitc' else 0
+        entry[op] = at - MEMB
+        ent_lines += ['@%08x  # %s' % (at, op), '%08x  # opcode' % k, '%08x  # kind' % kind,
+                      '%08x  # target' % target, '%08x  # words' % len(ws)]
+        ent_lines += ['%08x  # %s' % (w, x) for w, x in zip(ws, ins)]
+        at += 16 + 4 * len(ws)
+    assert at <= PORT, 'the entries run into the port block'
+    # the character table and the prefix tables: HAL's spelling, here, per CPU
+    ids = sorted({k[0] for k in SIMPLE if len(k) == 2})
+    out += ['', '# the character table: per character code, its entry, or its prefix\'s table + 1']
+    for c in sorted({k[0] for k in SIMPLE}):
+        if len(c) and c in ids: v = (PT - MEMB) + 1024 * ids.index(c) + 1
+        else: v = entry[SIMPLE[c]]
+        out += ['@%08x' % (D + 4 * ord(c)), '%08x  # %s' % (v, c if c not in '()' else 'char %d' % ord(c))]
+    out += ['', '# per prefix, 256 cells: the entry of each two-character operation']
+    for k, op in sorted(SIMPLE.items()):
+        if len(k) == 2:
+            out += ['@%08x' % (PT + 1024 * ids.index(k[0]) + 4 * ord(k[1])), '%08x  # %s %s' % (entry[op], k, op)]
+    # the port block
     out += ['', '# the port block',
             '@%08x' % PORT,
             '%08x  # machine base of HAL memory' % MEMB,
@@ -467,29 +481,9 @@ def hexfile():
             '%08x  # routine: fill a branch ( t a -- f )' % labels['p_jump'],
             '%08x  # routine: stop ( code -- )' % labels['p_stop'],
             '%08x  # routine: read a character ( -- c )' % labels['p_read']]
-    # emitter table and templates
-    ops = [(k, op) for k, op in enumerate(OPCODES) if op not in RETIRED] + EXTRA
-    tw, ent, body = TW, [], []
-    for k, op in ops:
-        ls = lines_for(op)
-        ws = words(ls)
-        kind = 2 if op in CALLED else 0
-        target = labels['p_emit'] if op == 'emitc' else 0
-        ent.append((k, op, tw - MEMB, len(ws), kind, target))
-        from rv32 import expand
-        ins = [x for l in ls for x in expand(l)]
-        assert len(ins) == len(ws), (op, ins)
-        body.append((tw, op, list(zip(ws, ins))))
-        tw += 4 * len(ws)
-    out += ['', '# the emitter table: per operation, its words\' HAL address, their count, the kind',
-            '# (0 plain, 2 a call whose target is the 4th cell), and the target']
-    for k, op, a, n, kind, target in ent:
-        out += ['@%08x  # %d %s' % (ET + 16 * k, k, op), '%08x' % a, '%08x' % n, '%08x' % kind, '%08x' % target]
-    out += ['', '# the template words']
-    for a, op, ws in body:
-        out.append('@%08x  # %s' % (a, op))
-        for w, l in ws:
-            out.append('%08x  # %s' % (w, l))
+    for op in ['lit', 'call', 'tj', 'tjz', 'ret', 'entry']:
+        out.append('%08x  # the entry for %s' % (entry[op], op))
+    out += ent_lines
     return '\n'.join(out) + '\n'
 
 

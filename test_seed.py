@@ -2,17 +2,19 @@
 
 1. The seed's instructions against their comments: the comments, with their
    labels, assembled by llvm-mc give exactly the hex words.
-2. The emitter table: for every HAL operation, the words equal rv_emit.py's
-   template (what the model-side cross-emitter uses), with the right count,
-   kind and call target.
-3. The spelling tables equal the model's (hal_model.SIMPLE and friends).
+2. The character table: every spelling in the model (hal_model.SIMPLE),
+   looked up through it, reaches an entry with that operation's opcode, and
+   words equal to rv_emit.py's template, with the right kind and call target.
+   No other cell is set.
+3. The structural entries the port block points at: literal, call, the
+   jumps, return, entry.
 4. The port block points at the seed's routines.
 That the seed translates tr.hal into a translator equal to the one tr.hal
 makes of itself is test_tr_native.py's fixed point."""
 import os, re, shutil, subprocess, tempfile
 import tr_native as T
-from gen_tr import CALLED, EXTRA, lines_for, words, spelling_pairs
-from hal_model import OPCODES, RETIRED
+from gen_tr import CALLED, EXTRA, lines_for, words
+from hal_model import OPCODES, RETIRED, SIMPLE
 
 lines = open(T.SEED).read().splitlines()
 
@@ -48,10 +50,7 @@ else:
 mem = {}
 for a, b in T.load_hex():
     for i in range(0, len(b), 4): mem[a + i] = int.from_bytes(b[i:i + 4], 'little')
-MEMB, ET, CT, PT, PORT = 0x80100000, 0x801CA400, 0x801C8000, 0x801C8400, 0x801CB800
-labels = {}
-for ln in lines:
-    m = re.match(r'^([0-9a-f]{8})\s+#\s+(.*)$', ln)
+MEMB, D, PT, PORT = 0x80100000, 0x801C8000, 0x801C8400, 0x801CB800
 labels_at, addr = {}, None
 for ln in lines:
     t = ln.split()
@@ -61,20 +60,31 @@ for ln in lines:
         labels_at[lab] = addr
     addr += 4
 
-ops = [(k, op) for k, op in enumerate(OPCODES) if op not in RETIRED] + EXTRA
-for k, op in ops:
-    e = ET + 16 * k
-    a, n, kind, target = (mem[e + 4 * i] for i in range(4))
+
+def check_entry(e, op):
+    """The entry at HAL address e is operation op's: opcode, kind, target, its words."""
+    a = MEMB + e
+    code, kind, target, n = (mem[a + 4 * i] for i in range(4))
     ws = words(lines_for(op))
-    assert n == len(ws) and [mem[MEMB + a + 4 * i] for i in range(n)] == ws, ('template', op)
+    assert n == len(ws) and [mem[a + 16 + 4 * i] for i in range(n)] == ws, ('template', op)
     assert kind == (2 if op in CALLED else 0), ('kind', op)
     assert target == (labels_at['p_emit'] if op == 'emitc' else 0), ('target', op)
-ct, pt = spelling_pairs()
-assert all(mem.get(CT + 4 * c) == v for c, v in ct)
-assert sum(1 for a in mem if CT <= a < CT + 1024) == len(ct), 'an extra character class'
-assert all(mem.get(PT + 1024 * p + 4 * d) == v for p, d, v, _ in pt)
-assert sum(1 for a in mem if PT <= a < PT + 8 * 1024) == len(pt), 'an extra prefix entry'
+    if op in OPCODES: assert code == OPCODES.index(op), ('opcode', op)
+
+
+# every spelling in the model leads, through the character table, to its operation's entry
+ids = sorted({k[0] for k in SIMPLE if len(k) == 2})
+for k, op in SIMPLE.items():
+    cell = mem[D + 4 * ord(k[0])]
+    if len(k) == 1:
+        assert cell & 3 == 0, k; check_entry(cell, op)
+    else:
+        assert cell & 3 == 1, k; check_entry(mem[MEMB + cell - 1 + 4 * ord(k[1])], op)
+assert sum(1 for a in mem if D <= a < D + 1024) == len({k[0] for k in SIMPLE}), 'an extra character cell'
+assert sum(1 for a in mem if PT <= a < PT + 8 * 1024) == sum(len(k) == 2 for k in SIMPLE), 'an extra prefix cell'
+# the port block, and the structural entries it points at
 assert [mem[PORT + 4 * i] for i in range(7)] == [MEMB, 0x80040000, 0x800F0000, labels_at['p_lit'],
                                                     labels_at['p_jump'], labels_at['p_stop'], labels_at['p_read']]
-print('seed: %d instructions; %s; the emitter table (%d operations), spelling (%d classes, %d prefixed) and '
-      'port block agree with the model' % (n_code, llvm, len(ops), len(ct), len(pt)))
+for i, op in enumerate(['lit', 'call', 'tj', 'tjz', 'ret', 'entry']): check_entry(mem[PORT + 28 + 4 * i], op)
+print('seed: %d instructions; %s; the character table (%d spellings), every entry and the port block agree '
+      'with the model' % (n_code, llvm, len(SIMPLE)))

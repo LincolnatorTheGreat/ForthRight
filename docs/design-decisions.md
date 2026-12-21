@@ -597,3 +597,7 @@ Today the Python model plays the seed and the HAL translator.
 - seed-rv32.hex is the per-CPU root: a minimal translator, the port's routines, and every operation's template. tr.hal holds nothing machine-specific; it reaches the port through a port block at HAL `$CB800`. tr-rv32.hal is gone.
 - Input is one stream: text in memory ending with EOT, or else the UART until EOT. An image is the seed and tr.hal; everything else is sent.
 - QEMU's virt machine with `-bios none` starts at the base of RAM, not at the ELF entry; rvemu now does the same.
+
+## 2026-12-20: The character table is the dispatch, as designed
+
+- One table indexed by the character code: an operation's entry, a prefix's table, or tr.hal's routine for a translation character. No class table and no opcode-indexed table in between. The opcode stays in each entry only for the emission log. The seed fills the operations; tr.hal fills its translation characters at start.
