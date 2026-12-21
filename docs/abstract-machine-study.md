@@ -490,7 +490,11 @@ A new body with the same summary gets the same hash and needs no caller re-check
 3. **Two rules:**
    - **A structure forgets for free when it writes only at the top and points only down.**
    - **Threads branch only above frozen arenas.**
-4. **The one-run checker is a pipeline:** the emission log is a ring arena, and the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on it in place.
+4. **Structures that write anywhere can still forget for free,** if every pointer they hold into a newer arena is checked against that arena's counter: a pointer at or above it reads as empty.
+   - **Interning formulas** uses this: nodes in a stack arena (they only point down), plus a linear-probing table whose slots point up at nodes. Forgetting newest-first moves the node counter down and stale slots read as empty. This is safe because a survivor's probe path holds only older entries.
+   - It can be shared with a `fence` before each slot store. It cannot be resized while shared, and only the newest entries may be forgotten.
+5. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
+6. **The one-run checker is a pipeline:** the emission log is a ring arena, and the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on it in place.
 
 ## 21. Open questions
 

@@ -656,3 +656,8 @@ Today the Python model plays the seed and the HAL translator.
 - An arena is memory plus a chain of counters, each private (moves both ways) or published (only grows). Stacks, frozen modules, rings, pools and pipelines are configurations of it.
 - A structure forgets for free when it writes only at the top and points only down. Threads branch only above frozen arenas.
 - The one-run checker will be stages of a ring over the emission log. Study §20.
+
+## 2026-12-21: Interning tables forget by counter check; dictionary per module
+
+- Slots pointing at or above the node arena's counter read as empty, so newest-first forgetting needs no undo.
+- Each module has its own crit-bit tree and import map, frozen with it; freezing `main` ends a module. Study §20.
