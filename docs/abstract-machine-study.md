@@ -434,8 +434,9 @@ A new body with the same summary gets the same hash and needs no caller re-check
   - After `give`, no live value in the sender may have n in its address formula: no copy and nothing derived from it. Block indexes are not stored in regions.
 - **The channel graph is fixed between loads** (cycle warnings only, 3a). Optional rate-checking (synchronous dataflow) could be a library law later, outside the trusted core.
 
+6. **The hot-swap trigger** (decided 2026-12-21): a "new build ready" message that the thread receives at its loop boundary, through `recv` or `sample`. The thread checks the build's certificate and does the store to its context cell itself, so no memory is shared between contexts.
+
 **Open:**
-- who triggers a hot swap;
 - how state is handed over in a swap (likely pool blocks owned below both branches);
 - a time bound for handlers and ticks, which needs a timing law;
 - how interrupts latch into an island's inputs;

@@ -640,3 +640,7 @@ Today the Python model plays the seed and the HAL translator.
 
 - The built-in channel types are ring (drop the new value, count overruns), one-cell mailbox, and counter. Libraries can add types (a latch word plus a reader word, under a contract); the built-in ones use the same mechanism.
 - The port block gains `p_save`/`p_load`, `p_irq_on`/`p_irq_off`/`p_irq_ack`, `p_timer` and `p_fence`. Everything above it is portable. Study §20.
+
+## 2026-12-21: Hot swap is triggered by a message at the loop boundary
+
+- The thread being replaced receives "new build ready" at its loop boundary, checks the certificate, and swaps itself with one store. Study §20.
