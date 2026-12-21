@@ -344,9 +344,11 @@ c Ufoo rest...    ->    (select c (the rest, on s) (call foo s))
 
 **Not adopted: D.** It's ForthRight's existing helper-word and inline-part system spelt Factor's way, with no compelling advantage.
 
-**Still open:**
-- **C** needs a simpler explanation and a decision.
-- **B** needs more exploration.
+**Adopted: C, tables** (2026-12-20). They're a common structure, especially on embedded devices.
+- `table: commands stop go turn` declares a region of word addresses, filled when the program is built and never stored to.
+- At `i cells commands + @ X` the checker knows the word is one of the listed ones. It checks them like the branches of an IF: the same stack effect, the union of their footprints, every law for each, and the formula a select over the calls.
+
+**Still open: B, contracts.** Needs careful design that fits the rest.
 
 **What a word's hash covers (preferred: rule 2).** Callers are checked against their callees' derived summaries, so a word's Merkle hash must cover exactly that summary:
 - the formula, interned;
