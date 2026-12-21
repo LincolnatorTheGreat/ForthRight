@@ -650,3 +650,9 @@ Today the Python model plays the seed and the HAL translator.
 - One base timer drives a counter channel. Island deadlines advance by `next += k`, and missed periods are counted.
 - Sub-clocks inside an island use power-of-two periods with a mask test and a phase. Independent rates are separate islands.
 - The timing law comes later; for now, ticks never wait, loop bounds inside ticks are numeric, and the port block gets a cycle-cost table. Study §20.
+
+## 2026-12-21: One arena primitive; rings replace send/give; checkers as a pipeline
+
+- An arena is memory plus a chain of counters, each private (moves both ways) or published (only grows). Stacks, frozen modules, rings, pools and pipelines are configurations of it.
+- A structure forgets for free when it writes only at the top and points only down. Threads branch only above frozen arenas.
+- The one-run checker will be stages of a ring over the emission log. Study §20.

@@ -477,6 +477,21 @@ A new body with the same summary gets the same hash and needs no caller re-check
    - **Sub-clocks inside one island,** with periods that are powers of two. A thread with period 2ⁿ runs when `count mask L& phase =`, where mask = 2ⁿ − 1: one AND and one compare, with no division. Rates nest, the pattern repeats every slowest period, and phases spread threads of the same rate across ticks. This is fully deterministic, with delayed channels; outputs hold between runs.
    - **Separate islands with independent periods,** joined by Kahn crossings (a mailbox or a ring). Their interaction goes through `sample`, so it is recorded nondeterminism.
 
+### One arena primitive (2026-12-21)
+
+**Decided:**
+1. **Rings replace `send`/`give`.** Every channel, pool and pipeline is a ring arena: 2ⁿ elements of S bytes, with a chain of k counters. Each counter has one writer, only grows, and is read by the next stage; stage j owns the span between the previous counter and its own. Writing in place and then publishing with one store is the transfer; there are no handles to track. Pools that return blocks out of order are a library, which carries its own proof.
+2. **Stack and ring arenas are one primitive:** memory plus a chain of counters, each with one owner, and each either **private** (no one else reads it; it moves up or down) or **published** (others read it; it only moves up).
+   - Stack arena: one private counter over a fixed base. Data and return stacks: PSP and RSP.
+   - Frozen arena: the counter published, never moving again.
+   - Ring: published counters, wrapping. Only rings wrap; a stack's bound is proved, so no mask is written.
+   - "Full" and "empty" for a ring are overflow and underflow for a stack.
+   - **A counter may move down only while no other owner reads it.** This covers pops, resets and unloading.
+3. **Two rules:**
+   - **A structure forgets for free when it writes only at the top and points only down.**
+   - **Threads branch only above frozen arenas.**
+4. **The one-run checker is a pipeline:** the emission log is a ring arena, and the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on it in place.
+
 ## 21. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
