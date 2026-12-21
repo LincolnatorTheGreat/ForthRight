@@ -279,7 +279,62 @@ This replaces the hand-placed addresses (`$20000`, `$50000`, `$57400`…) and th
 2. **Conditionals in formulas:** select nodes, path trees, Factor-style combinators.
 3. **Precision for enormous trees without a size limit:** keep a tree only where a law or declaration mentions it; or treat calls as opaque until a law needs to look inside.
 
-## 16. Open questions
+## 16. Memory models, layered (proposed 2026-12-20)
+
+M is the floor, not a fallback: any library can build its own structures directly on M and pays for it in proofs. The layers above it are disciplines that make proofs cheap.
+
+**Regions and handles need no new run-time form.** They are shapes the checker reads in the address formula it already builds:
+
+```
+i 4 * table + @        address tree: (+ table (* i 4))
+```
+
+- **The region** is the base: `table`, a declared region.
+- **The handle** is the offset, index i. Its bound is i < the region's size, or < an arena's top.
+- **At run time** it is still an ordinary `@`. Goose's relative references are this shape made into syntax.
+
+**The regions already exist:** memory rules (`@first..last:rule`), arenas, `VARIABLE`s (one cell), `BUFFER:`s.
+
+**In the formula model (§15):**
+1. Each region is its own value: `R_table`, `R_pos`, `R_a1`. M holds only what no region covers.
+2. A store whose address is base + offset for a known region updates only that region: `R_table' = (store R_table i v)`. Every other region is unchanged with nothing to prove: the frame rule, by construction.
+3. Inside a region the two array rules work on indexes. i ≠ j is decided by ranges or interning; fixed fields at constant offsets compare as constants.
+4. An address that can't be placed in one region falls back to M: `(store M a v)`. A law about any region it could touch then needs a proof. Precision is lost, never soundness.
+5. A word's summary lists the regions it writes: its footprint. Laws attach to regions, so a law is untouched by every word whose footprint avoids what it reads.
+
+**Pointers stored in memory** need one more declaration: "the cells of `nodes` hold indexes into `nodes`" (`@nodes: -> nodes`). This is the relational invariant from the Memory safety requirements, made concrete as index-typed cells. Without it a loaded value is a number, and using it as an address falls back to M.
+
+**Devices:** a declared device region makes `@` and `!` events on its own stream, `(head In_uart)` and `Out_uart'`. Two reads are two values; writes keep their order. This is where the parked "device regions" item lands.
+
+| Layer | What it is | Cost |
+|---|---|---|
+| Devices | declared regions read and written as streams | a declaration |
+| Regions + handles | memory rules, arenas, variables, buffers; addresses base + index | a declaration; footprint and frame free |
+| Index-typed cells | "cells of R hold indexes into S" | a declaration; linked structures become cheap |
+| M | everything else, for any library's own structures | proofs, for any law it may touch |
+
+## 17. Conditionals are selects over calls (proposed 2026-12-20)
+
+A `U` is a conditional tail jump: it chooses between two continuations, the word it jumps to and the rest of this word. So it is a select over two calls:
+
+```
+c Ufoo rest...    ->    (select c (the rest, on s) (call foo s))
+```
+
+`select` is `C?`'s operation; conditionals need no node of their own.
+- **Joins:** two branches meet by continuing into the same word k: `(call k (f s))` and `(call k (g s))` factor to `(call k (select c (f s) (g s)))`. The select inside the call is the φ node (Factor's stack checker builds the same with `datastack-phi`).
+- **Loops** are a call to the word itself; the Termination measure makes the recursion well-founded.
+- **Size:** calls are opaque until unfolded, so a word with many `U`s is a small tree of selects over call nodes; paths multiply only when a proof unfolds them.
+- **One bit stays:** a select from a `U` takes a branch; a `C?` select doesn't. For Constant time, a secret may decide a `C?` but never a `U`, so the node remembers which it came from.
+
+**The whole formula language, then:**
+- input names and constants;
+- HAL's pure operations, `select` among them;
+- call nodes;
+- load and store on region values;
+- the stream nodes for I/O.
+
+## 18. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
