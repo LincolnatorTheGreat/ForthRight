@@ -348,6 +348,23 @@ c Ufoo rest...    ->    (select c (the rest, on s) (call foo s))
 - `table: commands stop go turn` declares a region of word addresses, filled when the program is built and never stored to.
 - At `i cells commands + @ X` the checker knows the word is one of the listed ones. It checks them like the branches of an IF: the same stack effect, the union of their footprints, every law for each, and the formula a select over the calls.
 
+**Tables, decided (2026-12-20): a table is a word.**
+
+```
+table: commands ([ x i -- y ])  stop go turn  ;table
+values: crc-tab ([ i -- v ])  $00000000 $77073096 ...  ;values
+```
+
+- **`table:` … `;table`** defines a word that takes the index from the top of the stack, loads cell i of its private, never-written region and calls that word. The entries' stack effect is the table's declaration minus the index: here each entry is `( x -- y )`.
+- **`values:` … `;values`** defines a pure word, i to the i-th constant: its formula is a select over constants keyed by i.
+- **The index's rule** is set at the terminator from the count of entries: `0..n-1`. A rule written in the declaration must lie within it.
+- **The declaration is required,** as for every word, at least the stack effect, so a wrong entry is reported at the table. Ranges, footprint and formula are optional and checked when given.
+- **Callers use the exact entries:** a select over the calls keyed by i, narrowed by i's range, a plain call when i is constant. The hash is the derived summary (rule 2), built from the entries'.
+- **Entries must agree** on stack effect, return-stack balance and A behaviour, like branches.
+- **No recursion through a table:** with no forward references, every entry exists before its table. A state machine loops in a driver, where the Termination measure goes, or re-dispatches through a `defer:`.
+- **Constant time:** the table's select is a branch, like `U`, so a secret index is refused.
+- **Memory safety:** the region holds machine addresses, part of the program image, logged as references, and must be proven never written.
+
 **B, contracts (designed 2026-12-20):** a contract is a declaration with no body.
 - **Syntax:** Forth's `DEFER`/`IS`. `defer: handler ([ ev:0..9 -- ok:0..1 | writes R_log may-end ])` makes one cell holding a word; `' w IS handler` checks w's summary meets the declaration, the same check every word gets against its own; a call applies the declaration.
 - **What a call assumes:** outputs within their rules, only the listed regions written, the termination class, laws listed as kept.
