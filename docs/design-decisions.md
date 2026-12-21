@@ -661,3 +661,8 @@ Today the Python model plays the seed and the HAL translator.
 
 - Slots pointing at or above the node arena's counter read as empty, so newest-first forgetting needs no undo.
 - Each module has its own crit-bit tree and import map, frozen with it; freezing `main` ends a module. Study §20.
+
+## 2026-12-21: Maps: fixed hash tables and crit-bit maps; growable tables are a library
+
+- Interning sizes its table from the word's length, so it never fills; a full interning table must fail rather than duplicate.
+- A growable hash table lives alone in its own arena: build bigger above, re-insert, slide down. Study §20.

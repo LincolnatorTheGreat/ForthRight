@@ -493,8 +493,12 @@ A new body with the same summary gets the same hash and needs no caller re-check
 4. **Structures that write anywhere can still forget for free,** if every pointer they hold into a newer arena is checked against that arena's counter: a pointer at or above it reads as empty.
    - **Interning formulas** uses this: nodes in a stack arena (they only point down), plus a linear-probing table whose slots point up at nodes. Forgetting newest-first moves the node counter down and stale slots read as empty. This is safe because a survivor's probe path holds only older entries.
    - It can be shared with a `fence` before each slot store. It cannot be resized while shared, and only the newest entries may be forgotten.
-5. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
-6. **The one-run checker is a pipeline:** the emission log is a ring arena, and the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on it in place.
+5. **Maps:** two primitives, chosen explicitly.
+   - **Fixed hash table:** size given up front, a flag when full, shareable once frozen. Interning sizes its table from the word's length (a word of n operations makes at most c·n nodes), so it can never fill. A full interning table must fail, never make a duplicate node, because "different address means different formula" would then be false.
+   - **Crit-bit map:** grows at the top, never rehashes, ordered by key.
+   - **A growable hash table is a library** built on fixed tables: the table alone in its own arena, referenced by one cell. To grow, build the bigger table above the old one, re-insert, slide it down to the arena's base, and store the new size. The arena needs room for both tables at once, and the table can't grow while shared.
+6. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
+7. **The one-run checker is a pipeline:** the emission log is a ring arena, and the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on it in place.
 
 ## 21. Open questions
 
