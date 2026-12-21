@@ -186,7 +186,40 @@ Metamath is the smallest serious proof kernel, so it is the yardstick for how li
 
 Sources: Metamath (Wikipedia); Carneiro, "Metamath Zero: The Cartesian Theorem Prover" (arXiv 1910.10703) and FoMM 2020 slides; mmverify.py (Levien, Wheeler).
 
-## 13. Open questions
+## 13. A pure word is its own formula (noted 2026-12-20)
+
+For a pure word, the declared formula is the body with the stack shuffling taken out:
+
+```
+: hyp2 ([ a b -- c ])  dup * swap dup * + ;      the word
+                       [ a a * b b * + ]          its formula
+```
+
+The body routes values by stack position (`dup swap over`); the formula routes them by name. **Running the word symbolically turns positions into names.**
+1. `dup` copies "input b".
+2. `*` makes (`*` b b).
+3. `swap` brings "input a" up.
+4. `dup *` makes (`*` a a).
+5. `+` makes (`+` (`*` a a) (`*` b b)): the formula.
+
+That is the slot map of §11 with full trees.
+
+**Consequences:**
+1. **A pure word's formula is derived, never declared.** Declaring it again would store one fact twice.
+2. **A declared formula is a specification:** worth writing only where it differs from the body, as `[ a 2 * ]` for a body using `1 lshift`.
+   - If the two intern to the same node, they are equal: one comparison.
+   - Otherwise equality needs a proof: the proof kernel's job, the Metamath step of §12.
+3. **Formulas can name words.** `[ x y avg ]` is `avg`'s derived tree with x and y substituted. The formula language needs no operator list of its own: it is pure Forthright over named inputs. The term store's operator table (decl-table §13) goes away.
+4. **One structure.** The term store, the walker's nodes and law1.hal's slot-map nodes are the same thing: declarations, derived formulas and the proof kernel's terms all live in it. This argues for full trees in law1.hal rather than one level.
+5. **Where body and formula really differ is where declarations matter:**
+   - loops and recursion, where a closed form is a claim needing a measure and a proof;
+   - memory, A and I/O, where the formula must name what it reads and writes;
+   - ranges and rules, which aren't formulas at all.
+6. **Arithmetic is modulo 2^32.** A derived tree means exactly what the HAL operations do: `a 2 *` wraps. Laws and specifications written over these trees must use the same arithmetic, or say where they assume no wrap.
+7. **Paths.** A word with `U` has one tree per path. Its formula is a choice between them, the way `C?` (select) is: a node keyed by the path's condition tree.
+8. **Size.** Trees are DAGs through interning: `x x * x *` shares x. A formula's size is the number of distinct subterms, not the size of its written-out expression.
+
+## 14. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
