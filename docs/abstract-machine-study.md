@@ -428,7 +428,10 @@ A new body with the same summary gets the same hash and needs no caller re-check
    - Each thread has its own module branch above a shared base (a cactus stack). After the swap the old branch is released whole.
 
 **Leaning, to confirm:**
-- **Buffers crossing threads:** `send` copies plain values; `give` moves a block from a pool the channel declares at load (N blocks of size S). Blocks circulate and come back; nothing is ever freed. Handles are never duplicated or stored in regions.
+- **Buffers crossing threads:** `send` copies plain values; `give` moves a block from a pool the channel declares at load (N blocks of size S). Blocks circulate and come back; nothing is ever freed.
+  - The pool is one declared region of N×S bytes. What moves is a block index n, 0 ≤ n < N: a §16 handle into the pool. The block's address is pool + n×S.
+  - A block is an arena: its first cell holds its top, so how full it is travels with it. Its base and limit follow from n and S. It is not on any thread's arena stack; it lives as long as the pool.
+  - After `give`, no live value in the sender may have n in its address formula: no copy and nothing derived from it. Block indexes are not stored in regions.
 - **The channel graph is fixed between loads** (cycle warnings only, 3a). Optional rate-checking (synchronous dataflow) could be a library law later, outside the trusted core.
 
 **Open:**
