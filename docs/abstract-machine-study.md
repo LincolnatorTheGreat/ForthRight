@@ -393,6 +393,14 @@ A new body with the same summary gets the same hash and needs no caller re-check
 
 **The alternative still being weighed:** hashing only the declarations of pure words. Rule 2 is preferred partly because a contract (B) is then just a declared summary, so the same mechanism serves execution tokens.
 
+**Two hashes per word (decided 2026-12-21, architecture-review.md D2):**
+- **Interface hash I(w):** the hash of w's summary, in canonical form (equal summaries serialize to identical bytes; formulas are serialized by structure, never by node index). Callers depend on it.
+- **Code hash C(w):** the hash of w's own HAL record, with each callee referenced by its **interface** hash. The verifier checks w from exactly this (its body and its callees' summaries), so certificates are keyed by C(w). Merkle.md's planned "early cutoff" is the same idea.
+- **A callee whose body changes but whose summary doesn't leaves every caller untouched.**
+- **What runs is pinned separately:** an image hash over every word's body, plus each port's native-code record.
+- **"Same interface hash" means equal as far as the laws can see.** For pure words the summary holds the exact formula; for words with loops or state it holds ranges and footprints, so two different behaviours can share it while every caller's proofs stay valid.
+- **Pinning:** `import sha256 @<hash>` pins the interface hash by default, so any implementation with the same summaries is accepted. An explicit form pins exact code by code hash.
+
 ## 19. Modules (2026-12-20)
 
 **Builds on forth-design §9, decided 2026-11-23:**

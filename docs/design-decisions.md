@@ -734,3 +734,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: The checker as producer and verifier, with cross-checks
 
 - An untrusted producer builds each word's summary; a small trusted verifier re-checks it in one pass. Cheap redundancy where two modules can compute one fact. Laws as modules over the shared run. The trusted part is the verifier plus the operation table. Study §10a.
+
+## 2026-12-21: D2: interface and code hashes
+
+- Interface hash = hash of the canonical summary; code hash = own HAL record with callees by interface hash. Certificates keyed by code hash; an image hash pins what runs. Imports pin the interface hash by default, with an explicit form for exact code. Supersedes merkle.md §2's callee-content-hash rule. Study §18.

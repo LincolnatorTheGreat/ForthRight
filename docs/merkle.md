@@ -1,5 +1,7 @@
 # Word Hashes and Certificates (Merkle Prototype, Draft 0)
 
+> **Superseded in part (2026-12-21, architecture-review.md D2):** callers will reference their callees' **interface** hash (the hash of the callee's canonical summary), not its content hash, and certificates are keyed by the resulting code hash. §2 below describes the prototype as built. See abstract-machine-study §18.
+
 > **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
 Every word gets a **content hash** that covers everything it depends on. A **certificate** records what the laws proved about that exact content, and which checker proved it. Checking is **incremental**: a word whose hash and checker are both unchanged isn't re-checked.
