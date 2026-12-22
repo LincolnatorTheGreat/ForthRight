@@ -186,6 +186,8 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 - how much of a callee's writes a summary records, at first;
 - where per-port scratch registers enter the proofs.
 
+**Running as an operating-system process (raised 2026-12-21, to explore after D5–D8):** the port block becomes the system-call layer, devices are file descriptors with an event loop as the latch, and token threading needs no executable memory, so it works even where writable code is forbidden (still far smaller and faster than Python). Leaning: Forthright threads spread over a few OS threads (option c).
+
 **Still open from today:** a timing law (planned), clock division across islands (decided as two forms), the quire, 64-bit sane floats, and the module-hash detail for cell width.
 
 ---
