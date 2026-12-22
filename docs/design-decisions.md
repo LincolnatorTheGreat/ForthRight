@@ -818,3 +818,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-22: Forthright numbers: bare decimal in code, standard hex digits
 
 - Bare numbers are decimal in code (no BASE, so never ambiguous); declarations alone require `$`/`#`. Hex digits 0–9 a–f, `A–F` accepted, written lowercase. J–O digits are HAL's seed spelling only.
+
+## 2026-12-22: `Sp`: helper parts read their parent's return-stack values
+
+- `Sp ( k -- x )` reads the return stack k cells down. `r@` inside arms and loop bodies compiles to it, removing the reason for most variables in today's code. Only parts may read into their parent's frame, checked per group. checker-review.md P6.
