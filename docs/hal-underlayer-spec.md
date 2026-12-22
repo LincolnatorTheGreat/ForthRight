@@ -29,6 +29,13 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 
 ## 2. Speed model
 
+> **Code forms (decided 2026-12-21, architecture-review.md D9).** A port emits one of three forms, with the same meaning, log and hashes:
+> - **subroutine-threaded, the default:** each HAL operation is one call to that operation's routine (a literal is a call to a `lit` routine followed by the value). Code is about a third the size, reading it back to HAL is a lookup per call, and each port proves each routine once plus one generic "write a call to routine k" step, so the translator's proof shrinks. Each operation costs a call and a return.
+> - **inline,** chosen explicitly per word for performance-critical code: each operation's template is copied in place, as described below.
+> - **token-threaded:** the code is the HAL text itself, run by a small dispatch loop in the seed that looks each character up in the direct character table and calls its routine instead of emitting it. The smallest form and the slowest; it needs an instruction-pointer register, and calls between token-threaded words push it on the return stack.
+>
+> The rest of this section describes the inline form.
+
 - **The table lookup happens only while translating.** A compiled word is straight native code: each HAL character becomes 1–4 inline instructions. A user character becomes a native `call`, and `J`/`U` become native jumps.
 - **The top of the stack lives in a register (W).**
 - **Loops cost nothing extra.** A tail-recursive loop is one jump per pass, exactly like BEGIN/AGAIN, and it never grows the return stack.

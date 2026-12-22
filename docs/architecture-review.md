@@ -177,6 +177,7 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 | **D6** | Tags declare their representation range (`TAG meters ([ u32 ])`); `RANGE` stays an untagged set | §2.9 |
 | **D7** | `Nm` and friends: new low-on-top opcodes, or reorder in Forthright | §2.10 |
 | **D8** | The stated criterion for HAL operations | §2.12 |
+| **D9** | Code forms. **Decided 2026-12-21:** subroutine threading (each HAL operation a call to its routine) is the default; inline emission is chosen explicitly per word for performance-critical code; token threading (the HAL text itself, run by a dispatch loop through the character table) is added to the seed | raised while deciding D3 |
 
 **Still open from the study (§25):**
 - the bottom of the trust chain: what checks the walker's own build before the walker exists (law1.hal as the root, or a small check in HALforth);

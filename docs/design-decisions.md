@@ -742,3 +742,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D3: the emission log is kept or streamed, per build
 
 - Kept (default): a frozen arena per module, read through counters that never wrap. Streamed: a ring released after the last checker stage, so a small microcontroller can compile and check the whole system. Same primitive either way; the build declares which.
+
+## 2026-12-21: D9: subroutine threading by default; inline per word; token threading in the seed
+
+- Default code is a call per HAL operation: smaller, readable back to HAL by lookup, and a simpler per-port proof (each routine once, plus one generic call step). Inline emission is explicit, per word, for performance-critical code. Token threading runs the HAL text directly through the character table. Same meaning, log and hashes for all three.
