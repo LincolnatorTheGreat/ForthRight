@@ -146,7 +146,16 @@ Every step keeps the current checkers as oracles, as the walker was built. Nothi
 
 Steps 2 and 3 replace the step 4 that was paused. Step 6 is where arenas become first-class, with no special cases.
 
-## 11. law1.hal as a small symbolic root (proposed 2026-12-20)
+## 10a. How the checker is structured (decided 2026-12-21)
+
+Three layers of checking each other, all within the one run (D1):
+1. **Producer and verifier.** The producer runs each word, infers ranges, finds measures and builds the summary; it is untrusted and may be large. The verifier re-checks the summary and its witnesses in one straight pass, never searching; it is small and is the only trusted part. A producer bug can only make the verifier reject. This is the witness principle (foundation review R1) applied to the whole checker, and Metamath Zero's split (§12).
+2. **Redundancy at the boundaries,** where cheap: stack depth from PSP's node offsets and from the operation table's push and pop counts, compared; range arithmetic against brute force at small widths; the operation table against the HAL model, exhaustively for small cases (the per-port emitter proofs use the same table, so they are independent evidence for it).
+3. **Law modules over a shared run,** as pipeline stages. A law module reads what the run recorded and cannot change it, so a bug in one law cannot corrupt another.
+
+The trusted checker is then the verifier plus the operation table: what formal verification must cover.
+
+## 11. law1.hal as a small symbolic root (proposed 2026-12-20; set aside by D1, 2026-12-21)
 
 Most HAL operations are pure functions of the stack:
 - **Shuffles** (`" _ % O Sn { } Sr`) only copy or move cells.

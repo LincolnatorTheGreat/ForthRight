@@ -730,3 +730,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D1: the one-run checker, for every law
 
 - One run of each word on the HAL abstract machine, with nodes in place of values, checks every law (study §1–10). law1.hal, law2.fs, law3.fs and parts.fs become test oracles until the run matches them, then retire. No separate root checker: a second Stack effects implementation would not show that the checker checks correctly.
+
+## 2026-12-21: The checker as producer and verifier, with cross-checks
+
+- An untrusted producer builds each word's summary; a small trusted verifier re-checks it in one pass. Cheap redundancy where two modules can compute one fact. Laws as modules over the shared run. The trusted part is the verifier plus the operation table. Study §10a.
