@@ -719,3 +719,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Families are the one mechanism for code that differs by type
 
 - A family is a closed compile-time table indexed by tag; instantiating a generic word adds a named case. Cases added elsewhere are visible only in their module, so imports never change calls. Study §23.
+
+## 2026-12-21: Variants are a library on families and tables
+
+- A closed, locally numbered set of kinds; the tag is data; dispatch is a table call through the family; range and completeness are checked. Study §23.

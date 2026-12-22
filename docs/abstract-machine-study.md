@@ -590,7 +590,7 @@ Every word already has a declaration, so type checking is local: at each call, c
 4. **Families are the one mechanism for code that differs by type.** A family is a closed table indexed by tag (`family: max  s32: smax  sf32: fmax ;family`), resolved at compile time by exact tag match, with no implicit conversions, and each resolution recorded in the log. A generic word is a family whose cases are made on request: `sf32 sort: fsort` instantiates the body, names it, and adds the sf32 case. A missing case is an error naming the fix.
 5. **A case added by a module is visible only in that module, or by name** (`M:fsort`). The family's own module is frozen, so the case lives in the adding module's arena. Importing a module never changes what a call reaches. Identical instantiations share a hash and are compiled once.
 
-**Open:** run-time type detection (variants, i.e. tagged unions) as a library pattern.
+6. **Variants (tagged unions) are a library** on families and tables. A variant set is a closed list of kinds numbered 0…n−1 in declared order (`variant: shape  circle square rect ;variant`); a value carries its kind as a tag cell, then its fields. Dispatch fetches the tag and calls through the family's table, the same table used at compile time when tags are known. The checker proves the tag is below n (so the table call is in range) and that the family has a case for every kind. The library adds `variant:`, constructors and the field layout; data from outside becomes a variant only through a parsing word that returns a flag.
 
 ## 24. Open questions
 
