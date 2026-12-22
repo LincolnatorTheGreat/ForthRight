@@ -832,3 +832,10 @@ Today the Python model plays the seed and the HAL translator.
 - Each operation is a seed routine and its entry is a call; a literal is a call to `r_lit` plus the value cell; every return is one jump to a shared `r_ret`. `X` stays inline. Native code for the walker system: 220 KB → 123 KB.
 - Entries carry an inline form after their words. `^` before `:` makes the next definition inline. It isn't logged, so the log and hashes are unchanged; error 39 inside a definition. The spelling `^` is provisional.
 - `p_lit` fills either literal form, so tr.hal stays portable. Token threading is not built yet: its design is open.
+
+## 2026-12-22: The seed as the one back end, fed ASCII (under discussion)
+
+- Direction agreed: tr.hal becomes a front end only; the seed is the only thing that turns HAL into machine code, and it reads only ASCII HAL, from source at bootstrap and from tr.hal afterwards.
+- B decided: the seed becomes a routine fed one character at a time; top-level code still needs a "compile into scratch and run now" signal.
+- C decided: the emission log stores primitives as 1-byte opcodes, which are module 0 definition numbers (54 live primitives plus about 9 structural items, of 256). Compiling and token threading both expand each opcode on demand to its ASCII name from module 0's dictionary and feed that to the seed. The extra lookup and slowdown are accepted.
+- Open: A, how calls, jumps and addresses are spelled in the ASCII stream to the seed.
