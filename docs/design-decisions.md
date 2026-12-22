@@ -814,3 +814,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-22: Declaration numbers always carry a prefix
 
 - `$` or `#` on every number, each range bound separately; read by the interpreter's number conversion. Declarations are Forthright text even inside raw HAL, where `#` in code is the one-byte literal; the difference is accepted.
+
+## 2026-12-22: Forthright numbers: bare decimal in code, standard hex digits
+
+- Bare numbers are decimal in code (no BASE, so never ambiguous); declarations alone require `$`/`#`. Hex digits 0–9 a–f, `A–F` accepted, written lowercase. J–O digits are HAL's seed spelling only.
