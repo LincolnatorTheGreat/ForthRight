@@ -782,3 +782,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Formulas are read by the interpreter, through a formula module
 
 - The interpreter loop (never the compiler) reads a formula with the search order set to a formula module whose words run the checker's step. One dictionary lookup serves code and formulas. Whole declarations through a declaration vocabulary noted for later. checker-review.md P1.
+
+## 2026-12-21: Refined: formulas reuse the interpreter's words, not the interpreter
+
+- The interpreter is rewritten as modular words (tokenizer, lookup in a given tree, number conversion) plus its loop. The formula reader is its own small loop over the same words, so it executes nothing and touches no interpreter state. checker-review.md P1.
