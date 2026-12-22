@@ -139,8 +139,8 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 - **One wrinkle:** data space (`dp`) grows upward, stacks grow downward. With private counters, the direction doesn't matter; the docs should just say which way each arena grows.
 
 ### 2.17 Law numbers in the documents
-- Most documents use "Stack effects" … "Functional correctness" (about 330 occurrences across docs). You prefer the names.
-- **Resolution:** a renaming pass through the docs, with a one-line table of numbers to names kept in the law roadmap for history.
+- Most documents referred to the laws as Law 1 to Law 8 (about 330 occurrences). You prefer the names.
+- **Done 2026-12-21:** the docs now use names; the law roadmap keeps its numbers, with a table mapping them to names.
 
 ### 2.18 Small points
 - **The emission log after spellings freeze:** the plan to record spellings instead of opcodes (the decision log's "once the HAL is final" entry) can go ahead once the HAL operation set is settled (D8). Today's design added no new HAL operation (§1.1), so the set may be close to final.
@@ -191,7 +191,7 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 
 ## 5. Suggested order
 
-1. **Record-keeping, no decisions:** §1's corrections, the HAL spec's stale text, the decision log's duplicates, §20's rewrite, removing the one-time converters, the law-name pass.
+1. **Record-keeping, no decisions:** §1's corrections, the HAL spec's stale text, the decision log's duplicates, §20's rewrite, removing the one-time converters, the law-name pass. **Done 2026-12-21.**
 2. **Decide D1–D8.** D1 and D2 shape everything after them.
 3. **Build the arena primitive:** published counters with the "only grows" rule in Memory safety, rings, the kernel's arenas replacing the fixed regions.
 4. **Modules:** per-module arenas, dictionaries and logs, `import`, the `T` operations as kernel words (§2.13, §2.14), and the hand-placed addresses gone (§2.3).
