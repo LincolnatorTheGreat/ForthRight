@@ -589,6 +589,13 @@ To a paced thread, a free thread looks like a device. **Nondeterminism enters on
   - `Nm` returns `lo hi`, high cell on top, against the low-on-top rule above; so do `Nc` (`sum carry`) and `N/` (`rem quot`). Decided 2026-12-21 (D7): new opcodes give `Nm` and `Nc` their results low cell on top, and opcodes 11 and 12 are retired; `N/` keeps `rem quot`, since those are two separate results.
 - **The checker treats declared wide values as single numbers** and understands arithmetic mod 2⁶⁴ as well as mod 2³². Formulas gain `pair`, `lo`, `hi`. Until the prover exists, wide library summaries are trusted statements. Interval multiply falls back to "any 64-bit value" when a product might exceed 2⁶⁴.
 
+### Library operations (decided 2026-12-21, architecture-review.md D8)
+
+- **A library operation is a word with a required portable HAL body and optional per-port native bodies** (a routine, and an inline template if wanted). The portable body is the meaning and runs on any port without a native version, so every program stays portable.
+- **Nothing changes in the HAL, the translator, the log or the checker:** the laws check the portable body, callers use its summary, the log records a plain call, and hashes use the interface hash.
+- **Trust:** a native body must be proved equivalent to its portable body, the same kind of proof as a port's emitter proofs. Until then it is trusted code: the build's summary and certificates list every unproven native body they rely on, and a build can refuse them.
+- **Sane floats** use this for unpacking and packing fields, multiplying fractions, and renormalising after subtraction (where cancellation needs a leading-zero count).
+
 ## 23. Tags: light static types (2026-12-21)
 
 Every word already has a declaration, so type checking is local: at each call, compare the stack's tags with the callee's declaration. There is no inference. (StrongForth is a precedent for a statically typed Forth.)

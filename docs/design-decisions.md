@@ -766,3 +766,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D8: the criterion for HAL operations
 
 - Capability, a semantic role in checking, speed where the language depends on it, or very frequent and cheap natively. Rarely used and cheaply composed means it leaves. With subroutine threading every operation is a routine anyway, so "one instruction" matters less than the number of routines to prove. Current set unchanged; `Lz` stays retired.
+
+## 2026-12-21: Library operations are words with native bodies
+
+- Required portable HAL body; optional per-port native bodies; no new opcodes or characters. Native bodies must be proved equivalent; unproven ones are listed as trusted code in the build's summary and can be refused. Study §22.
