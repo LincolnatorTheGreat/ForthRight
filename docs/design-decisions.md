@@ -810,3 +810,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-22: Narrowing stays in the verifier, simplified by plain intervals
 
 - Back-propagation through `±c`, `c−x` and invert is a one-pass check, not a search, so it stays trusted; with exact arithmetic and plain intervals each step is trivial. checker-review.md P5 (revised).
+
+## 2026-12-22: Declaration numbers always carry a prefix
+
+- `$` or `#` on every number, each range bound separately; read by the interpreter's number conversion. Declarations are Forthright text even inside raw HAL, where `#` in code is the one-byte literal; the difference is accepted.

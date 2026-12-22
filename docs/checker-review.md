@@ -117,6 +117,12 @@ Each opcode's row says: stack pops and pushes, preconditions, which range functi
 > **Revised and decided 2026-12-22:** moving back-propagation to the producer saves nothing, because the verifier would have to check the producer's witness with the same step. Narrowing stays in the trusted checker, direct and back through `±c`, `c−x` and invert, with a bounded worklist. Plain intervals (P2) make each step trivial, roughly halving the code (about 1–1.5 KB saved).
 A `U` test narrows the tested node itself; that stays. Narrowing *back* through `x+c`, `x−c`, `c−x` and invert is inference. Under the producer-and-verifier split, the producer (witness.py) can state the narrowed range as a witness, in the branch's or loop's declaration, and the verifier checks it in one pass.
 
+### Declaration number notation (decided 2026-12-22)
+
+- **Every number in a declaration carries a prefix:** `$` hex or `#` decimal, a sign first if any; each bound of a range separately (`#0..#31`, `$0..$1f`, `-#128..+#127`). A bare number in a declaration is an error. Each bound is read by the interpreter's own number conversion (P1), with no range-specific parsing.
+- **Declarations are Forthright text wherever they appear.** Inside raw HAL, `#` therefore means decimal in a declaration and a one-byte literal in code (`:ff ([ x:#0..#31 -- ]) #1O … ;`). Accepted: the `([ … ])` is the boundary.
+- Whether Forthright code also requires prefixes, and which hex digits it uses, is being studied.
+
 ### P6. Read the return stack below a call's return address (compiler side; attacks the 44% of literals that are variable addresses)
 Most of the checker's variables exist only because an `IF` arm can't see a value its parent saved with `>r`: the arm is a helper word, and its return address sits on top. A HAL operation **"read the return stack at depth k"** (one instruction on RISC-V: `lw x10, 4k(x2)`) would let a helper part read its parent's saved values. The checker already treats parts as inlined into their parent, so it knows exactly where each value sits. Most variables in the checkers would become stack values. That means fewer literals, smaller code and faster code everywhere, not only in the checker. Under D8's criterion it's frequent and cheap natively. It's a HAL and compiler change, so it needs its own decision.
 
