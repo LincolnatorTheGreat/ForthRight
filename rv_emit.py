@@ -47,6 +47,7 @@ EMIT = {
     'tor':    ['addi x2, x2, -4', 'sw x4, 0(x2)'] + POP,
     'fromr':  PUSH + ['lw x4, 0(x2)', 'addi x2, x2, 4'],
     'rfetch': PUSH + ['lw x4, 0(x2)'],
+    'rpick':  ['slli x10, x4, 2', 'add x10, x10, x2', 'lw x4, 0(x10)'],
     'add':    bin_op('add x4, x10, x4'),
     'sub':    bin_op('sub x4, x10, x4'),
     'mul':    bin_op('mul x4, x10, x4'),

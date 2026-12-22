@@ -181,3 +181,15 @@ for src, frag in (('#', 'exactly 2 digits'), ('$', 'exactly 8 digits'), ('$1f', 
 ok('$00002000 A> $00000007 AC Ac  $00000004 A+ $00000009 AC  $00002004 @  A<', [7, 9, 0x2004])
 bad('$00002001 A> Ac', SpecViolation); bad('$00002002 A> $00000001 AC', SpecViolation)        # cells still need alignment
 print('prefix and new-operation tests passed')
+
+# Sp ( k -- x ): the return-stack cell k below the top, left in place (2026-12-22)
+assert stack(run(':aa #07 { #00 Sp } _ ; aa')) == [7]
+assert stack(run(':bb #01 Sp ; :cc #09 { bb } _ ; cc')) == [9]        # a helper reads its caller's saved value
+try: run(':aa #05 Sp ; aa'); raise AssertionError('Sp below the return stack')
+except SpecViolation: pass
+import stack_check
+from program import from_log
+for w in from_log(run(':bb ([ -- x ]) #01 Sp ;')):
+    try: stack_check.check([w]); raise AssertionError('Stack effects must refuse Sp for now')
+    except Exception as e: assert 'unknown op' in str(e) or 'rpick' in str(e), e
+print('Sp tests passed')

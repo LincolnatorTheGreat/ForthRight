@@ -416,6 +416,11 @@ class HAL:
     def x_rfetch(self):
         if self.rdepth() < 1: raise SpecViolation('return stack underflow')
         self.push(self.ld32(self.RSP))
+    def x_rpick(self):
+        # Sp ( k -- x ): the return-stack cell k below the top, left in place
+        k = self.pop()
+        if k >= self.rdepth(): raise SpecViolation('Sp below the return stack')
+        self.push(self.ld32(self.RSP + 4 * k))
 
     def bin(self, f):
         b = self.pop(); a = self.pop(); self.push(f(a, b))
@@ -593,7 +598,7 @@ SIMPLE = {
     '+': 'add', '-': 'sub', '@': 'fetch', '!': 'store', '=': 'eq', '<': 'ult',
     'X': 'exec',
     # S stack
-    'Sn': 'nip', 'Sr': 'rfetch', 'Sx': 'xchg',
+    'Sn': 'nip', 'Sr': 'rfetch', 'Sx': 'xchg', 'Sp': 'rpick',
     # N numbers
     'N*': 'mul', 'Nm': 'umstar', 'Nc': 'umplus', 'N/': 'umod',
     # L logic and bits
@@ -636,7 +641,8 @@ OPCODES = ['dup', 'drop', 'swap', 'over', 'nip', 'tor', 'fromr', 'rfetch',
            'key', 'emitc', 'exec', 'comma', 'sysvars', 'defn', 'complit', 'compref',
            'compchar', 'note',
            'depth', 'umdivmod', 'rotl', 'rotr', 'clz', 'wfetch', 'wstore', 'cfetcha', 'cstorea',
-           'fetchat', 'storeat', 'adda', 'xchg']
+           'fetchat', 'storeat', 'adda', 'xchg',
+           'rpick']
 OPCODE = {n: i for i, n in enumerate(OPCODES)}
 # Retired operations keep their numbers, which are never reused. Sd, Nd and Lz
 # left the instruction set on 2026-12-19: clz and um/mod are Forthright words

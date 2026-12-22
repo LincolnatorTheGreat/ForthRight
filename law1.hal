@@ -165,3 +165,5 @@ $00001011 $0000J0L0 !  $00001020 $0000J0L4 !  $00001001 $0000J0L8 !  $00001010 $
 $00001001 $0000J0M0 !  $00001010 $0000J0M4 !  $00001010 $0000J0M8 !
 ( opcode 55: Sx, the arena exchange, is refused here: 9, like X )
 $00000009 $0000J0ML !
+( opcode 56: Sp, reading the return stack k cells down, is refused here for now: 9 )
+$00000009 $0000J0N0 !

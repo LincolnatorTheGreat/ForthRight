@@ -143,6 +143,7 @@ The spellings are provisional; the semantics and the fixed opcode numbers are wh
 |---|---|---|
 | `Sn` | a b -- b | nip |
 | `Sr` | -- a (R: a -- a) | r@ (inside a definition; counted in the `{ }` balance) |
+| `Sp` | k -- x | **read the return stack k cells down** (opcode 56, 2026-12-22), without removing anything: `#00 Sp` is r@. A helper part reads its parent's saved values below its own return address. The checkers refuse it until the one-run checker can check it per group (checker-review.md P6). |
 | `Sx` | D -- | **exchange stacks** (opcode 55): spill W onto the current data stack, swap PSP with the cell at D, reload W from the stack now current. The same operation switches into an arena and back out. A stack that isn't current is a pointer, held in its descriptor cell, to its top item's cell. Depth (§3) is measured on the main stack, so it isn't defined while an arena is switched in. Checked code writes `lit D Sx` (stack-arenas-study.md §11). |
 
 ### `N` numbers
