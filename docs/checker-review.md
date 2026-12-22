@@ -113,6 +113,8 @@ Each opcode's row says: stack pops and pushes, preconditions, which range functi
 - **The arcs test driver leaves the trusted build;** it's loaded only by the tests.
 
 ### P5. Narrowing: keep the direct part, move back-propagation to the producer (cuts about 1.5–2 KB)
+
+> **Revised and decided 2026-12-22:** moving back-propagation to the producer saves nothing, because the verifier would have to check the producer's witness with the same step. Narrowing stays in the trusted checker, direct and back through `±c`, `c−x` and invert, with a bounded worklist. Plain intervals (P2) make each step trivial, roughly halving the code (about 1–1.5 KB saved).
 A `U` test narrows the tested node itself; that stays. Narrowing *back* through `x+c`, `x−c`, `c−x` and invert is inference. Under the producer-and-verifier split, the producer (witness.py) can state the narrowed range as a witness, in the branch's or loop's declaration, and the verifier checks it in one pass.
 
 ### P6. Read the return stack below a call's return address (compiler side; attacks the 44% of literals that are variable addresses)

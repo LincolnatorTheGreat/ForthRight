@@ -806,3 +806,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-22: The log is a variant; its readers are families
 
 - Packed 4-bit tag, item lengths declared once. Each reader is a family instantiated from one `walk-log`, with exhaustiveness checked; a group reader on top serves checking and streamed release. `CASE` dispatch until D5's regions exist. checker-review.md P4.
+
+## 2026-12-22: Narrowing stays in the verifier, simplified by plain intervals
+
+- Back-propagation through `±c`, `c−x` and invert is a one-pass check, not a search, so it stays trusted; with exact arithmetic and plain intervals each step is trivial. checker-review.md P5 (revised).
