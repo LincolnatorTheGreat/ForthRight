@@ -529,6 +529,12 @@ To a paced thread, a free thread looks like a device. **Nondeterminism enters on
 6. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
 7. **The one-run checker is a pipeline:** the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on the emission log in place, through a chain of counters. The log is kept or streamed, chosen per build (decided 2026-12-21, D3): kept, it is a frozen per-module arena that the chain never wraps; streamed, it is a ring whose cells are released once the last stage passes them, holding at least the largest group of a parent and its parts. Summaries, code hashes and certificates are kept either way.
 
+### Variables by scope (decided 2026-12-22)
+
+- **Module variables:** a `VARIABLE` is a region owned by its module (§19): only its words write it, and unexported ones can't be named elsewhere.
+- **Thread-local variables:** `TVARIABLE x` gives each thread its own copy, in a thread-local area of its context block, sized at load (the channel graph is fixed between loads). `x` is the context base plus its offset, about two instructions; each copy has one owner, so there are no races. This lets modules with state (the checker, the interpreter) run in several threads at once.
+- **No per-word locals,** as decided 2026-11-23: values within a word live on the stacks (with `r@` inside arms through `Sp`) and in A. Recursion keeps per-level state on the stacks.
+
 ## 21. Partiality and failure (2026-12-21)
 
 **Layers:**

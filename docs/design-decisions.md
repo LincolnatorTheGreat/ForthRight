@@ -822,3 +822,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-22: `Sp`: helper parts read their parent's return-stack values
 
 - `Sp ( k -- x )` reads the return stack k cells down. `r@` inside arms and loop bodies compiles to it, removing the reason for most variables in today's code. Only parts may read into their parent's frame, checked per group. checker-review.md P6.
+
+## 2026-12-22: Module and thread-local variables; still no per-word locals
+
+- Module variables as designed; `TVARIABLE` gives one copy per thread in its context block, so stateful modules can run in several threads. Per-word named locals stay out, so stack code stays stack code. Study §20.
