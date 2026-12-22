@@ -57,8 +57,11 @@ So compiling Forthright source costs about **1,400 instructions per byte**. That
 | Form (D9) | How counted | System code |
 |---|---|---|
 | **inline** | measured | 197 KB |
-| **subroutine-threaded** | 4 bytes per operation and call; 8 per literal and conditional jump; 12 per definition entry; 4 per return | **95 KB** (about 0.49×); about 84 KB with 2-byte compressed calls |
+| **subroutine-threaded** | estimated: 4 bytes per operation and call; 8 per literal and conditional jump; 12 per definition entry; 4 per return | 95 KB (about 0.49×); about 84 KB with 2-byte compressed calls |
+| **subroutine-threaded, as built (2026-12-22)** | measured: the whole native code area after building the walker system, the same measure that gives 220 KB inline | **123 KB (0.56×)**; the seed-built translator is 3,058 words instead of 7,119 inline |
 | **token-threaded** | 1.5 bytes per operation, 5 per literal, 3 per call or jump, plus a 4-byte table entry per definition | **45 KB** (about 0.23×) |
+
+**Why 0.56× rather than 0.49×:** the conditional tail jump is still 7 instructions inline, a tail jump 3, and each definition's entry 2. Routines for the conditional test, and tail jumps that land past the target's entry sequence, would close most of the gap.
 
 **Literals are the largest single item:** 3,713 of them, mostly hand-placed variable addresses (`$7…`). Arenas (review §2.3) and a short form for small literals would shrink every form.
 
@@ -144,4 +147,4 @@ What must be in RAM at once, with the log **streamed** (D3):
 4. **Literals are the largest part of the code,** mostly hand-placed addresses. Arenas and a short literal form shrink every code form.
 5. **A Commodore 64 can run Forthright and compile it,** slowly; checking needs an REU and about a day.
 
-**To make these estimates firmer:** measure checking natively (the walker on its own log), and measure subroutine and token threading once D9 is built.
+**To make these estimates firmer:** measure checking natively (the walker on its own log), and measure token threading once it is built (subroutine threading is measured above).

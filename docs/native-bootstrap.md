@@ -81,7 +81,7 @@ seed-rv32.hex  --translates-->  tr.hal  --translates-->  everything else, from m
 ```
 
 - **seed-rv32.hex** is the source of record.
-  - It holds 321 instructions: a minimal translator for the syntax tr.hal uses, plus the port's routines.
+  - It holds 552 instructions (since D9, 2026-12-22): a minimal translator for the syntax tr.hal uses, the port's routines, and a routine per HAL operation for subroutine threading.
   - It holds data: HAL's spelling tables, the full emitter table (every operation's RISC-V template) and the port block.
   - `test_seed.py` checks every instruction against its comment with llvm-mc, independent of our assembler. It checks the tables against the model's.
   - `gen_seed.py` wrote it and is only an authoring aid.
@@ -92,7 +92,7 @@ seed-rv32.hex  --translates-->  tr.hal  --translates-->  everything else, from m
   | +0 | the machine base of HAL memory |
   | +4 | where main code usually starts |
   | +8 | the scratch code area |
-  | +c | routine: fill a literal `( n a -- )` |
+  | +c | routine: fill a literal `( n a -- )`: a call to `r_lit` and its value cell, or an inline lui and addi |
   | +10 | routine: fill a branch `( t a -- f )` |
   | +14 | routine: stop `( code -- )` |
   | +18 | routine: read a character `( -- c )` |
@@ -106,7 +106,7 @@ seed-rv32.hex  --translates-->  tr.hal  --translates-->  everything else, from m
 - **Checked (`test_tr_native.py`):**
   - the model's results on hand cases and 30 errors;
   - HALforth, ForthRight and the walker system: the same log and memory, from memory and over the UART;
-  - the fixed point: the translator the seed built, translating its own source, gives the same 7,119 words. The only differences are where it was moved: code addresses in literals, and the offsets of calls to the port's routines.
+  - the fixed point: the translator the seed built, translating its own source, gives the same words (3,058 subroutine-threaded; 7,119 when everything was inline). The only differences are where it was moved: code addresses in literal cells, and the offsets of calls to the seed's routines.
 - **What Python still does:** packing the hex and the texts into an ELF, which is a plain copy; and the tests, as an untrusted oracle.
 
 ## 8. The direct character table (2026-12-20)
@@ -116,7 +116,7 @@ The design from the start: **each character's code is the address of its cell in
 ```
 D + 4c  (HAL $C8000 + 4c)
   0                     a name: look it up in the name table
-  an entry's address    an operation: [opcode, kind, target, count, machine words...]
+  an entry's address    an operation: [opcode, kind, target, count, machine words..., inline count, inline words...]
   a table's address + 1 a prefix: its own 256 cells, indexed by the next character
   a routine + 2         a translation character: tr.hal's routine for it
 ```

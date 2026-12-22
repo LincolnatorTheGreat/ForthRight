@@ -34,6 +34,15 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 > - **inline,** chosen explicitly per word for performance-critical code: each operation's template is copied in place, as described below.
 > - **token-threaded:** the code is the HAL text itself, run by a small dispatch loop in the seed that looks each character up in the direct character table and calls its routine instead of emitting it. The smallest form and the slowest; it needs an instruction-pointer register, and calls between token-threaded words push it on the return stack.
 >
+> **Built 2026-12-22 (subroutine-threaded and inline):**
+> - Every operation that isn't the translator's own (and not `X`, which calls through the link register itself) is a routine in the seed: its template, then a return. Its entry is a call to the routine.
+> - A literal is a call to the seed's `r_lit` followed by the value cell; `r_lit` pushes the cell at its return address and returns past it. `#` short literals use the same form on RISC-V.
+> - Every word's return is one jump to the seed's shared `r_ret`.
+> - Each entry ends with an inline form: a word count (0 when the entry's own words are already inline) and the words. **`^` before `:` marks the next definition inline** (provisional spelling): its operations, literals and return use the inline forms. `^` inside a definition is error 39. It isn't logged, so log and hashes are the same either way.
+> - The port's literal filler (`p_lit`) fills either form: it looks at the first word it is given.
+> - Calls, jumps, conditional jumps and the entry sequence have one form so far.
+> - Token threading isn't built yet.
+>
 > The rest of this section describes the inline form.
 
 - **The table lookup happens only while translating.** A compiled word is straight native code: each HAL character becomes 1–4 inline instructions. A user character becomes a native `call`, and `J`/`U` become native jumps.

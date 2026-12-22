@@ -826,3 +826,9 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-22: Module and thread-local variables; still no per-word locals
 
 - Module variables as designed; `TVARIABLE` gives one copy per thread in its context block, so stateful modules can run in several threads. Per-word named locals stay out, so stack code stays stack code. Study §20.
+
+## 2026-12-22: D9 built: subroutine threading by default, `^` for inline
+
+- Each operation is a seed routine and its entry is a call; a literal is a call to `r_lit` plus the value cell; every return is one jump to a shared `r_ret`. `X` stays inline. Native code for the walker system: 220 KB → 123 KB.
+- Entries carry an inline form after their words. `^` before `:` makes the next definition inline. It isn't logged, so the log and hashes are unchanged; error 39 inside a definition. The spelling `^` is provisional.
+- `p_lit` fills either literal form, so tr.hal stays portable. Token threading is not built yet: its design is open.

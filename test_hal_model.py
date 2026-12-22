@@ -126,7 +126,7 @@ print('declaration tests passed')
 
 # ---- prefix tables: one level, a prefix is never an op by itself ------------------
 from hal_model import KERNEL_CHARS, op_prefixes
-assert len(KERNEL_CHARS) == 31 and op_prefixes() == set('SNLCMAIT')   # B and E are names now
+assert len(KERNEL_CHARS) == 32 and op_prefixes() == set('SNLCMAIT')   # B and E are names now
 for bad_src in ['$00000001 S', '$00000001 S $00000002', '$00000001 Sq', '$00000001 N ;']:               # prefix alone, or an unknown entry
     try: run(bad_src); raise AssertionError(bad_src)
     except TranslateError: pass
