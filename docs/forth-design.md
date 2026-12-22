@@ -11,7 +11,7 @@ The goal is a **simple base Forth** with the law checkers and the Bend-like proo
 1. **The compiler checks nothing.** It's an untrusted text-to-HAL translator. Types, laws and proofs are libraries that read the emission log and issue certificates. A compiler bug can only produce code that fails checking.
 2. **Smallest possible HAL part.** Only what can't be written in Forth is hand-written in HAL. Everything else is Forth, compiled by the stage before it.
 3. **Values are plain 32-bit cells at run time.** Types exist only in declarations and are checked statically, so they cost nothing at run time.
-4. **First-order in the checked base.** No code-as-values in checked programs yet. The syntax is reserved, and typed references come later as Law 6.
+4. **First-order in the checked base.** No code-as-values in checked programs yet. The syntax is reserved, and typed references come later as Typed execution tokens.
 5. **Laws are equations first.** A claim plus a proof by rewriting and induction. Before/after conditions on state come later.
 
 ## 2. Decisions so far
@@ -21,7 +21,7 @@ The goal is a **simple base Forth** with the law checkers and the Bend-like proo
 | 1 | **Every word must have a declaration**, which is its stack effect and its types: `: sq ([ n -- n2 ]) dup * ;`, `: shl ([ x:u32 n:0..31 -- y:u32 ]) lshift ;`. A missing declaration is a compile error. `( … )` is only ever a comment. (Changed 2026-11-24: declarations used to be the stack comment.) |
 | 2 | **Names are unique** within a module (tentative). Laws refer to words by name, so a name must mean exactly one word. Identity is the content hash anyway; names are labels. |
 | 3 | **Code as values: not in the checked base.** The interactive interpreter still runs typed-in words internally, but it's a development tool, not checked code. |
-| 4 | **Laws are equations between pieces of code**, proven by rewrite steps and induction. Law 3's measures supply the induction. |
+| 4 | **Laws are equations between pieces of code**, proven by rewrite steps and induction. Termination's measures supply the induction. |
 
 ## 3. Layers
 
@@ -31,7 +31,7 @@ The goal is a **simple base Forth** with the law checkers and the Bend-like proo
 | 1 HALforth | **HAL, by hand** (**built**, see `halforth.md`) | tokenizer, number parsing, dictionary, `:0` `;0` for **straight-line** definitions, `hal0: … ;hal0` (raw-HAL words, inlined, and also callable), `hal0-inline:` (inline only, for `>r r> r@`), `( )` comments, `immediate`. **No primitive table:** primitives are `hal0:` words in `prims.fs`. |
 | 2 ForthRight | **Forth**, compiled by HALforth (**control structures built**, see `forthright.md`) | `IF ELSE THEN`, `BEGIN UNTIL`, `BEGIN WHILE REPEAT`, `RECURSE`, `EXIT`, `CONSTANT`, `BUFFER:`. These are written as immediate words, as in classic Forth. |
 | 3 Libraries | Forth | strings, sane floats, SHA-256, … |
-| 4 Laws | Forth | the L1–L7 checkers reading the log; certificates |
+| 4 Laws | Forth | the law checkers reading the log; certificates |
 | 5 Proof checker | Forth | `LAW:`, `PROOF:`, the rewrite kernel |
 
 HALforth is the only new hand-written HAL. Control structures are ordinary Forth code that uses the translator-access characters (`D C Z` `` ` ``), so they need no special support in HAL.
@@ -89,7 +89,7 @@ HAL allows jumps only to words that already exist, plus self-loops. The compiler
 | `RECURSE` | `J self` when it's the last thing on its path, otherwise a non-tail self-call (needs `rec:N`) |
 | any call that is the last thing on its path | a tail jump (`J`) in place of call + return |
 
-Termination of loops is checked by Law 3 on the loop helper, whose loop state is on the stack. Every helper is in the log, so every helper is checked and certified like any other word.
+Termination of loops is checked by Termination on the loop helper, whose loop state is on the stack. Every helper is in the log, so every helper is checked and certified like any other word.
 
 ### The one constraint: `RECURSE` and `EXIT` inside `IF`
 
@@ -131,7 +131,7 @@ Files are a device, so file words come under the capability / I/O law (law roadm
 Forthright has **no local variables**. Values within a word live on the data and return stacks, with the **A register** as scratch, in the way Moore intended. Locals would need storage, scope rules and nesting rules, all of which complicate the compiler and the checkers, and stack code is usually cleaner and faster anyway.
 - **Program state is kept in `VARIABLE`s.** That's state for the whole run of a program (a checker's current word, a parser's position), not a local.
 - **The A register belongs to whichever word is using it right now.** Any word you call may overwrite it unless that word promises otherwise. It's safe as scratch across stack shuffling, not across calls.
-- **Convention: the tag `a:keep`, after the `|` in the declaration,** marks a word that restores A before it finishes on every exit, typically with `a> >r … r> >a`. Like DuskOS's `*A*` tag. A word with no tag is assumed to clobber A. Tokens with a colon are already skipped as stack-item names, so this needs no change to Law 1. A later law checks both directions:
+- **Convention: the tag `a:keep`, after the `|` in the declaration,** marks a word that restores A before it finishes on every exit, typically with `a> >r … r> >a`. Like DuskOS's `*A*` tag. A word with no tag is assumed to clobber A. Tokens with a colon are already skipped as stack-item names, so this needs no change to Stack effects. A later law checks both directions:
   - every `a:keep` word really restores A;
   - code that relies on A across a call only calls `a:keep` words.
 
@@ -142,7 +142,7 @@ Forthright has **no local variables**. Values within a word live on the data and
 
 | Kept | Given up, for the sake of checking |
 |---|---|
-| compile-time execution: `IMMEDIATE`, `[ ]`, words that write code | code-as-values in checked code, until Law 6 |
+| compile-time execution: `IMMEDIATE`, `[ ]`, words that write code | code-as-values in checked code, until Typed execution tokens |
 | inline HAL, A register, direct memory access | `RECURSE`/`EXIT` anywhere inside an `IF` (§5) |
 | `CREATE … DOES>`-style defining words, done by generating a word per instance at compile time | reading or writing native code; self-modifying code |
 | interactive interpreter, for development | dynamic allocation in the base; it comes later as a library |
@@ -158,7 +158,7 @@ Forthright has **no local variables**. Values within a word live on the data and
 | 5 | Run-time errors | **No exceptions.** Words that can fail return a flag. `ABORT` exists only in the interactive interpreter. |
 | 6 | Signed arithmetic | **Add one HAL character for signed less-than.** The sign-flip trick costs about 20 instructions against about 3 native (`slt` on RISC-V), roughly 7× slower in tight loops. Forth `<` and `>` (swap, then `<`) map onto it. Other signed operations live in a Forth library. Signed division waits until something needs it. |
 | 7 | Byte order | Little-endian everywhere. A big-endian port pays for byte swaps. |
-| 8 | `select` flag | Must be exactly 0 or 1. Law 4 proves it. |
+| 8 | `select` flag | Must be exactly 0 or 1. Value ranges proves it. |
 | 9 | Translator errors and limits | Halt with an error code. Limits are set once the bootstrap's size is known. |
 | 10 | Interrupts | Deferred until a port needs them. Each emitter's scratch registers stay documented. |
 | 11 | HAL in Forth | **Named HAL: words, inlined automatically:** `HAL: name ( … ) words ;HAL`, and in HALforth `hal0: name ( … ) raw ;hal0`. There are no HAL blocks inside colon definitions. Primitives are defined this way, so the primitive table goes away. |

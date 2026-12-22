@@ -1,6 +1,6 @@
-# Law 4: Value Ranges (Draft 0, witnesses 2026-11-28)
+# Value ranges (Draft 0, witnesses 2026-11-28)
 
-> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. `hal_prefix_convert.py` converts old text exactly, and hal-underlayer-spec §5 has the full table.
+> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
 **The law.** Every HAL precondition on a *value* holds on every path:
 
@@ -14,13 +14,13 @@
 Three further things must hold:
 - every call meets its callee's **input contract**;
 - every exit meets the word's own **output contract**;
-- every call into a recursive word meets Law 3's `rec:N` bound. This discharges the obligations Law 3 left open (`argument 1 must be <= 12 (needs Law 4)`). **The bound must be on the recursive word's own input rule** (2026-12-04, red-team issue #5), so it holds for callers outside the program too, the prompt included.
+- every call into a recursive word meets Termination's `rec:N` bound. This discharges the obligations Termination left open (`argument 1 must be <= 12 (needs Value ranges)`). **The bound must be on the recursive word's own input rule** (2026-12-04, red-team issue #5), so it holds for callers outside the program too, the prompt included.
 
-The executable version is `range_check.py`, with tests in `test_range_check.py` and a soundness fuzz against the HAL model in `fuzz_range_check.py`. It runs Laws 1 and 3 first.
+The executable version is `range_check.py`, with tests in `test_range_check.py` and a soundness fuzz against the HAL model in `fuzz_range_check.py`. It runs Stack effects and Termination first.
 
 ---
 
-## 1. Method: the same single pass as Law 3, with ranges instead of terms
+## 1. Method: the same single pass as Termination, with ranges instead of terms
 
 Each stack slot, return-stack slot and the A register holds an **abstract value**:
 - an unsigned interval `lo..hi`;
@@ -99,7 +99,7 @@ Values read from memory are unknown, so a pointer kept in a variable loses its a
 - **Rules from several regions on the same cell combine,** by taking the overlap.
 - **A store that might land in a region without meeting its rule:**
   - If it certainly lands there, it's an error.
-  - If it only might, it's an obligation for Law 5, for example: `finish: store to 0..4294967292 cell must not hit 0x11a6c (… needs Law 5, memory)`. Ruling it out is exactly memory safety.
+  - If it only might, it's an obligation for Memory safety, for example: `finish: store to 0..4294967292 cell must not hit 0x11a6c (… needs Memory safety, memory)`. Ruling it out is exactly memory safety.
 - **Byte stores into a ruled region** are handled the same way.
 - **Invariants are program-wide.** They're read from the whole emission log, compile-time words included, not only from the words being checked.
 
@@ -118,13 +118,13 @@ Following the project rule of a minimal base with comfort built on it:
 
 **The compiler is untrusted here too.** The compiler only fills in addresses. A wrong address puts the rule on the wrong memory, which gives a false error, never a false pass.
 
-**A starting value is a claim, checked when the machine is at hand (2026-12-03, red-team issue #3).** `@addr:=v` says memory holds v when the program begins. When the checker is given the machine (a translated model, or `machine=` for a program view), it reads every declared start from memory and refuses one that isn't true: *memory at 0x10c is declared to start at 0, but it holds 413*. Before this, a declaration could claim a start on memory the compiler was using, and Law 4 trusted it. `VARIABLE`, `BUFFER:` and `starts` write the value and then declare it, so their claims are true by construction.
+**A starting value is a claim, checked when the machine is at hand (2026-12-03, red-team issue #3).** `@addr:=v` says memory holds v when the program begins. When the checker is given the machine (a translated model, or `machine=` for a program view), it reads every declared start from memory and refuses one that isn't true: *memory at 0x10c is declared to start at 0, but it holds 413*. Before this, a declaration could claim a start on memory the compiler was using, and Value ranges trusted it. `VARIABLE`, `BUFFER:` and `starts` write the value and then declare it, so their claims are true by construction.
 
 **The boot obligation (each port).** On hardware, start-up code or the image loader for a flashed image writes the declared starting values, and the image hash covers it. Where the checker can't read the machine's memory, the claim stays this loader's duty.
 
 **Spans are checked as spans (2026-12-04, red-team issue #8).** A rule or starting value can cover billions of cells (`@$7ffc..$fff07fff:0..0`). The checker never lists them one by one; that ran it out of memory. It compares spans: two starting values clash only where spans with the same cell alignment overlap, a rule's span must be covered end to end by starting values that keep the rule, and the machine check reads memory only up to its end; the first claimed cell past it is reported as *holds nothing (outside memory)*.
 
-**Merkle (to do when Law 4 joins `merkle.py`).** A word that reads a variable compiles only its address, so its content hash doesn't cover the rule it relied on. Each Law 4 certificate must therefore record the memory invariants it used, and a changed invariant invalidates exactly those certificates.
+**Merkle (to do when Value ranges joins `merkle.py`).** A word that reads a variable compiles only its address, so its content hash doesn't cover the rule it relied on. Each Value ranges certificate must therefore record the memory invariants it used, and a changed invariant invalidates exactly those certificates.
 
 ## 5. Results
 
@@ -133,23 +133,23 @@ Following the project rule of a minimal base with comfort built on it:
 - 1,056 programs accepted, 22,944 model runs on inputs meeting the contracts, boundary values included.
 - **No value-rule violations.**
 
-**`law1.hal` passes Law 4.** It needed:
+**`law1.hal` passes Value ranges.** It needed:
 - two memory invariants with starts: `@9000:cell @9018:0..1 @9000:=0 @9018:=0`;
 - one contract: `r ( addr ncells -- addr:cell )`.
 
-That leaves Law 5 obligations at 8 store sites in 4 words. Those are its table stores, at addresses computed from a definition number.
+That leaves Memory safety obligations at 8 store sites in 4 words. Those are its table stores, at addresses computed from a definition number.
 
 Context matters a lot: checked word-by-word without it, the same file has 30 errors, all from calls like `#20 v @`.
 
-**`law2.fs` passes Law 4** with one invariant, written in Forthright as `0 VARIABLE log-addr ([ cell ])`. That leaves one Law 5 obligation. One real issue was found and fixed:
-- `pre` re-read `tokst` after its caller had already tested it (`tokst @ 4 u<`). Law 4 can't assume a second read returns the same small value, and it's right: an interrupt or an aliased store could change it.
+**`law2.fs` passes Value ranges** with one invariant, written in Forthright as `0 VARIABLE log-addr ([ cell ])`. That leaves one Memory safety obligation. One real issue was found and fixed:
+- `pre` re-read `tokst` after its caller had already tested it (`tokst @ 4 u<`). Value ranges can't assume a second read returns the same small value, and it's right: an interrupt or an aliased store could change it.
 - **The fix passes the tested value on the stack:** `pre ( c t -- t:..3 )`.
-- `law2.fs` still passes its own tests and still agrees with the Python Law 2 checker.
+- `law2.fs` still passes its own tests and still agrees with the Python Max stack depth checker.
 
 ## 6. Limits of draft 0
 
 - **Intervals are unsigned.** A signed range such as −5..5 is the full range here. Signed contracts can come later if crypto or float code needs them.
 - **No relations between values.** For example, `i < n` where n is another input isn't tracked. A test against a constant is.
-- **`X` is rejected** (Law 6).
-- **Byte stores into a ruled region aren't checked by value:** an error if they certainly land in one, a Law 5 obligation if they might.
+- **`X` is rejected** (Typed execution tokens).
+- **Byte stores into a ruled region aren't checked by value:** an error if they certainly land in one, a Memory safety obligation if they might.
 - **Prompt lines aren't checked yet.** Until then, a store typed at the prompt can break an invariant.

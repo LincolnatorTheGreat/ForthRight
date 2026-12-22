@@ -32,11 +32,11 @@ DISPATCH: handlers  on-key on-tick on-idle     builds a read-only table of three
 ```
 
 - **The checker treats it like a CASE:** a run-time index, but every member known at check time.
-- **Law 1:** every member must have the same declared stack effect. The dispatch has that effect plus one input, the index.
-- **Law 2:** the peak is the highest of the members' peaks.
-- **Law 3:** the dispatch finishes if every member does. If any member is `may-end` or `forever`, the dispatch takes that class.
-- **Law 4:** the index must be proven inside `0 .. n-1`. The output ranges are the union of the members'.
-- **Law 5:** the footprint is the union of the members' footprints. The table is a read-only region, so no store can change its members.
+- **Stack effects:** every member must have the same declared stack effect. The dispatch has that effect plus one input, the index.
+- **Max stack depth:** the peak is the highest of the members' peaks.
+- **Termination:** the dispatch finishes if every member does. If any member is `may-end` or `forever`, the dispatch takes that class.
+- **Value ranges:** the index must be proven inside `0 .. n-1`. The output ranges are the union of the members'.
+- **Memory safety:** the footprint is the union of the members' footprints. The table is a read-only region, so no store can change its members.
 - **Hashes:** the table is part of the content of every word that uses it, so changing a member changes those words' identities, as any callee change does.
 - **Native code:** a jump table, one indexed load and an indirect jump. Only the translator emits the indirect jump, and only for a declared table, so `X` stays refused.
 

@@ -1,6 +1,6 @@
 # Foundation Review (2026-11-24)
 
-**Why this review.** Recent work keeps hitting the same kind of conflict. The latest: moving Law 4's inference out of the trusted checker turned out to clash with ForthRight's IF helpers, and with the "safe as used" label. This review goes back over the early decisions, made before the guiding principle (*a minimal base, with comfort built on it, at every level*), to find the root causes and see whether a better foundation removes them.
+**Why this review.** Recent work keeps hitting the same kind of conflict. The latest: moving Value ranges's inference out of the trusted checker turned out to clash with ForthRight's IF helpers, and with the "safe as used" label. This review goes back over the early decisions, made before the guiding principle (*a minimal base, with comfort built on it, at every level*), to find the root causes and see whether a better foundation removes them.
 
 **Summary.** The early foundation is mostly sound. Almost every recent conflict traces to four roots:
 1. **R1, checkers that search** inside the trusted core.
@@ -35,8 +35,8 @@ These need no change. They are the parts everything else stands on.
 ### R1. Checkers that search, inside the trusted core
 
 **Symptoms:**
-- Law 3 tries every stack slot to find a measure.
-- Law 4 infers ranges, finds loop invariants by repeating until they stop changing (with widening), and re-runs callees on their actual arguments.
+- Termination tries every stack slot to find a measure.
+- Value ranges infers ranges, finds loop invariants by repeating until they stop changing (with widening), and re-runs callees on their actual arguments.
 - Each time real code needed more precision (alignment through variables, IF helpers, flags across calls), the *trusted* checker grew.
 
 **Why it conflicts with the principle.** Search and inference are comfort. They're useful, but they belong in a layer above the base, not in it. In a checker, the base is *verifying a given answer*, which is always simpler than finding one.
@@ -45,10 +45,10 @@ These need no change. They are the parts everything else stands on.
 
 | Law | Witness, produced by an untrusted tool | What the trusted checker does |
 |---|---|---|
-| L1 | none needed: effects are computed in one pass | unchanged |
-| L2 | none needed | unchanged |
-| L3 | the measure slot and the decrease rule for each loop (today's `dec N`, filled in automatically) | checks that one rule on each path |
-| L4 | each word's contracts and each loop's invariant | checks each in one pass: holds on entry, holds again at every loop-back, every op's precondition met |
+| Stack effects | none needed: effects are computed in one pass | unchanged |
+| Max stack depth | none needed | unchanged |
+| Termination | the measure slot and the decrease rule for each loop (today's `dec N`, filled in automatically) | checks that one rule on each path |
+| Value ranges | each word's contracts and each loop's invariant | checks each in one pass: holds on entry, holds again at every loop-back, every op's precondition met |
 
 The tools that find witnesses can be as clever as we like, and they cost no trust. A wrong witness can only cause a rejection. Witnesses go into a contract file keyed by content hash, and certificates record which ones they used.
 
@@ -86,7 +86,7 @@ ForthRight splits one Forth definition into several HAL words. The helpers have 
 ### R3. Declarations are parsed separately by every checker
 
 **Symptoms:**
-- Python Law 1, law1.hal and law2.fs each tokenize declaration text in their own way, and Laws 3 and 4 have their own readers.
+- Python Stack effects, law1.hal and law2.fs each tokenize declaration text in their own way, and Termination and Value ranges have their own readers.
 - Their disagreements on odd text (`--|`) needed cross-checking to find.
 - Every grammar change meant four coordinated edits, one in raw HAL.
 
@@ -103,7 +103,7 @@ These are outside a word's hash, but can change what its check means:
 
 ## 3. A long-term direction, not a decision now
 
-Witness checking (R1) is a step toward the Law 8 proof kernel. A witness is a small proof, and each law's checker is a fixed set of proof rules. Later, the kernel could check each law's rules once, as theorems about the HAL semantics. Then the per-law checkers would no longer need trusting separately: only the kernel would.
+Witness checking (R1) is a step toward the proof kernel (Functional correctness). A witness is a small proof, and each law's checker is a fixed set of proof rules. Later, the kernel could check each law's rules once, as theorems about the HAL semantics. Then the per-law checkers would no longer need trusting separately: only the kernel would.
 
 **Design witnesses now so they can become proofs later.** That means plain data with a small local rule per step.
 

@@ -1,5 +1,7 @@
 # Law Roadmap: The Minimal Set
 
+> **Names, not numbers (2026-12-21).** The laws are referred to by name everywhere else in the docs. This roadmap keeps its numbers as history; they map as: Law 1 **Stack effects**, Law 2 **Max stack depth**, Law 3 **Termination**, Law 4 **Value ranges**, Law 5 **Memory safety**, Law 6 **Typed execution tokens** (now tables and `defer:` contracts, abstract-machine-study §18), Law 7 **Constant time**, Law 8 **Functional correctness** (the proof kernel).
+
 The goal is to fix **ahead of time** the smallest set of laws that the rest of the system can build on as guarantees. Upper layers (the Forth compiler, the proof checker, crypto libraries, safety-critical applications) may then assume these guarantees as axioms, without re-proving them.
 
 ---

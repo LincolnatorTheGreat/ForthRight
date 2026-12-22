@@ -6,7 +6,7 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 
 **Spellings are only spelling.** Since 2026-11-24 the HAL has 13 single-character operations and 8 prefix tables (§5), and lowercase letters are reserved as user-name prefixes. The emission log and content hashes store **fixed opcode numbers** (`OPCODES` in `hal_model.py`, append-only), never characters. So reassigning a character changes no hash, and `test_merkle.py` checks this. On 2026-11-23, over `V`→`O`, emit `O`→`.`, and rshift `\`→`>`.
 
-**Changes since draft 0:** IF/ELSE/THEN and BEGIN/UNTIL/AGAIN/WHILE are gone. In their place: tail calls (`J`), conditional tail calls (`U`) and a branchless select (`C?`). Code space is now **write-once**, meaning there are no forward branches and nothing is ever patched. `B … E` scopes free helper names. `{ }` balance is checked at translation time.
+**Changes since draft 0:** IF/ELSE/THEN and BEGIN/UNTIL/AGAIN/WHILE are gone. In their place: tail calls (`J`), conditional tail calls (`U`) and a branchless select (`C?`). Code space is now **write-once**, meaning there are no forward branches and nothing is ever patched. Names bind statically and may be redefined, so helpers can reuse short names (`B … E` scopes, added in draft 1, were removed on 2026-12-20). `{ }` balance is checked at translation time.
 
 ---
 
@@ -24,6 +24,8 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 **The per-CPU proof:** for every character, the machine code its emitter writes changes the CPU state exactly the way §5 says that character changes the abstract state. The CPU state is mapped to the abstract state by the register mapping in §8.
 
 **Why it composes:** each character is translated on its own, with no optimization across characters, and **emitted code is never modified afterwards**. Every jump goes to an address that already exists when the jump is emitted. So each character's bytes are final the moment they're written, and any sequence of proven characters is proven.
+
+**Reuse after unloading.** Modules unload newest-first (abstract-machine-study §19), so a code arena's space can be written again by a later load. Each load's code is still write-once for as long as it is loaded. A port must flush the instruction cache after reuse (`fence.i` on RISC-V), as it does after a hot swap.
 
 ## 2. Speed model
 
@@ -48,7 +50,7 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 
 **Stack depth:** `(PS0 − PSP) / 4`. W counts as an item once depth is at least 1.
 
-**Regions** (each port chooses its own addresses):
+**Regions** (each port chooses its own addresses). *Under review (architecture-review.md §2.3): these fixed regions predate arenas and modules, and are to become the kernel module's arenas.*
 
 | Region | Model address | Notes |
 |---|---|---|
@@ -83,14 +85,14 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
            makes it signed (two's complement): -128..+127, +0..+$7fffffff.
     tags:  rec N   dec N   forever   a:keep   memory rules @addr+len:rule @addr+len:=v  (@$2000..$200f:..9)
     ```
-    - **Law 1 counts every item,** typed or not, and stops at a lone `|`.
+    - **Stack effects counts every item,** typed or not, and stops at a lone `|`.
     - **A bare `cell` is a plain name,** as in Forth stack comments. Alignment is written `a:cell`, or inside a RANGE.
   - **Program-wide declarations:** memory rules (`@$2000:0..9 @$2000:=0`), and named ranges: `range u32 0..$ffffffff`. In Forthright that's `RANGE u32 ([ 0..$ffffffff ])`.
 - **At top level**, each item is emitted to a scratch area, run, and discarded. `; J U { } Sr` aren't allowed at top level.
 - **`:c … ;`** defines a word and binds the name `c` to it. The name is bound *at the colon*, so the body can call or jump to itself.
 - **`[ … ]`** inside a definition: the characters between the brackets are emitted to scratch and run once, at `]`.
 - **Names bind statically, and may be redefined** (2026-12-20; `B … E` scopes removed). A call, jump or `'` resolves the name when it is translated, to the definition bound at that moment, and a later `:c` rebinds the name for what follows. So helpers with short names can be reused freely: every earlier caller keeps the helper it was compiled with. Hiding names, with enforcement, is the job of ForthRight's modules. `B` and `E` are ordinary name characters.
-- **Literals (fixed width, 2026-12-19):** `$` followed by exactly 8 digits from `0123456789JKLMNO` (`$0000001O` is 31), or `#` followed by exactly 10 decimal digits (`#0000000031`). Each hex digit's value is the low nybble of its character code, so the HAL seed decodes a digit with one AND and never looks for where a literal ends. The model refuses any other character in a literal (conventional `a`–`f` included), since the seed would silently misread it. Tools write literals with `hexlit` and `declit` (hal_model.py); `hal_literal_convert.py` converts text in the old form.
+- **Literals (fixed width, 2026-12-19):** `$` followed by exactly 8 digits from `0123456789JKLMNO` (`$0000001O` is 31), or `#` followed by exactly 10 decimal digits (`#0000000031`). Each hex digit's value is the low nybble of its character code, so the HAL seed decodes a digit with one AND and never looks for where a literal ends. The model refuses any other character in a literal (conventional `a`–`f` included), since the seed would silently misread it. Tools write literals with `hexlit` and `declit` (hal_model.py); `hal_literal_convert.py` converted text in the old form (removed on 2026-12-21; in git history).
 - **Whitespace is only cosmetic in raw HAL.** Every item is self-delimiting: an operation is one character or a prefix and one, a name one or two, and a literal a fixed width. Space, tab, CR and LF are skipped; nothing else counts as a separator.
   - **A decimal literal above 4294967295 is a translation error.** It's never cut down to its low 32 bits.
   - Forthright and declarations use the same forms, plus plain decimal with no prefix.
@@ -133,7 +135,7 @@ The spellings are provisional; the semantics and the fixed opcode numbers are wh
 |---|---|---|
 | `Sn` | a b -- b | nip |
 | `Sr` | -- a (R: a -- a) | r@ (inside a definition; counted in the `{ }` balance) |
-| `Sx` | D -- | **exchange stacks** (opcode 55): spill W onto the current data stack, swap PSP with the cell at D, reload W from the stack now current. The same operation switches into an arena and back out. A stack that isn't current is a pointer, held in its descriptor cell, to its top item's cell. `Sd` measures the main stack, so it's undefined while an arena is switched in. Checked code writes `lit D Sx` (stack-arenas-study.md §11). |
+| `Sx` | D -- | **exchange stacks** (opcode 55): spill W onto the current data stack, swap PSP with the cell at D, reload W from the stack now current. The same operation switches into an arena and back out. A stack that isn't current is a pointer, held in its descriptor cell, to its top item's cell. Depth (§3) is measured on the main stack, so it isn't defined while an arena is switched in. Checked code writes `lit D Sx` (stack-arenas-study.md §11). |
 
 ### `N` numbers
 | | Effect | Meaning | Precondition |
@@ -232,12 +234,11 @@ A is the address register: a pointer kept out of the data stack, for walking a b
 
 **IF x ELSE y THEN z:** the join point and the else-arm become words, defined in reverse order.
 ```
-B
   :rz $64 + ;                         z: the rest (shared by both paths)
   :ey $1 L> Jrz ;                     y: else-arm, then become rz
   :hx " $1 L& Uey $3 N* Jrz ;         test; if false become ey; else x, then become rz
-E                                     only hx stays visible
 ```
+Later definitions may reuse the names `rz` and `ey`; `hx` keeps the ones it was compiled with.
 
 **Loop = a word that tail-jumps to itself.** Its exit is a word defined earlier.
 ```
@@ -296,10 +297,10 @@ Every jump goes **backward to a known address**. The conditional is a fixed `bne
 
 ## 9. Open questions
 
-1. **Endianness:** fixed little-endian (draft 0 and 1), or a per-port parameter?
-2. **Errors in the real translator:** halt, or print an error code and halt?
+1. ~~Endianness~~ **decided:** little-endian everywhere, including the cell order of wide values (abstract-machine-study §22).
+2. ~~Errors in the real translator~~ **decided:** print an error code and halt (tr.hal lists the codes).
 3. **Limits:** scratch-area size and the name table.
 4. **Code bigger than 1 MiB:** add a long-jump form when needed.
-5. **Interrupts:** not modelled yet. Each emitter's scratch registers must be documented (the x14 lesson from Dusk).
+5. **Interrupts:** designed on 2026-12-21 (abstract-machine-study §20): a kernel latch per interrupt, handlers as threads, and port-block entries for traps, the interrupt controller and the timer. Still to do here: each emitter's scratch registers must be documented, since the trap entry saves them (the x14 lesson from Dusk).
 6. **The select flag:** the precondition "f is 0 or 1" is a proof obligation. An alternative is to have `C?` accept any nonzero value, at the cost of two more instructions to normalize it.
 7. **Future performance avenue, not adopted: keep the top two stack items in registers.** A well-known Forth speed-up when a CPU has registers to spare: W holds the top and a second register holds the next item, so `swap`, `over`, `+` and the like touch memory less. It's a **per-port register-allocation choice**. The HAL semantics, the emission log, opcodes, hashes and every law are about the abstract stack and don't change. What changes per port is each emitter's native code and its PRE/POST proof. Ports with few registers keep the one-register layout. Deferred: functionality and proof integrity come first. If adopted, swap there becomes a register-register swap. Use a move through a scratch register, not XOR swap: no faster on in-order cores, slower on out-of-order cores, and it adds an "operands are different registers" side condition to the proof.

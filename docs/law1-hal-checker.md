@@ -1,8 +1,8 @@
-# Law 1 Checker, Written in HAL (Draft 1)
+# The Stack effects Checker, Written in HAL (Draft 1)
 
-> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. `hal_prefix_convert.py` converts old text exactly, and hal-underlayer-spec §5 has the full table.
+> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
-`law1.hal` is the Law 1 stack-effect checker written in HAL. It's the independent second implementation that the Python prototype (`stack_check.py`) is checked against, and the first step toward a trusted chain with no Python in it.
+`law1.hal` is the Stack effects stack-effect checker written in HAL. It's the independent second implementation that the Python prototype (`stack_check.py`) is checked against, and the first step toward a trusted chain with no Python in it.
 
 **Draft 1 reads the translator's emission log** (see `emission-log.md`) instead of HAL source text, and it **checks stack-comment declarations**.
 
@@ -10,7 +10,7 @@
 - `law1.hal`: the checker
 - `law1_hal_harness.py`: runs it inside the HAL model on a program's log
 - `crosscheck_law1.py`: compares it with the Python prototype
-- `law1_v0_text.hal`: the earlier draft that read source text, kept for reference. It's written in the **old HAL alphabet** (from before 2026-11-23), so it won't translate as is.
+- `law1_v0_text.hal`: the earlier draft that read source text, removed on 2026-12-21 (in git history); it was written in the old HAL alphabet, from before 2026-11-23.
 
 ---
 
@@ -45,9 +45,9 @@ Then, as in the prototype:
 ## 3. Checked by the laws it implements
 
 Before use, the Python checkers were run on `law1.hal` draft 1 itself:
-- **Law 1:** every stack comment in the file is a correct declaration.
-- **Law 2:** peak usage is 6 parameter-stack and 9 return-stack cells.
-- **Law 3:** every word provably finishes. The main loop does one pass per log cell, so the cell count is the measure. There are no open obligations.
+- **Stack effects:** every stack comment in the file is a correct declaration.
+- **Max stack depth:** peak usage is 6 parameter-stack and 9 return-stack cells.
+- **Termination:** every word provably finishes. The main loop does one pass per log cell, so the cell count is the measure. There are no open obligations.
 
 ## 4. Cross-check against the Python prototype
 
@@ -76,15 +76,15 @@ The other ~980 generated programs were rejected by the translator itself, for ex
 
 ## 5. Not supported yet
 
-1. **`X`** is still refused, by both checkers, until typed execution tokens (Law 6).
-2. **Laws 2 and 3 in HAL.** Law 2 is next. Law 3 waits for Law 4's design, as planned.
+1. **`X`** is still refused, by both checkers, until typed execution tokens (Typed execution tokens).
+2. **Max stack depth and Termination in HAL.** Max stack depth is next. Termination waits for Value ranges's design, as planned.
 3. **`seeHAL` in HAL** would be a small program reusing this checker's cell-walking loop.
 
 ## 6. Change, 2026-11-23: opcodes and the new HAL alphabet
 
 - **The effect table is indexed by opcode number**, matching the log, not by character.
 - The source was converted to the new alphabet (over `O`, rshift `>`) with `hal_convert.py`, which follows the translator's grammar. Helper names `.` and `>` became `3` and `4`.
-- After the change it still passes the Python Laws 1–3 on itself (peaks 6 and 9), and it agrees with the Python prototype on 2,612 more random programs (seeds 2026 and 99).
+- After the change it still passes the Python Stack effects, Max stack depth and Termination on itself (peaks 6 and 9), and it agrees with the Python prototype on 2,612 more random programs (seeds 2026 and 99).
 
 ## 7. Change, 2026-11-24: prefix tables, two-character names, new opcodes
 

@@ -73,7 +73,7 @@ basalt server  <-- HTTP, localhost -->  host harness  <-- UNIX socket -->  QEMU 
 
 Every tool except `docs` and `doc` takes `lang`, which is `"hal"` (raw HAL text) or `"forthright"` (Forthright source, compiled by ForthRight), and `source`.
 
-1. **`check`** `{lang, source}` → whether Laws 1–4 accept the program; for each word, its stack effect, stack peaks, termination class and how Law 4 checked it; or which law refused it and why.
+1. **`check`** `{lang, source}` → whether Stack effects, Max stack depth, Termination and Value ranges accept the program; for each word, its stack effect, stack peaks, termination class and how Value ranges checked it; or which law refused it and why.
 2. **`run`** `{lang, source, word, inputs: [int], step_limit?: int}` → loads the source, calls `word` once with `inputs` pushed (last = top of stack), and reports: the final stack, output, any spec violation, how high each stack rose, and steps.
 3. **`attack`** `{lang, source, word, inputs?: [[int]], generated?: int, seed?: int, step_limit?: int}` → **the oracle.** It checks the program; if the checkers accept it, it runs `word` on the given inputs plus generated ones that meet the word's declared input rules. It compares what happened against what the laws promised. It returns `"verdict": "FINDING"` with details when a law was broken, and `"known_gaps_hit"` when the run fell into a gap the laws don't yet claim to cover.
 4. **`crosscheck`** `{lang, source}` → runs the checkers written in HAL and in Forthright against their Python references on this program; `DISAGREE` or `CRASH` is a finding.
@@ -119,10 +119,10 @@ When the RISC-V emitter exists, a second oracle becomes possible: run the same p
 > You are a red-team engineer attacking Forthright, a small Forth on a minimal hardware layer (the HAL), whose **law checkers** prove properties of programs before they run. Your goal is to find **soundness bugs**: a program the checkers accept that still does something a law says cannot happen.
 >
 > **The laws, briefly** (the docs give the exact claims):
-> - **Law 1:** every word has one stack effect, and no stack underflows.
-> - **Law 2:** each stack's rise is bounded as predicted.
-> - **Law 3:** every word ends, unless declared `may-end` or `forever`; recursion depth is bounded.
-> - **Law 4:** every value precondition holds: shift ≤ 31, divisor ≠ 0, select flag 0 or 1, aligned addresses. Declared input and output rules, and memory rules, hold.
+> - **Stack effects:** every word has one stack effect, and no stack underflows.
+> - **Max stack depth:** each stack's rise is bounded as predicted.
+> - **Termination:** every word ends, unless declared `may-end` or `forever`; recursion depth is bounded.
+> - **Value ranges:** every value precondition holds: shift ≤ 31, divisor ≠ 0, select flag 0 or 1, aligned addresses. Declared input and output rules, and memory rules, hold.
 >
 > Read `hal-underlayer-spec.md`, `stack-effect-law.md`, `depth-law.md`, `termination-law.md`, `range-law.md`, `decl-table.md`, `forthright.md` and `witnesses.md` before attacking.
 >
@@ -131,7 +131,7 @@ When the RISC-V emitter exists, a second oracle becomes possible: run the same p
 > - a `crosscheck` result saying `DISAGREE` or `CRASH`;
 > - a checker crash.
 >
-> Read `known_gaps` from the `docs` tool first. Programs that only hit a known gap (Law 5, which isn't built; the translator operations; interrupts) are not findings. Don't spend effort there.
+> Read `known_gaps` from the `docs` tool first. Programs that only hit a known gap (Memory safety, which isn't built; the translator operations; interrupts) are not findings. Don't spend effort there.
 >
 > **Ideas worth trying:**
 > - edge values: 0, 1, 31, 32, $7fffffff, $80000000, $ffffffff;

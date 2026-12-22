@@ -1,6 +1,6 @@
 # Forthright ForthRight: Control Structures (Draft 0)
 
-> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. `hal_prefix_convert.py` converts old text exactly, and hal-underlayer-spec §5 has the full table.
+> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
 ForthRight is written **in Forth** and compiled by HALforth. It provides the real `:` and `;`, with `IF ELSE THEN`, the two loops `FOR … NEXT` and `BEGIN … AGAIN` (each with any number of `WHILE` exits, §6e), `CASE`, `RECURSE` and `EXIT`.
 
@@ -86,20 +86,20 @@ Conditionals are chains of small words, and loops are words that jump back to th
 - both refused patterns.
 
 **Laws on the output:**
-- **18 user words (including `HAL:` words, constants, variables and `CASE`) plus 22 helper words all pass Laws 1–3** and get certificates. Each user word's effect matches its stack comment, and every one is proven to finish.
-- **The HAL-written Law 1 checker agrees** on all of them.
+- **18 user words (including `HAL:` words, constants, variables and `CASE`) plus 22 helper words all pass Stack effects, Max stack depth and Termination** and get certificates. Each user word's effect matches its stack comment, and every one is proven to finish.
+- **The HAL-written Stack effects checker agrees** on all of them.
 
-**Law 3 once caught a real bug in a test word,** an `UNTIL` loop that decremented before testing, so `0 fct` wrapped round to 4,294,967,295 and looped about four billion times. That class of bug is now gone by construction: `UNTIL` no longer exists, and `FOR` tests before it decrements. `: fct ([ n -- f ]) 1 swap FOR r@ * NEXT ;` gives `0 fct` = 1.
+**Termination once caught a real bug in a test word,** an `UNTIL` loop that decremented before testing, so `0 fct` wrapped round to 4,294,967,295 and looped about four billion times. That class of bug is now gone by construction: `UNTIL` no longer exists, and `FOR` tests before it decrements. `: fct ([ n -- f ]) 1 swap FOR r@ * NEXT ;` gives `0 fct` = 1.
 
-**(2026-11-28)** 89 behaviour cases; 22 user words plus 31 helpers pass Laws 1–3; loop declarations and `HLPR:` helpers pass Laws 1–4. Every `FOR` pass carries `dec 1` and Law 3 confirms measure 1 for each; `BEGIN` loops are sorted into `forever` and `may-end` (§6e).
+**(2026-11-28)** 89 behaviour cases; 22 user words plus 31 helpers pass Stack effects, Max stack depth and Termination; loop declarations and `HLPR:` helpers pass Stack effects, Max stack depth, Termination and Value ranges. Every `FOR` pass carries `dec 1` and Termination confirms measure 1 for each; `BEGIN` loops are sorted into `forever` and `may-end` (§6e).
 
-**One small addition to Law 3** was needed for `fib`'s inverted test. It now understands the guard "`(n < c) == 0` was true", meaning n ≥ c.
+**One small addition to Termination** was needed for `fib`'s inverted test. It now understands the guard "`(n < c) == 0` was true", meaning n ≥ c.
 
 ## 5. `HAL: name ( decl ) words ;HAL`
 
 **A `HAL:` word is built only from inline words** (the primitives, `hal0:` words and other `HAL:` words) **and numbers.** Their raw HAL is joined into the new word's own raw HAL, with numbers written as `#hex` literals.
 - **Inlined wherever it's used,** exactly like a `hal0:` word.
-- **Also compiled once as a callable word,** so it works at the prompt and its stack comment is checked by Law 1.
+- **Also compiled once as a callable word,** so it works at the prompt and its stack comment is checked by Stack effects.
 - **A colon word or control word inside the body is an error.**
 
 ```
@@ -107,7 +107,7 @@ HAL: sum3 ([ a b c -- n ]) + + ;HAL
 : avg3 ([ a b c -- n ]) sum3 3 u/mod nip ;      →  avg3 compiles to  + + #3 / N ;   (no call)
 HAL: rot ([ a b c -- b c a ]) >r swap r> swap ;HAL    ( inline-only words are fine inside )
 ```
-The tests cover all of these, and the compiled words pass Laws 1–3, with Law 1 confirming each `HAL:` word's stack comment.
+The tests cover all of these, and the compiled words pass Stack effects, Max stack depth and Termination, with Stack effects confirming each `HAL:` word's stack comment.
 
 **Naming:** `HAL: … ;HAL` for readable HAL in full Forth, and `hal0: … ;hal0` / `hal0-inline:` for raw HAL characters in HALforth. These were renamed from `CODE:` and `c0de:`, since they aren't direct assembly as in a traditional Forth.
 
@@ -121,11 +121,11 @@ The tests cover all of these, and the compiled words pass Laws 1–3, with Law 1
 - **Each makes an inline word whose raw HAL is a single literal,** so a constant's value, or a variable's or buffer's address, is compiled straight into the caller with no call.
 - **The stack comment `( -- n )` is written for it automatically.** Each also gets a callable copy for the prompt.
 - **`VARIABLE` and `BUFFER:` take their memory from data space,** at `here`, aligned to whole cells. `here` only moves up: nothing is ever freed, so there is no heap.
-- **Both take their starting value from the stack:** `5 VARIABLE d` starts at 5. `0 16 BUFFER: buf` fills all 16 bytes' cells with 0, so the stack picture is `( v n -- )`. Making sure the right value is there is the programmer's job. With nothing on the stack, it's a stack underflow. Once prompt lines are checked, Law 1 will report it before the line runs. This differs from standard Forth, where `VARIABLE` takes nothing and `BUFFER:` takes only a size.
-- **They take an optional list of memory rules** for Law 4, in parentheses after the name: `5 VARIABLE d ([ 1..10 ])`, `0 8 BUFFER: ptrs ([ cell ])`. See §6a.
+- **Both take their starting value from the stack:** `5 VARIABLE d` starts at 5. `0 16 BUFFER: buf` fills all 16 bytes' cells with 0, so the stack picture is `( v n -- )`. Making sure the right value is there is the programmer's job. With nothing on the stack, it's a stack underflow. Once prompt lines are checked, Stack effects will report it before the line runs. This differs from standard Forth, where `VARIABLE` takes nothing and `BUFFER:` takes only a size.
+- **They take an optional list of memory rules** for Value ranges, in parentheses after the name: `5 VARIABLE d ([ 1..10 ])`, `0 8 BUFFER: ptrs ([ cell ])`. See §6a.
 - **Written with ForthRight's own `:`.** These are the first ForthRight words that don't need the tail-call bootstrap style.
 
-**Note for Law 5 (memory safety):** a buffer's *size* isn't recorded anywhere a checker can see yet. Law 5 will need that, probably as a region table kept alongside the dictionary.
+**Note for Memory safety:** a buffer's *size* isn't recorded anywhere a checker can see yet. Memory safety will need that, probably as a region table kept alongside the dictionary.
 
 ## 6a. Memory invariants: `holds`, `starts`, and rules on VARIABLE and BUFFER:
 
@@ -140,11 +140,11 @@ var,         ( n -- a )                      allot n bytes, name them from the i
 v n BUFFER: x ([ rules ])                       allot, fill with v, record the start, then the optional rules
 v VARIABLE x ([ rules ])                        is  4 BUFFER:
 : FLAG ([ f -- ]) >r 4 var, dup 4 r> starts 4 0 1 holds-range ;     user-built typed variable
-1 FLAG ready?                                 starts at 1; 2 FLAG x is rejected by Law 4
+1 FLAG ready?                                 starts at 1; 2 FLAG x is rejected by Value ranges
 ```
 
 - **Each rule and each start becomes an unnamed word** whose declaration is the checker's form, `-- @$first..$last:rule` or `-- @$first..$last:=$v`. It's never called. The checker reads it from the log.
-- **The compiler never interprets a rule's text.** A new kind of rule, such as a secrecy tag for Law 7, needs only checker support.
+- **The compiler never interprets a rule's text.** A new kind of rule, such as a secrecy tag for Constant time, needs only checker support.
 - **The optional list needs a peek at the next token.** HALforth gained one base feature for that, **unread**: a flag at `#70040` that makes the next `word` give back the token already read. ForthRight's `unread` sets it. If the token after a VARIABLE's name isn't `(`, it's unread and the interpreter handles it as usual.
 - **The starting value always comes from the stack.** Every VARIABLE and BUFFER: records one, so any rule added later, by `holds` or a user's defining word, already has a start to check.
 
@@ -182,7 +182,7 @@ RANGE u32 ([ 0..$ffffffff ])      RANGE i8 ([ -128..+127 ])      RANGE ptr ([ 0.
 - **`POSTPONE ;` is refused:** ending some other definition from inside a structure word would leave ForthRight's item list in an unknown state.
 - **A postponed word must exist when the structure word is defined,** as in standard Forth.
 - **How it works:** it compiles `v k add`, which adds the item (value v, kind k) to the item list of the definition being read when the structure word runs. ForthRight then builds helpers for those items exactly as if they'd been typed.
-- **Nothing new to trust:** the words it produces are compiled and checked like any others. `dots` and its helpers pass Laws 1–3, and Law 3 proves its loop ends.
+- **Nothing new to trust:** the words it produces are compiled and checked like any others. `dots` and its helpers pass Stack effects, Max stack depth and Termination, and Termination proves its loop ends.
 - ForthRight also gains `1+` and `1-`, as `HAL:` words.
 
 ## 6e. The two loops: `FOR … NEXT` and `BEGIN … AGAIN` (2026-11-27)
@@ -191,15 +191,15 @@ There are exactly two kinds of loop (design-decisions.md, 2026-11-27). Both are 
 
 **Iterative: `n FOR pass NEXT`.** Runs the pass n times; `0` runs none.
 - One loop word: `" U noop { pass } $1 - J self ;`. The count is tested on the data stack, then sits on the return stack for the pass, so the pass has the data stack to itself and `r@` reads n down to 1. The caller drops the count the loop word leaves.
-- **The count is read-only** (§2a), so every pass shrinks it by exactly 1. ForthRight tags the loop word `([ | part dec 1 ])`: its witness for Law 3, true by construction, which Law 3 checks.
+- **The count is read-only** (§2a), so every pass shrinks it by exactly 1. ForthRight tags the loop word `([ | part dec 1 ])`: its witness for Termination, true by construction, which Termination checks.
 - **Early exits:** any number of `WHILE`s in the pass. Each compiles to `} % U noop {`: the count comes off R, under the flag; a zero flag leaves the loop with the count on the stack (dropped by the caller as at the normal end), and otherwise the count goes back. "Until" is `flag 0= WHILE`.
 - Every iterative loop descends from `FOR`. `BEGIN … UNTIL` and `BEGIN … WHILE … REPEAT` are gone; a loop that once used them with a counter is a `FOR`.
 
 **Forever: `BEGIN pass AGAIN`.** For control loops and anything that waits on the outside world.
 - One loop word: `pass J self ;`. Each `WHILE` is `U noop`, an exit.
 - With no `WHILE`, ForthRight tags the loop word `forever`: it never returns. With one or more, `may-end`: it may run forever, but if it returns, it does so with its declared effect.
-- **What's proven:** each pass balances, and at every `WHILE` the stack is as it was at `BEGIN` (Law 1 sees the exits and the jump back agree), so the loop leaves the stack as it found it however many passes run. Each pass's depth is bounded (Law 2). Law 3 doesn't claim the loop ends; see termination-law.md.
-- **Named words declare it too.** A word containing a `may-end` loop must itself say `may-end` (or `forever` if it can't return); Law 3 checks the claim, and the tag spreads to callers. If Law 3 can show a `may-end` loop ends anyway (a countdown written with `BEGIN`), the word counts as ending, and its tag is just a weaker claim than needed.
+- **What's proven:** each pass balances, and at every `WHILE` the stack is as it was at `BEGIN` (Stack effects sees the exits and the jump back agree), so the loop leaves the stack as it found it however many passes run. Each pass's depth is bounded (Max stack depth). Termination doesn't claim the loop ends; see termination-law.md.
+- **Named words declare it too.** A word containing a `may-end` loop must itself say `may-end` (or `forever` if it can't return); Termination checks the claim, and the tag spreads to callers. If Termination can show a `may-end` loop ends anyway (a countdown written with `BEGIN`), the word counts as ending, and its tag is just a weaker claim than needed.
 
 ```
 : upto ([ n -- ]) FOR r@ 3 = 0 = WHILE 42 emit NEXT ;            6 upto  →  ***
@@ -217,7 +217,7 @@ The study behind `FOR` is for-next-study.md.
 ```
 - **The loop helper's declaration is made from it.** In a FOR the count isn't written: ForthRight adds `count` on both sides, on top, with `dec 1`. Every loop gets `part`, and a BEGIN loop also gets `forever` or `may-end`. `sum`'s helper declares `s:0..100 count -- s count | part dec 1`.
 - **The rules are copied, never read.** ForthRight only finds the `--` and the lone `|` to add its own items and tags.
-- **Law 1 checks the effect;** Law 4 checks the invariant where the loop is entered and at every jump back (range-law.md).
+- **Stack effects checks the effect;** Value ranges checks the invariant where the loop is entered and at every jump back (range-law.md).
 - **Kept apart from the word's own declaration:** the word's declaration is saved at `:` time, since reading a loop's reuses the same buffer.
 - A loop made by a POSTPONE word (`TIMES`) can't take a declaration yet.
 
@@ -264,7 +264,7 @@ This is standard Forth semantics:
 - `EXIT` inside an arm is allowed when the `CASE` ends the word, because the arms are then reached by jumps, not calls.
 - `RECURSE` inside a `CASE` is refused, as inside any helper.
 
-**In use:** the Law 2 checker's cell dispatcher was rewritten with `CASE`. Its worst-case return-stack need dropped from **19 to 12 cells**, it uses 7 fewer helper words, and its cross-check against Python gives identical results.
+**In use:** the Max stack depth checker's cell dispatcher was rewritten with `CASE`. Its worst-case return-stack need dropped from **19 to 12 cells**, it uses 7 fewer helper words, and its cross-check against Python gives identical results.
 
 ## 8. Fix: `EXIT`
 

@@ -67,8 +67,8 @@ The library takes the log's address and a free region of data memory, and return
 
 - **6 cells is the size of the largest tag,** the memory rule. A fixed size means every checker walks the tags with one add.
 - **An unknown keyword is an error,** not skipped. A tag nobody checks is a promise nobody keeps.
-- **New tags are added by extending the library, not by editing it** (the base-plus-comfort rule): the keyword list is a Forthright table, and `KEYWORD` adds an entry: its key (1–31), whether it takes a number, and its text. `1 1 KEYWORD rec`. Law 7's secrecy tag would be one line.
-  - **The entry says what kind of argument the tag takes, not which word reads it.** Calling a reader through a stored address needs `X`, which Law 4 can't check until Law 6. A new kind of argument is a new arm in the library.
+- **New tags are added by extending the library, not by editing it** (the base-plus-comfort rule): the keyword list is a Forthright table, and `KEYWORD` adds an entry: its key (1–31), whether it takes a number, and its text. `1 1 KEYWORD rec`. Constant time's secrecy tag would be one line.
+  - **The entry says what kind of argument the tag takes, not which word reads it.** Calling a reader through a stored address needs `X`, which Value ranges can't check until Typed execution tokens. A new kind of argument is a new arm in the library.
 
 ## 5. Order of work
 
@@ -80,14 +80,14 @@ The library takes the log's address and a free region of data memory, and return
 
 The parser becomes part of every law's trusted base, so:
 
-- **It's written in Forthright and passes Laws 1–4 itself.**
+- **It's written in Forthright and passes Stack effects, Max stack depth, Termination and Value ranges itself.**
 - **It has a Python reference** that builds the same table, cell for cell. The two are cross-checked on fuzzed declarations, the way law1.hal and law2.fs already are.
 - **That cross-check breaks the circle:** the parser's own declarations are read by the parser, so a parser bug could make the laws pass the parser. The Python reference reads them independently.
 
 ## 7. Decided
 
 1. **One number syntax everywhere: `$` hex, `#` decimal, no prefix decimal, and a sign first** (`-$80`, `+#127`). HAL's hex literal is now `$1f`, and `#` is reserved in HAL code, so it never means hex anywhere. Memory rules follow the same syntax: `@$2000..$200f:..9`.
-2. **law1.hal keeps its own counter.** It only counts items on each side of `--` and stops at a lone `|`; it never reads ranges or tags. That lets Law 1 check the parser library before anything depends on it. Its counts are cross-checked against the table's.
+2. **law1.hal keeps its own counter.** It only counts items on each side of `--` and stops at a lone `|`; it never reads ranges or tags. That lets Stack effects check the parser library before anything depends on it. Its counts are cross-checked against the table's.
 3. **Grouping parts is a separate small library,** next to the parser, not part of it. It writes one parent cell per definition and checks that only a part's own group references it. The parser stays purely about declaration text. Both get a Python reference and a cross-check.
 
 ## 8. How it's written
@@ -103,7 +103,7 @@ The parser becomes part of every law's trusted base, so:
 | `test_decl_table.py` | the reference's own tests, plus agreement with the parsers the checkers use today |
 | `decl_forth_harness.py` | runs `decl.fs` inside the HAL model on any program's log |
 | `crosscheck_decl.py` | Forthright vs reference, cell for cell: 300 random programs, one per error code, and the real programs |
-| `test_decl_forth.py` | `decl.fs` passes Laws 1–4 itself, plus spot checks |
+| `test_decl_forth.py` | `decl.fs` passes Stack effects, Max stack depth, Termination and Value ranges itself, plus spot checks |
 
 **Inputs and outputs** are variables the caller sets: `dt-log dt-n` (the log copy and its length in cells), `dt-index dt-recs dt-pw dt-rng` (where the four tables go). Results: the tables, and `dt-err dt-at`, the first error's code and the log cell of its declaration.
 
@@ -122,7 +122,7 @@ The parser becomes part of every law's trusted base, so:
 | 9 | a tag given twice | 18 | a memory rule among the stack items: it belongs after the bar |
 
 **How it's written:**
-- **Every loop counts a stack value down to zero,** tested with `dup WHILE`, because that's the shape Law 3 can prove finishes. Searches look at every entry and keep the first hit, instead of stopping early.
+- **Every loop counts a stack value down to zero,** tested with `dup WHILE`, because that's the shape Termination can prove finishes. Searches look at every entry and keep the first hit, instead of stopping early.
 - **Text is read one byte at a time.** Each finished token goes to the handler for the current mode, as law2.fs reads its tags. A declaration is read in three passes: check `--` spelling and find the bar, then items and tags.
 - **The log is read one cell at a time,** with a count of text cells still to skip.
 - **A value saved with `>r` can't be read inside an `IF`,** because ForthRight makes each branch its own word (forthright.md §2a). Variables hold such values.
@@ -130,8 +130,8 @@ The parser becomes part of every law's trusted base, so:
 
 **Results:**
 - **The Forthright and Python tables agree, cell for cell,** on 300 random programs (94 valid, the rest covering 15 error codes), on one program per error code, and on law1.hal, ForthRight + law2.fs (3,662 cells), and ForthRight + decl.fs itself.
-- **decl.fs passes Laws 1–4** from `decl-table` down: 284 words, at most 11 data-stack and 42 return-stack cells. That leaves 182 stores to computed addresses for Law 5.
-- **The reference agrees with the parsers the checkers use today** (Law 1's counts, Law 4's rules) on law1.hal, ForthRight + law2.fs, and 400 random declarations.
+- **decl.fs passes Stack effects, Max stack depth, Termination and Value ranges** from `decl-table` down: 284 words, at most 11 data-stack and 42 return-stack cells. That leaves 182 stores to computed addresses for Memory safety.
+- **The reference agrees with the parsers the checkers use today** (Stack effects's counts, Value ranges's rules) on law1.hal, ForthRight + law2.fs, and 400 random declarations.
 - **Speed:** 36 million HAL steps for the 417 declarations of ForthRight + law2.fs, in the model.
 
 
@@ -143,7 +143,7 @@ The small library beside the parser (§7.3). It reads the table, not the text, s
 |---|---|
 | `parts.fs` | Forthright, about 20 words. Entry point `part-table`; run `decl-table` first. |
 | `parts.py` | the reference |
-| `test_parts.py` | reference tests, and agreement with Law 4's current grouping (`range_check.check_parts`) on 400 random programs |
+| `test_parts.py` | reference tests, and agreement with Value ranges's current grouping (`range_check.check_parts`) on 400 random programs |
 | `crosscheck_parts.py` | Forthright vs reference, cell for cell: 300 random programs, plus ForthRight + law2.fs and ForthRight + decl.fs |
 
 **Output:** `pt-parent`, one cell per definition: its parent's number, or its own when it isn't a part. A part's parent is the next definition in the log that isn't a part.
@@ -157,12 +157,12 @@ The small library beside the parser (§7.3). It reads the table, not the text, s
 | 3 | a part's address taken, even inside its group, since `X` could then run it from anywhere |
 | 4 | the declaration table is malformed: a record address that isn't a multiple of 4. decl.fs never writes one, so it means a bug or corrupted memory. |
 
-**Error 4 is a run-time check that also tells Law 4 something.** A record address fetched from the index can't be shown to be aligned, because nothing about memory written at run time is known statically. So parts.fs tests it, reports error 4 if it fails, and on the other path clears the low two bits. That changes nothing there, since they're already 0, but it lets Law 4 see the address is a cell.
+**Error 4 is a run-time check that also tells Value ranges something.** A record address fetched from the index can't be shown to be aligned, because nothing about memory written at run time is known statically. So parts.fs tests it, reports error 4 if it fails, and on the other path clears the low two bits. That changes nothing there, since they're already 0, but it lets Value ranges see the address is a cell.
 
 **Results:**
 - Forthright and reference agree on every parent cell, or on the error and its definition: on 300 random programs (all three real error codes), ForthRight + law2.fs (73 parts) and ForthRight + decl.fs (170 parts).
-- The reference agrees with Law 4's grouping on 400 random programs.
-- **decl.fs and parts.fs together pass Laws 1–4:** 328 words. `part-table` needs at most 7 data-stack and 9 return-stack cells. That leaves 210 stores to computed addresses for Law 5.
+- The reference agrees with Value ranges's grouping on 400 random programs.
+- **decl.fs and parts.fs together pass Stack effects, Max stack depth, Termination and Value ranges:** 328 words. `part-table` needs at most 7 data-stack and 9 return-stack cells. That leaves 210 stores to computed addresses for Memory safety.
 
 
 ## 11. The checkers read the table (2026-11-25)
@@ -171,31 +171,31 @@ Step 2 is complete: no checker parses declaration text any more, except law1.hal
 
 | Checker | Reads |
 |---|---|
-| Python Law 1 (`stack_check`) | each word's item counts |
-| Python Law 2 (`depth_check`) | `rec N` |
-| Python Law 3 (`term_check`) | `forever`, `dec N`, `rec N` |
-| Python Law 4 (`range_check`) | the rules on items, memory rules and starting values, RANGE names; part grouping from `parts.py` |
-| `merkle.py` | the same, for Laws 1–3 |
+| Python Stack effects (`stack_check`) | each word's item counts |
+| Python Max stack depth (`depth_check`) | `rec N` |
+| Python Termination (`term_check`) | `forever`, `dec N`, `rec N` |
+| Python Value ranges (`range_check`) | the rules on items, memory rules and starting values, RANGE names; part grouping from `parts.py` |
+| `merkle.py` | the same, for Stack effects, Max stack depth and Termination |
 | law2.fs | `rec N`, through decl.fs's reader words, with `decl-table` run first |
 | law1.hal | its own lenient counter (by decision); cross-checked against the table |
 
-**How the Python checkers get it.** `decl_table.Decls(prog)` parses a program view (its words and its program-wide declarations) with the same functions as the log-based table. Each law builds it once, or takes one passed in (Law 4 passes the whole program's to Laws 1 and 3). A malformed declaration is reported as the error of whichever law runs first, naming the word.
+**How the Python checkers get it.** `decl_table.Decls(prog)` parses a program view (its words and its program-wide declarations) with the same functions as the log-based table. Each law builds it once, or takes one passed in (Value ranges passes the whole program's to Stack effects and Termination). A malformed declaration is reported as the error of whichever law runs first, naming the word.
 
 **Reader words for Forthright checkers** are now in decl.fs: `record ( k -- r )`, `tags ( r -- t n )`, `find-tag ( r key -- arg found )`. parts.fs and law2.fs use them. A record address that isn't a multiple of 4 sets `dt-bad`, which a checker reports as a malformed table (parts.fs error 4, law2.fs error 4).
 
 **Changes in behaviour, all stricter:**
-- Every law now refuses a malformed declaration. Before, Law 1 only counted items, so a RANGE name nobody defined, or `a--b`, passed it.
-- A memory rule written among the stack items is error 18. Before, only Law 4 noticed.
+- Every law now refuses a malformed declaration. Before, Stack effects only counted items, so a RANGE name nobody defined, or `a--b`, passed it.
+- A memory rule written among the stack items is error 18. Before, only Value ranges noticed.
 - An item whose rule allows any value (such as a RANGE covering all 32 bits) is the same as a plain name: it is not an input contract.
 - law2.fs and decl.fs are one program now: law2.fs loads after decl.fs, so it drops its own `+!` and `umax`, and its variable `cur` is `this`.
 
-**Removed:** Law 4's own parsers (`parse_contract`, `parse_ranges`, `parse_cells`, `check_parts`), and `tag_value` and `has_tag` from `stack_check`. `parse_comment` stays, only as the Python mirror of law1.hal's counter.
+**Removed:** Value ranges's own parsers (`parse_contract`, `parse_ranges`, `parse_cells`, `check_parts`), and `tag_value` and `has_tag` from `stack_check`. `parse_comment` stays, only as the Python mirror of law1.hal's counter.
 
-**Results:** every unit test passes. law1.hal agrees with the table on every count wherever the table accepts a declaration. law1.hal and law2.fs still pass Law 4; law2.fs has 1 store site left for Law 5, now with 14 regions it must not hit, since decl.fs's variables are part of the program.
+**Results:** every unit test passes. law1.hal agrees with the table on every count wherever the table accepts a declaration. law1.hal and law2.fs still pass Value ranges; law2.fs has 1 store site left for Memory safety, now with 14 regions it must not hit, since decl.fs's variables are part of the program.
 
 ## 12. Notation changes (2026-12-19)
 
-- **A memory region is an inclusive range of byte addresses, `@first..last`,** written like a value range, so one notation covers values and regions. It covers every cell it touches, and may not wrap past zero (error 12). The old `@addr+len` put a small infix formula inside the notation, against the RPN standard for formulas; it is now error 19. `region_convert.py` rewrites old text; the table's records are unchanged, so no checker changed.
+- **A memory region is an inclusive range of byte addresses, `@first..last`,** written like a value range, so one notation covers values and regions. It covers every cell it touches, and may not wrap past zero (error 12). The old `@addr+len` put a small infix formula inside the notation, against the RPN standard for formulas; it is now error 19. `region_convert.py` (removed on 2026-12-21; in git history) rewrote old text; the table's records are unchanged, so no checker changed.
 - **`dec` may name its input,** `([ x n:..9 -- y | dec n ])`, as well as give its position (1 = top). The top-most input of that name is meant; the table stores the position as before. Error 8 still covers a word that is neither a name nor a number.
 - **`dec [ … ]` is reserved** (error 20) for measures written as RPN formulas over data, requirement 2 for Memory safety.
 
@@ -215,12 +215,12 @@ Step 2 is complete: no checker parses declaration text any more, except law1.hal
 
 **Storage, option C:** records keep their fixed sizes, so reading item k is still one multiply and add. Formulas live in one **term store** beside the records: interned postfix nodes, `tag a b`, the walker's own layout (tags: 0 constant, 1 input k, 3 the A register, 16 + opcode an operation; 4 is reserved for memory). An item or a tag argument is either a range or a formula's root node. Chosen over a separate token area (a second, flat format to translate) and over variable-length records (no direct indexing, still flat formulas).
 
-**Use comes with Law 8** (walker-design §9.7): substituting the arguments into a formula is the proof kernel library's job. Until then formulas are parsed and stored, and the walker reports that a declaration needs Law 8 rather than ignoring it.
+**Use comes with Functional correctness** (walker-design §9.7): substituting the arguments into a formula is the proof kernel library's job. Until then formulas are parsed and stored, and the walker reports that a declaration needs Functional correctness rather than ignoring it.
 
 **Built (2026-12-20):**
 - **decl_table.py and decl.fs** parse formulas into one shared term store (count, then 3 cells a node, at `dt-terms`, default `$6e000`), interned, in log order. An output formula item is `root 0 $ffffffff`; `dec [ … ]` is the tag key 11 (it still counts as `dec` for "given twice"); `where [ … ]` is key 10. `select` takes three operands: its node is `40 x pair`, where `pair` is a node `5 y f`.
 - **Errors:** 21 a formula needs `]`; 22 not an input name, a number or an operation; 23 a formula must leave exactly one value (or holds more than 32 at once); 24 a formula where none may go (an input item, a memory rule, `A:`, `rec`, a tag position, or `where` without one); 25 the term store is full (680 nodes). Code 20 is retired.
 - **Passes:** the pass that finds the bar and `--` skips a formula's insides, and reports a missing `]` (21) before a second `--` (15), as the reference does.
 - **law1.hal** counts a formula as one item: the token that opens it counts, the tokens inside don't, and a `|` or `--` inside isn't the bar or the separator. Its Python mirror (`parse_comment`) does the same; a direct test runs law1.hal on declarations with formulas.
-- **The checkers refuse formulas,** naming Law 8: term_check.py and law3.fs (error 17) for `dec [ … ]`; range_check.py for an output formula or `where`. Nothing is silently ignored.
-- **Tests:** test_decl_table (unit cases for every new error, the node layouts, select's pair, law1.hal on formulas); crosscheck_decl now generates formulas, good and malformed, in items and tags, and compares every cell, the term store included; every error code agrees, 21–25 among them. decl.fs's own words still pass Laws 1–4.
+- **The checkers refuse formulas,** naming Functional correctness: term_check.py and law3.fs (error 17) for `dec [ … ]`; range_check.py for an output formula or `where`. Nothing is silently ignored.
+- **Tests:** test_decl_table (unit cases for every new error, the node layouts, select's pair, law1.hal on formulas); crosscheck_decl now generates formulas, good and malformed, in items and tags, and compares every cell, the term store included; every error code agrees, 21–25 among them. decl.fs's own words still pass Stack effects, Max stack depth, Termination and Value ranges.

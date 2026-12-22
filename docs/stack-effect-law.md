@@ -1,8 +1,8 @@
-# Law 1: Stack Effects (Draft 0)
+# Stack effects (Draft 0)
 
 > **Declaration note (2026-11-24):** declarations are now typed (hal-underlayer-spec §4). Tags about a word go after a lone `|`. `rec:N` is now `rec N`, `dec:N` is `dec N`, and `forever` sits there too: `([ n -- n! | rec 13 ])`. Rules sit on the items: `([ x u:..31 -- y ])`. Older examples below may use the earlier form.
 
-> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. `hal_prefix_convert.py` converts old text exactly, and hal-underlayer-spec §5 has the full table.
+> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
 **The law.** Every word has exactly one stack effect `( in -- out )`. It's the same on every path through the word. At every call and every jump, the stack supplies what the target needs. When the law holds, a program that starts with enough items **can never underflow either stack, and it always leaves the depth its effect predicts.**
 
@@ -71,7 +71,7 @@ The word only touches the top item: it doubles it. That corrected my own test, w
 - **A declared input count must cover n:** `:fg ([ -- | forever ]) _ " Jfg ;` takes two items and is refused (*declared ( 0 -- 0 ) but body needs 2 input(s)*).
 - **Every caller must supply n:** calling, tail-jumping or `U`-jumping to such a word counts its n inputs against the stack at that point, like any callee's inputs.
 
-Before this fix, both were skipped: a word that never returns could pop an empty stack and still pass, and Law 4 then crashed trusting it. law1.hal does the same, recording n in its input table.
+Before this fix, both were skipped: a word that never returns could pop an empty stack and still pass, and Value ranges then crashed trusting it. law1.hal does the same, recording n in its input table.
 
 ## 4. Declared effects: the declaration's items
 

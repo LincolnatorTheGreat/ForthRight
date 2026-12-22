@@ -33,13 +33,13 @@ Per port, only the **emitter table** is trusted: the machine-instruction templat
 - **Every HAL operation,** native against the model, on edge and random values (480 runs). Data memory is compared as well as the stack.
 - **61 random programs** with calls, a counted loop, the return stack and memory: native equals the model.
 - **Arenas natively:** three items pushed through `Sx`, moved to a second arena and popped back, order kept.
-- **law1.hal, the HAL Law 1 checker, run natively** on five programs gives the same results as in the model. The first real checker running as native code.
+- **law1.hal, the HAL Stack effects checker, run natively** on five programs gives the same results as in the model. The first real checker running as native code.
 
 ## The batch driver (`rv_batch.py`, `native.py`; 2026-12-19)
 
 One image runs a word over many cases, so a fuzzer pays for one QEMU boot per shard, not per case.
 - **A case** is data to place in HAL memory, inputs for the data stack, and memory cells to print afterwards. The cases sit in their own segment at `0x80400000`, after a pristine copy of HAL memory at `0x80200000`.
-- **Every case starts from the translated state:** the driver restores HAL data memory from the pristine copy and resets both stacks first. A store in one case is gone in the next, as if the image had been booted afresh. This full reset is about 90% of a Law 2 case's 700K instructions (roughly 1–2 ms under QEMU). It's kept because "fresh state" is then a guarantee, not an assumption about what a checker writes; it can be narrowed once Memory safety's footprints say what a word may write.
+- **Every case starts from the translated state:** the driver restores HAL data memory from the pristine copy and resets both stacks first. A store in one case is gone in the next, as if the image had been booted afresh. This full reset is about 90% of a Max stack depth case's 700K instructions (roughly 1–2 ms under QEMU). It's kept because "fresh state" is then a guarantee, not an assumption about what a checker writes; it can be narrowed once Memory safety's footprints say what a word may write.
 - **Output** is one line per case: the stack top first, then `|` and each output region, in hex, then `end`. The driver keeps its state in x18–x22, which neither the emitter table nor the runtime uses.
 - **`native.py`** turns a Forthright checker into a native system: the model translates it once, an entry word runs one case, and `run_batch` uses QEMU if installed, else `rv_emu`. The first system is **law2.fs** (with decl.fs), through the entry word `l2-native`.
 

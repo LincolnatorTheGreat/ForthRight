@@ -10,10 +10,10 @@ This note set out what counts as a witness, how it's written, where it lives, an
 
 | Law | Searches or infers today | Becomes |
 |---|---|---|
-| L1 stack effects | nothing: one pass per word | unchanged |
-| L2 depth | nothing | unchanged |
-| L3 termination | tries every stack slot (up to 64) to find one that shrinks on every loop-back | the measure slot is a witness: `dec N`. The checker tests that one slot against its fixed decrease rules. |
-| L4 values | loop invariants by repetition until stable, with widening after 3 rounds; a word without an input contract is re-analysed at **every** call, on the actual arguments ("checked at use") | loop invariants and word contracts are witnesses. Each named word is checked **once**. |
+| Stack effects | nothing: one pass per word | unchanged |
+| Max stack depth | nothing | unchanged |
+| Termination | tries every stack slot (up to 64) to find one that shrinks on every loop-back | the measure slot is a witness: `dec N`. The checker tests that one slot against its fixed decrease rules. |
+| Value ranges | loop invariants by repetition until stable, with widening after 3 rounds; a word without an input contract is re-analysed at **every** call, on the actual arguments ("checked at use") | loop invariants and word contracts are witnesses. Each named word is checked **once**. |
 
 `rec N` isn't a witness: it's a claim the programmer makes about recursion depth, and it stays one. Memory rules (`@$2000:..9`) and RANGE names are already declarations.
 
@@ -33,7 +33,7 @@ Ordinary IF and CASE helpers need no witness: they are parts, analysed inside th
   ```
   : sum ([ n -- s ]) 0 swap BEGIN ([ s n -- s | dec 1 ]) dup WHILE swap over + swap 1 - REPEAT drop ;
   ```
-  Its items describe the data stack at the top of each pass, as the loop helper receives it. Its outputs are what the loop leaves. Law 1 checks that effect, as it checks every declaration. In hand-written HAL, a loop is its own word, so its declaration is simply the word's: `:ll ([ a:cell n -- | dec 1 ]) … Jll ;`.
+  Its items describe the data stack at the top of each pass, as the loop helper receives it. Its outputs are what the loop leaves. Stack effects checks that effect, as it checks every declaration. In hand-written HAL, a loop is its own word, so its declaration is simply the word's: `:ll ([ a:cell n -- | dec 1 ]) … Jll ;`.
 - **A's rule is a tag, `A:rule`:** `([ n -- | A:cell dec 1 ])` means A holds a multiple of 4 at the top of each pass. It's a new tag kind whose argument is a rule (3 cells), next to `rec` and `dec`, whose argument is a number.
 
 ## 4. Where witnesses live
@@ -52,11 +52,11 @@ Ordinary IF and CASE helpers need no witness: they are parts, analysed inside th
 
 ## 5. The trusted checkers
 
-**Law 3:**
+**Termination:**
 - A word with a loop or a recursive call needs `dec N`. Without it the checker stops, with a message naming the word and saying that `witness.py` can propose one.
 - The fixed decrease rules (`m - c`, `m >> c`, `m & (m-1)`) are checked on that one slot, as today.
 
-**Law 4:**
+**Value ranges:**
 - **A named word is checked once,** from its contract. With no input rules it's checked from *any* input values. If it passes, it's safe for every caller, the REPL included.
 - **A caller uses the callee's output rules:** the declared ones, or else the outputs computed in that one check. There's one summary per word, never one per call.
 - **IF and CASE parts are analysed inline in their parent,** at each place the group uses them.
@@ -66,7 +66,7 @@ Ordinary IF and CASE helpers need no witness: they are parts, analysed inside th
   - the invariant must hold again at every loop-back.
 - **Removed:** the repeat-until-stable loop, widening, and the cache of per-call analyses keyed by argument shape. "Checked at use" and "safe as used" go with them.
 
-**Law 1** checks each witness's stack effect like any declaration. A witness that claims a wrong effect is rejected there.
+**Stack effects** checks each witness's stack effect like any declaration. A witness that claims a wrong effect is rejected there.
 
 ## 6. The tool: `witness.py`
 
@@ -90,7 +90,7 @@ Ordinary IF and CASE helpers need no witness: they are parts, analysed inside th
 1. **Witnesses live in the source.** The metadata file (content hashes and certificates, the Merkle store) comes with step 4, when certificates cite what they used.
    - **Hashes are SHA-256 truncated to 64 bits,** for every word while the system is built. Later, the words a library exposes to the outside get the full 32 bytes, since they cross a trust boundary; words inside stay truncated. Done in `merkle.py`.
    - **Revised 2026-12-01: the full 32 bytes, everywhere.** A reused certificate trusts the hash, so collision resistance is a soundness assumption for incremental checking. 64 bits can be collided with about 2³² work, which is in reach of an adversarial program generator. Hashes live in the certificate store, not in the program image.
-2. **Loop declarations go right after `BEGIN`.** Every Forthright loop starts with `BEGIN` anyway. The minimum is the measure, `BEGIN ([ dec 1 ])`: with no `--` a declaration is all tags. Items appear only when Law 4 needs an invariant.
+2. **Loop declarations go right after `BEGIN`.** Every Forthright loop starts with `BEGIN` anyway. The minimum is the measure, `BEGIN ([ dec 1 ])`: with no `--` a declaration is all tags. Items appear only when Value ranges needs an invariant.
 3. **A's rule is the tag `A:rule`.** Addressing stays as DuskOS does it (§8).
 4. **A named word with no input rules is checked from any input values.** Its callers then need it to have a contract (option a); the error should name where the value came from.
 
@@ -104,13 +104,13 @@ Asked: should every memory address go through A, as the user remembered DuskOS d
 
 ## 9. Built (2026-11-28)
 
-**Loop declarations** (forthright.md §6e). Right after `FOR` or `BEGIN`, in the usual form, describing one pass as if it were a word: `0 swap FOR ([ s:0..100 -- s ]) r@ + NEXT`. The `--` is needed, since a declaration without one is all tags. In a FOR, the count isn't written: ForthRight adds it on both sides, on top, so the helper's declaration is `s:0..100 count -- s count | part dec 1`. A loop with tags only is fine: `BEGIN ([ | A:cell ])`. Law 1 checks the effect like any declaration's.
+**Loop declarations** (forthright.md §6e). Right after `FOR` or `BEGIN`, in the usual form, describing one pass as if it were a word: `0 swap FOR ([ s:0..100 -- s ]) r@ + NEXT`. The `--` is needed, since a declaration without one is all tags. In a FOR, the count isn't written: ForthRight adds it on both sides, on top, so the helper's declaration is `s:0..100 count -- s count | part dec 1`. A loop with tags only is fine: `BEGIN ([ | A:cell ])`. Stack effects checks the effect like any declaration's.
 
 **`A:rule`** is tag key 9 in both parsers, its rule in the first three arguments; decl.fs and decl_table.py agree.
 
-**Law 3 never searches.** A loop or recursive call needs `dec N` (FOR passes get `dec 1` from ForthRight), or the word is `may-end` or `forever`. Otherwise: *its loop needs a witness: `dec N` … (witness.py can propose one)*. The trusted check is `measure_rules(p, passes)`, one slot.
+**Termination never searches.** A loop or recursive call needs `dec N` (FOR passes get `dec 1` from ForthRight), or the word is `may-end` or `forever`. Otherwise: *its loop needs a witness: `dec N` … (witness.py can propose one)*. The trusted check is `measure_rules(p, passes)`, one slot.
 
-**Law 4 checks each word once,** from its declaration:
+**Value ranges checks each word once,** from its declaration:
 - a named word from its input rules, or from any input if it has none;
 - a loop (a ForthRight loop part, or any word that jumps to itself) from its invariant: its declaration's input rules and `A:rule`. `into` checks them where the loop is entered and at every jump back: *at the jump back, input 2 may be 0..20, but the invariant says ..10*;
 - IF and CASE parts, with no loop, stay inline in their parent with its values;
@@ -119,9 +119,9 @@ Asked: should every memory address go through A, as the user remembered DuskOS d
 The repeat-until-stable loop, widening and the per-use analyses are gone from range_check.py.
 
 **`witness.py`,** untrusted:
-- **Law 3:** it tries every slot and writes the first that works as `dec N`.
-- **Law 4:** it runs the old engine, kept as `witness_ranges.py`, to learn what each word is entered with and where each loop settles. It then adds witnesses **lazily and weakest first:**
-  - it runs the trusted Law 4 and takes the word it refuses (or, if that word's own witness doesn't help, a word it uses);
+- **Termination:** it tries every slot and writes the first that works as `dec N`.
+- **Value ranges:** it runs the old engine, kept as `witness_ranges.py`, to learn what each word is entered with and where each loop settles. It then adds witnesses **lazily and weakest first:**
+  - it runs the trusted Value ranges and takes the word it refuses (or, if that word's own witness doesn't help, a word it uses);
   - it tries just `cell` on aligned inputs, then the full ranges seen;
   - it keeps the first that moves the refusal elsewhere, and repeats until the program passes.
 
@@ -129,7 +129,7 @@ The repeat-until-stable loop, widening and the per-use analyses are gone from ra
 - `witness_files.py` runs it on the project's own Forthright programs.
 
 **Results:**
-- **decl.fs, parts.fs, law2.fs:** 21 witnesses, every one a `cell` rule on an address, such as `: count ([ a:cell -- a n ])` and `FOR ([ x1:cell -- y1 ])`. All pass Laws 1–4.
-- **law1.hal:** one `dec 1`. Its variable helper `vv` was replaced by literal addresses, `$9018` for `$18 vv`, as Forthright's VARIABLE already compiles. A word checked once can't tell its caller which variable it gave, so the rules on variables were lost through it. law1.hal passes Law 4 with no other witnesses.
-- **The Law 3 fuzzer, through the tool:** 477 loops proven, all halted in the model. That's the same as before the change.
-- **The Law 4 fuzzer:** 22,868 model runs and no value-rule violations.
+- **decl.fs, parts.fs, law2.fs:** 21 witnesses, every one a `cell` rule on an address, such as `: count ([ a:cell -- a n ])` and `FOR ([ x1:cell -- y1 ])`. All pass Stack effects, Max stack depth, Termination and Value ranges.
+- **law1.hal:** one `dec 1`. Its variable helper `vv` was replaced by literal addresses, `$9018` for `$18 vv`, as Forthright's VARIABLE already compiles. A word checked once can't tell its caller which variable it gave, so the rules on variables were lost through it. law1.hal passes Value ranges with no other witnesses.
+- **The Termination fuzzer, through the tool:** 477 loops proven, all halted in the model. That's the same as before the change.
+- **The Value ranges fuzzer:** 22,868 model runs and no value-rule violations.

@@ -1,6 +1,6 @@
 # One Abstract HAL Machine: a Study (2026-12-20)
 
-**Status: proposed, not decided.** Written after step 3 of the walker (walker-design.md §12). Step 4, memory rules, is paused until this is decided.
+**Status:** §1–10 (the one-run checker) are proposed, and their adoption is decision D1 of architecture-review.md. §11–17 were explored and mostly agreed on 2026-12-20, each marked in its heading. §18–24 record decisions made on 2026-12-20 and 2026-12-21, each marked where it is still only proposed. Written after step 3 of the walker (walker-design.md §12); step 4, memory rules, is paused until D1 is decided.
 
 **The proposal in one line:** every checker becomes one run of the program on the HAL abstract machine (hal-underlayer-spec §3), with nodes in place of numbers. Each law is a check on that one run, not a separate pass with its own picture of the machine.
 
@@ -23,7 +23,7 @@ The problems in the walker plan all come from these models disagreeing:
 - **Arenas** need stack peaks, which only the Max stack depth checker has.
 - **A memory map in the walker** must stay off the stack areas. The walker's stacks are a list, but the real stacks are memory, and every push writes a cell with no store operation in sight.
 - **Calls** need to know what a callee writes (footprints), planned for Memory safety.
-- **Formula contracts** wait for the proof kernel (Law 8).
+- **Formula contracts** wait for the proof kernel (Functional correctness).
 - **law3.fs** can't retire until inline parts exist in the walker.
 
 Each fix needed a result from another checker. That is the chicken-and-egg pileup.
@@ -109,7 +109,7 @@ Words are checked callees first, so a summary exists before any caller needs it.
 
 ## 7. Contracts as formulas
 
-A contract `[ a b + ]` is a node expression over the word's input nodes. Using it at a call site means building the same expression from the caller's argument nodes, which is what interning already does: no substitution engine is needed. The proof kernel (Law 8) is still needed to *prove* what ranges can't, for example that a loop keeps a formula invariant. It is not needed to *use* a formula, so formulas stop waiting on it.
+A contract `[ a b + ]` is a node expression over the word's input nodes. Using it at a call site means building the same expression from the caller's argument nodes, which is what interning already does: no substitution engine is needed. The proof kernel (Functional correctness) is still needed to *prove* what ranges can't, for example that a loop keeps a formula invariant. It is not needed to *use* a formula, so formulas stop waiting on it.
 
 ## 8. Speed
 
@@ -180,7 +180,7 @@ Metamath is the smallest serious proof kernel, so it is the yardstick for how li
   - **Trees, not strings.** Metamath's expressions are strings of symbols. MM0's are terms on a heap, so matching is a pointer comparison. That is the walker's node store, interned: `tag a b`, one node per distinct term.
   - **A binary proof format run as opcodes.** The verifier is a small stack machine with a term heap and a unify stack, and checks in linear time. The C verifier was about 730 lines when presented in 2019. Proofs are produced by untrusted tools and only *checked* by the small kernel: the same split as Forthright's witness tool (untrusted) and law checkers (trusted).
 - **For Forthright:**
-  - The proof kernel (Law 8) need not be a separate machine. It can be the one-run checker's own operations: the node store as the term heap, call-summary application as the substitution step, and a certificate as an RPN stream of steps over the term store.
+  - The proof kernel (Functional correctness) need not be a separate machine. It can be the one-run checker's own operations: the node store as the term heap, call-summary application as the substitution step, and a certificate as an RPN stream of steps over the term store.
   - The checker then *is* a Metamath-style verifier whose axioms are the HAL operation table (§4).
   - MM0's further goal, a verifier proven correct down to the machine code, is the same goal as the per-port emitter proofs.
 
@@ -271,7 +271,7 @@ This replaces the hand-placed addresses (`$20000`, `$50000`, `$57400`…) and th
 
 **Limits:**
 - Loops that store build an unbounded chain: they need an invariant over M, checked at the jump back.
-- `X` needs typed execution tokens (Law 6).
+- `X` needs typed execution tokens (Typed execution tokens).
 - Arenas and `Sx` move a stack into M: the hardest case, last.
 
 **Being explored (2026-12-20):**
@@ -404,72 +404,60 @@ A new body with the same summary gets the same hash and needs no caller re-check
 5. **Unloading is newest-first, Forth's FORGET:** each of the module's arenas back to its mark, one store each.
    - **No dangling references, by construction:** a module can only import modules loaded before it, since there are no forward references.
    - **Replacing a module in the middle** means reloading what is above it. Rule-2 hashing makes that cheap: unchanged modules reuse their cached builds and certificates.
-   - **Hot-swapping on a live system** goes through `defer:`: load the new version on top, switch with `IS`, which checks the contract, and leave the old one in place until it can be released.
+   - **Hot-swapping on a live system** works at two scales. One word inside a thread is swapped through `defer:`: load the new version on top, switch with `IS`, which checks the contract, and leave the old one in place until it can be released. A whole build is swapped by a context switch at the thread's loop boundary, with the old branch released whole (§20, Hot swap).
    - To be revisited if a use case needs any-order unloading. That would need dependency counts and a way to handle the hole: leave it, reuse it as a heap, or move code with call tables. All are against the design so far.
 
-## 20. Concurrency: islands in a Kahn network (2026-12-21)
+## 20. Concurrency (2026-12-21)
 
-**Decided:**
-1. **GALS: globally asynchronous, locally synchronous.**
-   - The top level is a Kahn network: threads joined by channels with one writer and one reader, blocking reads, and no select, peeking or timeouts.
-   - Some nodes are **synchronous islands**: threads sharing one tick, each running one loop iteration per tick. Seen from outside, an island is one Kahn process.
-   - Nesting goes one way only: an island never contains a blocking Kahn read, so a tick stays bounded.
-2. **Crossing into an island,** chosen per channel:
-   - `recv` waits for exactly one value. It is deterministic, and the island is paced by its producer.
-   - `sample` takes a value if present, else "absent". The result depends on timing, and is treated like an interrupt: an outside input, recordable for replay.
-3. **Crossing out of an island,** chosen per channel:
-   - a blocking send;
-   - a latest-value mailbox ("last is best"): a cell the island overwrites each tick. It never stalls the tick, but intermediate values can be lost.
-4. **Channels inside an island have a one-tick delay** (Lustre's `pre`): written in tick n, read in tick n+1. A value can never depend on itself within a tick, so **no causality check is needed**. Within an island, "select" is ordinary code: test the present flags and pick with `C?`.
-   - Islands are deadlock-free by construction, with nothing to prove.
-   - The cost is one tick of latency per hop, lockstep timing, and a barrier per tick.
-5. **Hot swap happens only at a thread's loop boundary,** which is also the tick boundary.
-   - It is a context switch that never returns: the same save and load of W, PSP, RSP and A as an interrupt. With a context cell pointing at a block of saved registers, it is one store.
-   - Each thread has its own module branch above a shared base (a cactus stack). After the swap the old branch is released whole.
+This section gives the final design. It was reached in steps (a free-running Kahn level first, then the dataflow model below); the decision log keeps the history.
 
-**Leaning, to confirm:**
-- **Buffers crossing threads:** `send` copies plain values; `give` moves a block from a pool the channel declares at load (N blocks of size S). Blocks circulate and come back; nothing is ever freed.
-  - The pool is one declared region of N×S bytes. What moves is a block index n, 0 ≤ n < N: a §16 handle into the pool. The block's address is pool + n×S.
-  - A block is an arena: its first cell holds its top, so how full it is travels with it. Its base and limit follow from n and S. It is not on any thread's arena stack; it lives as long as the pool.
-  - After `give`, no live value in the sender may have n in its address formula: no copy and nothing derived from it. Block indexes are not stored in regions.
-- **The channel graph is fixed between loads** (cycle warnings only, 3a). Optional rate-checking (synchronous dataflow) could be a library law later, outside the trusted core.
+### Threads, channels and the dataflow model
 
-6. **The hot-swap trigger** (decided 2026-12-21): a "new build ready" message that the thread receives at its loop boundary, through `recv` or `sample`. The thread checks the build's certificate and does the store to its context cell itself, so no memory is shared between contexts.
-
-**Open:**
-- how state is handed over in a swap (likely pool blocks owned below both branches);
-- (the timing bound is now planned: see Time below)
-- how interrupts latch into an island's inputs;
-- clock division for islands with different rates.
-
-### Revised: one dataflow model, deadlock-free by proof (2026-12-21)
-
-This replaces the free-running Kahn level of items 1–4 above.
-
-- **Each thread iteration receives exactly one message from every input channel and sends exactly one to every output channel.** A message may be "absent" (present flag 0). The walker checks this on every path, like a stack effect.
-- **Every cycle in the channel graph contains a delay:** a channel that starts with one message, written at load. Removing those channels must leave the graph without cycles (a topological sort). Each ring holds at least its initial messages + 1.
-- **These two rules prove there is no deadlock,** read deadlock or capacity deadlock, by the marked-graph theorem (Commoner et al., 1971): such a network is live exactly when every directed cycle holds a token. A ring's free space counts as tokens on a backward edge.
-- **An island is the same network with every thread also reading the timer channel.** Delayed channels are channels that start with one message, and no barrier is needed.
-- **Nondeterminism still enters only through** `sample`, mailboxes and device latches.
-- **The cost:** idle threads send "absent"; variable output is one variable-length message; independent rates need a crossing. Free-running threads with arbitrary `recv` patterns are a library, with weaker guarantees or their own proof.
-- The channel graph stays fixed between loads.
-- **Guideline: pacing.** All threads in a connected network run at the same average rate, so each network has one pacing source, by default a timer (a data input as pacer starves the other inputs when it goes quiet). Other inputs enter through adapter threads at crossings, one adapter for several inputs where memory is tight. Urgent inputs get their own network, paced by their interrupt. Costs: up to one period of latency, idle iterations, ring sizes set by worst-case arrival rate × period, and every `sample` result recorded for replay.
-
-### Paced and free threads (2026-12-21)
-
-- **Each thread is declared paced (the dataflow model) or free.** A free thread may `recv` in any order, wait on several channels at once and take the first (select), test a channel without waiting (`head tail <>`), and use timeouts by waiting on the timer counter too.
-- **Every channel between a paced and a free thread is a crossing on the paced side:** read through `sample`, a mailbox or a counter; written through a mailbox or a ring that drops when full. To a paced thread, a free thread looks like a device.
+- **A thread is a context:** its own pair of stack arenas, and its own branch of modules above a shared base (a cactus stack). Contexts share no writable memory; every cell has exactly one owner.
+- **Threads talk only through channels,** ring arenas with one writer and one reader (see "One arena primitive" below). The channel graph is fixed between loads: threads and channels are created when a module loads and removed when it unloads.
+- **Each thread is declared paced or free.** The kind belongs to the build, not the thread (§21).
+- **Paced threads follow the dataflow model:**
+  - each iteration receives exactly one message from every input channel and sends exactly one to every output channel; a message may be "absent" (present flag 0). The walker checks this on every path, like a stack effect;
+  - every cycle in the channel graph contains a delay: a channel that starts with one message, written at load. Removing those channels must leave the graph without cycles (a topological sort), and each ring holds at least its initial messages + 1;
+  - **these two rules prove there is no deadlock,** read deadlock or capacity deadlock, by the marked-graph theorem (Commoner et al., 1971): such a network is live exactly when every directed cycle holds a token, a ring's free space counting as tokens on a backward edge;
+  - results are deterministic: the same inputs give the same outputs, whatever the timing.
+- **Free threads** may `recv` in any order, wait on several channels at once and take the first (select), test a channel without waiting (`head tail <>`), and use timeouts by also waiting on the timer counter.
+  - **They keep** freedom from data races, and Memory safety, Value ranges and Termination per word: all of these come from ownership, not scheduling.
+  - **They lose** determinism (recordable for replay) and proved deadlock freedom (cycle warnings only).
+  - **Cost:** one kernel primitive (sleep until any of these channels has a message; publishing already knows the single reader to wake), a per-thread flag, and the boundary rule below. The walker's balance check and the graph check skip free threads. A module's summary records whether it has free threads, so a build can require none.
 - **The zone is the thread, not the word:** words are sequential and deterministic everywhere.
-- **What free threads keep:** no data races and Memory safety, Value ranges and Termination per word, all of which come from ownership, not scheduling. **What they lose:** determinism (recordable for replay) and proved deadlock freedom (cycle warnings only).
-- **Cost:** one kernel primitive (sleep until any of these channels has a message; publishing already knows the single reader to wake); a per-thread flag; the walker's balance check and the graph check skip free threads; one boundary rule. A module's summary records whether it has free threads, so a build can require none.
+
+### Islands
+
+- **An island is a group of paced threads that all also read the timer channel,** so each runs one iteration per tick. Channels inside it start with one message, which gives Lustre's one-tick delay (`pre`): written in tick n, read in tick n+1. A value can never depend on itself within a tick, so **no causality check is needed,** and no barrier is needed either.
+- **Within an island, "select" is ordinary code:** test the present flags and pick with `C?`.
+- **Nothing inside a tick may wait,** so a tick stays bounded.
+
+### Crossings: where nondeterminism enters
+
+Every channel between rates that differ, between a paced and a free thread, or from a device, is a **crossing**, chosen explicitly per channel:
+- **in:** `recv` waits for exactly one value (deterministic, paced by the producer); `sample` takes a value if present, else "absent" (timing-dependent, treated like an interrupt: an outside input, recordable for replay);
+- **out:** a blocking send, or a latest-value mailbox ("last is best"), a cell overwritten each tick that never stalls the writer but may lose intermediate values; toward a free thread, a mailbox or a ring that drops when full.
+
+To a paced thread, a free thread looks like a device. **Nondeterminism enters only through** `sample`, mailboxes, device latches and free threads.
+
+**Guideline: pacing.** All threads in a connected paced network run at the same average rate, so each network has one pacing source, by default a timer (a data input as pacer starves the other inputs when it goes quiet). Other inputs enter through adapter threads at crossings, one adapter for several inputs where memory is tight. Urgent inputs get their own network, paced by their interrupt. Costs: up to one period of latency, idle iterations, ring sizes set by worst-case arrival rate × period, and every `sample` result recorded for replay.
+
+### Hot swap
+
+- **A whole build is swapped only at a thread's loop boundary,** which is also the tick boundary. It is a context switch that never returns: the same save and load of W, PSP, RSP and A as an interrupt. With a context cell pointing at a block of saved registers, it is one store.
+- **The trigger** is a "new build ready" message that the thread receives at its loop boundary, through `recv` or `sample`. The thread checks the build's certificate and stores to its context cell itself, so no memory is shared between contexts.
+- **The new build is loaded on its own branch** above the shared base; after the swap the old branch is released whole.
+- **A single word inside a thread** is swapped through `defer:` and `IS` instead (§18, §19).
+- **Open:** how state is handed over (likely ring blocks owned below both branches).
 
 ### Interrupts (2026-12-21)
 
 **Decided:**
 1. **By default, the only code in interrupt context is the kernel's latch.** It reads the device, writes the interrupt's channel, marks the waiting thread ready, and returns. Its time is constant.
    - **The latch slots can be replaced by a library,** through a contract on each slot, like `defer:`. The proof obligation (it ends, has bounded time, and writes only its device region and its channel's write end) is the library's.
-2. **A handler is an ordinary thread** blocked in `recv` on the interrupt's channel, with a priority. Scheduling is preemptive. This is safe anywhere, even mid-word, because threads share no writable memory and Kahn results don't depend on timing.
-3. **An island's tick is a `recv` on a timer channel.** How a port provides the timer is still to be planned (see below).
+2. **A handler is an ordinary thread** blocked in `recv` on the interrupt's channel, with a priority. Scheduling is preemptive. This is safe anywhere, even mid-word, because threads share no writable memory and paced results don't depend on timing.
+3. **An island's tick is a `recv` on a timer channel.** The port provides the timer through `p_timer` (item 5).
 
 4. **Interrupt channel types:** three built in, all keeping one writer per cell.
    - **Ring:** when full, the new value is dropped and an overrun is counted; the thread can read the count.
@@ -496,7 +484,7 @@ This replaces the free-running Kahn level of items 1–4 above.
    - count − next ≥ k on waking means missed periods, counted like an overrun. That is the run-time check; the timing law is the proof.
 3. **Two forms of multi-rate:**
    - **Sub-clocks inside one island,** with periods that are powers of two. A thread with period 2ⁿ runs when `count mask L& phase =`, where mask = 2ⁿ − 1: one AND and one compare, with no division. Rates nest, the pattern repeats every slowest period, and phases spread threads of the same rate across ticks. This is fully deterministic, with delayed channels; outputs hold between runs.
-   - **Separate islands with independent periods,** joined by Kahn crossings (a mailbox or a ring). Their interaction goes through `sample`, so it is recorded nondeterminism.
+   - **Separate islands with independent periods,** joined by crossings (a mailbox or a ring). Their interaction goes through `sample`, so it is recorded nondeterminism.
 
 ### One arena primitive (2026-12-21)
 
@@ -519,7 +507,7 @@ This replaces the free-running Kahn level of items 1–4 above.
    - **Crit-bit map:** grows at the top, never rehashes, ordered by key.
    - **A growable hash table is a library** built on fixed tables: the table alone in its own arena, referenced by one cell. To grow, build the bigger table above the old one, re-insert, slide it down to the arena's base, and store the new size. The arena needs room for both tables at once, and the table can't grow while shared.
 6. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
-7. **The one-run checker is a pipeline:** the emission log is a ring arena, and the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on it in place.
+7. **The one-run checker is a pipeline:** the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on the emission log in place, through a chain of counters. Whether the log is a ring or a frozen per-module arena that the chain never wraps is decision D3 of architecture-review.md.
 
 ## 21. Partiality and failure (2026-12-21)
 
@@ -579,8 +567,8 @@ This replaces the free-running Kahn level of items 1–4 above.
   - Messages between 32-bit and 64-bit threads cross for free: a run of two 32-bit cells is one 64-bit word.
 
 - **Small widths (up to two cells) travel on the stack by value; larger ones stay in regions and are passed by address.** Stack values are never addressed (the top is a register). Callers supply destinations; libraries declare whether a destination may alias an input.
-- **`Nh` (unsigned high multiply) is added to the HAL.** Carry is `sum a <` (as RISC-V does with `sltu`); wide division is library code.
-- **A widening multiply is a primitive:** `UM* ( a b -- d:2 )`, from `N*` and `Nh`. It is exact (32×32 always fits in 64 bits), so its formula is the true product and it is monotone.
+- **The HAL already has what wide arithmetic needs** (corrected 2026-12-21: an earlier version of this section proposed adding `Nh`, which was never needed). `Nm` (opcode 11, um*) is the exact widening multiply, and `Nc` (opcode 12, um+) gives the carry. In Forthright, `UM*` is `Nm`. It is exact (32×32 always fits in 64 bits), so its formula is the true product and it is monotone. Wide division is library code.
+  - `Nm` returns `lo hi`, high cell on top, against the low-on-top rule above; so do `Nc` (`sum carry`) and `N/` (`rem quot`). Whether to add low-on-top opcodes or reorder in Forthright is decision D7 of architecture-review.md.
 - **The checker treats declared wide values as single numbers** and understands arithmetic mod 2⁶⁴ as well as mod 2³². Formulas gain `pair`, `lo`, `hi`. Until the prover exists, wide library summaries are trusted statements. Interval multiply falls back to "any 64-bit value" when a product might exceed 2⁶⁴.
 
 ## 23. Tags: light static types (2026-12-21)
@@ -601,7 +589,7 @@ Every word already has a declaration, so type checking is local: at each call, c
 
 - **`+`, `-` and `*` mean the exact result.** They compile to exactly the HAL operations (`+`, `-`, `N*`), with no run-time check; Value ranges must prove the result fits the result's tag. If it can't, the program is rejected, with the choices named: wrap on purpose, widen, or add a range precondition.
 - **Wrapping is explicit:** `+%`, `-%`, `*%` (hashes, random number generators, cryptography).
-- **Widening is explicit:** `UM*` (exact, 32×32 → 64).
+- **Widening is explicit:** `UM*` (exact, 32×32 → 64), which is the HAL's `Nm`.
 - **Saturating forms** are a library.
 - Compared with other languages: C leaves signed overflow undefined, Rust checks only in debug builds and wraps in release, Zig and Swift check at run time. Here no unintended overflow happens in any build, at zero run-time cost, because the proof replaces the check. The cost is friction where Value ranges is not precise enough.
 

@@ -139,7 +139,7 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 - **One wrinkle:** data space (`dp`) grows upward, stacks grow downward. With private counters, the direction doesn't matter; the docs should just say which way each arena grows.
 
 ### 2.17 Law numbers in the documents
-- Most documents use "Law 1" … "Law 8" (about 330 occurrences across docs). You prefer the names.
+- Most documents use "Stack effects" … "Functional correctness" (about 330 occurrences across docs). You prefer the names.
 - **Resolution:** a renaming pass through the docs, with a one-line table of numbers to names kept in the law roadmap for history.
 
 ### 2.18 Small points

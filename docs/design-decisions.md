@@ -20,7 +20,7 @@ Each CPU needs proofs for its own native layer and nothing else. Everything abov
 - Transcendental functions use the Minefield / RLIBM style: polynomials that hit the correctly rounded result directly.
 - **32-bit and smaller: verify exhaustively** (all 2³² inputs against a high-precision reference).
 - **64-bit: left as the first application** verified *inside* the framework.
-- Conversion to and from IEEE 754 is part of the trusted set.
+- Conversion to and from IEEE 754 is part of the trusted set. *(Revised 2026-12-21: float arithmetic and conversions are a checked library, not trusted; exhaustive testing is how one-input operations establish their summaries. Study §22, architecture-review.md §2.8.)*
 
 ### New HAL instructions are acceptable
 Adding one or two HAL instructions to support sane floats is fine, since each one is only one more small proof per CPU. Candidates:
@@ -98,8 +98,8 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **The compiler checks nothing.** Types, laws and proofs are libraries over the emission log.
 - **Every word must have a stack comment,** which serves as its declaration and later its type.
 - **Names are unique** within a module (tentative).
-- **No code-as-values in the checked base.** Typed references come later as Law 6.
-- **Laws are equations between code fragments, proven by rewrite steps plus induction.** Law 3's measures supply the induction. Before/after laws about state come later.
+- **No code-as-values in the checked base.** Typed references come later as Typed execution tokens.
+- **Laws are equations between code fragments, proven by rewrite steps plus induction.** Termination's measures supply the induction. Before/after laws about state come later.
 - **HALforth** (hand-written HAL) handles straight-line definitions only. **ForthRight** (Forth) adds the control structures.
 - **IF/loops compile to unnamed helper words,** emitted bottom-up after the compiler has read the whole definition. RECURSE/EXIT inside an IF is only allowed when that IF ends the word.
 
@@ -131,17 +131,17 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **`halforth.hal`:** 64 words, about 1,580 HAL characters.
   - Words: `:0 … ;0` (straight-line), `c0de: … ;c0de` (inlined, also callable), `c0de-inline:` (inline only, needed for `>r r> r@`), `immediate`, comments, and numbers in decimal, `$hex` and negative.
 - **New HAL operation `W ( addr len -- )`:** attaches a declaration NOTE to a `D` definition, right after `D`. Forth-compiled words carry checked stack comments through it.
-- **`prims.fs`:** 35 primitives as `c0de:` words, each with a stack comment that Law 1 checks.
-- **Results:** compiled Forth passes Laws 1–3 and gets certificates. The HAL Law 1 checker agrees with Python on every compiled word. HALforth itself is untrusted, since it uses `X`; only its output is checked.
+- **`prims.fs`:** 35 primitives as `c0de:` words, each with a stack comment that Stack effects checks.
+- **Results:** compiled Forth passes Stack effects, Max stack depth and Termination and gets certificates. The HAL Stack effects checker agrees with Python on every compiled word. HALforth itself is untrusted, since it uses `X`; only its output is checked.
 
 ### ForthRight control structures built (see forthright.md)
 - **`forthright.fs`:** 99 definitions, written in Forth in tail-call style with bootstrap `J0`/`U0`, compiled by HALforth.
   - The real `:` reads the whole definition into items, then emits bottom-up: helpers first, the main word last, with its declaration via `W`.
   - Non-tail `IF` becomes a called selector. A tail `IF` stays inline, and is inverted when its ELSE holds RECURSE. Loops become self-jumping helpers.
 - **Results:**
-  - Compiled user words and their helpers pass Laws 1–3, with certificates; the HAL Law 1 checker agrees.
-  - Law 3 rejected a test word (`fct`) that would loop about four billion times on input 0.
-- **Law 3 now understands the guard `(n < c) == 0`, meaning n ≥ c.**
+  - Compiled user words and their helpers pass Stack effects, Max stack depth and Termination, with certificates; the HAL Stack effects checker agrees.
+  - Termination rejected a test word (`fct`) that would loop about four billion times on input 0.
+- **Termination now understands the guard `(n < c) == 0`, meaning n ≥ c.**
 - **HALforth now publishes its internals for ForthRight.** Its start-up values are set at the top of the file.
 - **Not yet:** guard clauses (a possible rewrite is noted), `CODE:`, `CONSTANT`, `BUFFER:`, `import`, general tail calls.
 
@@ -149,10 +149,10 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **They aren't direct assembly as in a traditional Forth,** so they're named for HAL.
 - **`HAL:` is implemented in ForthRight.**
   - Its body may hold only inline words (primitives, hal0 words, other HAL: words) and numbers; their raw HAL is joined.
-  - It's inlined at every use, and also compiled once as a callable word whose stack comment Law 1 checks.
+  - It's inlined at every use, and also compiled once as a callable word whose stack comment Stack effects checks.
 - **There's no separate mnemonic vocabulary:** `HAL:` bodies use the ordinary primitive names.
 - **`CONSTANT`, `VARIABLE` and `BUFFER:` are built.** Each is an inline word whose raw HAL is one literal, so constants and addresses compile into callers at zero cost, with an automatic `( -- n )` declaration. Memory comes from the heap, cell-aligned.
-  - **Open for Law 5:** buffer sizes aren't yet recorded where a checker can see them.
+  - **Open for Memory safety:** buffer sizes aren't yet recorded where a checker can see them.
 
 ### No local variables
 - **Values within a word live on the stacks, with the A register as scratch.** Program state goes in VARIABLEs.
@@ -160,16 +160,16 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **ForthRight's fixed-cell scratch is a bootstrap leftover,** not a pattern for new code.
 - **A-register convention: `a:keep` in a stack comment** promises A is restored on every exit; untagged words may clobber A. To be checked by a later law. The same idea covers HAL scratch registers per port.
 
-### Law 2 checker written in Forthright (see law2-forth-checker.md)
-- **`law2.fs`:** 34 colon definitions, 64 lines. It reads the log and takes Law 1 results as input, as certificates.
-- **Checked by the laws themselves:** Laws 1–3 pass on it, every word finishes, and it needs at most 8 data-stack and 19 return-stack cells.
+### Max stack depth checker written in Forthright (see law2-forth-checker.md)
+- **`law2.fs`:** 34 colon definitions, 64 lines. It reads the log and takes Stack effects results as input, as certificates.
+- **Checked by the laws themselves:** Stack effects, Max stack depth and Termination pass on it, every word finishes, and it needs at most 8 data-stack and 19 return-stack cells.
 - **Agrees with `depth_check.py` on 1,248 random programs.** That includes 423 with true recursion and 395 that produce errors.
 - **Found:** the Python rec:N<1 error didn't name the word. Fixed.
 
 ### CASE OF ENDOF ENDCASE, and an EXIT fix
 - **CASE compiles to a flat chain of arm words joined by tail jumps:** one call per CASE, and return-stack use stays at +1 whatever the number of arms.
   - Measured on an 8-way dispatch against a nested IF chain: about 26% fewer steps to the last arm, 7 fewer words, and return-stack use +1 instead of +8.
-  - The Law 2 checker now uses CASE: return-stack need 19 → 12 cells, cross-check unchanged.
+  - The Max stack depth checker now uses CASE: return-stack need 19 → 12 cells, cross-check unchanged.
 - **Fixed: EXIT compiled to HAL `;`, which also ends the definition.** It's now a tail jump to `noop`, the HAL way to return mid-word.
 
 ### Noted for later: top two stack items in registers (not adopted)
@@ -178,17 +178,17 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **XOR swap rejected** for the current layout, where only TOS is in a register: RISC-V can't XOR against memory, so a load into scratch is needed anyway, and the XOR form is 5 instructions instead of 3. For a two-register layout too: no gain, and an extra proof side condition.
 - **Priority now:** functionality and proof integrity.
 
-### Law 4 draft 0: value ranges (see range-law.md)
-- **What it proves:** shift amounts ≤ 31, divisors ≠ 0, select flags 0 or 1, cell addresses aligned, callers meet callee contracts, and Law 3's `rec:N` bounds, which discharges Law 3's obligations.
-- **Method:** Law 3's single pass, with unsigned intervals plus known-zero low bits in place of terms. `U` tests narrow values on both sides.
+### Value ranges draft 0 (see range-law.md)
+- **What it proves:** shift amounts ≤ 31, divisors ≠ 0, select flags 0 or 1, cell addresses aligned, callers meet callee contracts, and Termination's `rec:N` bounds, which discharges Termination's obligations.
+- **Method:** Termination's single pass, with unsigned intervals plus known-zero low bits in place of terms. `U` tests narrow values on both sides.
 - **Contracts are colon tokens inside the stack comment** (`u:..31`, `b:1..`, `a:cell`), so every existing declaration parser is unchanged. A word's input contract is its loop invariant.
 - **Words without contracts are checked at each use, on their actual arguments.** Loop invariants and output ranges are inferred, and entry points are checked on their own. Without this, law1.hal had 30 errors, all of them `#20 v @`.
-- **Cell invariants** (`@9000:cell`) cover values kept in variables: checked at every store, assumed at every fetch. A computed store that might hit one becomes a **Law 5 obligation**.
+- **Cell invariants** (`@9000:cell`) cover values kept in variables: checked at every store, assumed at every fetch. A computed store that might hit one becomes a **Memory safety obligation**.
 - **Results:** sound on about 23,000 fuzzed model runs. law1.hal passes, with 2 cell invariants and 1 contract added. law2.fs passes, after a real fix: it re-read a variable it had already tested.
 - **Open:** a Forthright spelling for cell invariants on VARIABLEs; signed ranges; whether "checked at use" words need a marker for the interactive prompt.
 
 ### The REPL and "checked at use": options C + D adopted
-- **C: every prompt line is checked as a use before it runs,** with Law 4's rules. Values left on the stack by earlier lines count as unknown. Needs Law 4 on the target; until then, prompt calls are unchecked (option A) as a stopgap.
+- **C: every prompt line is checked as a use before it runs,** with Value ranges's rules. Values left on the stack by earlier lines count as unknown. Needs Value ranges on the target; until then, prompt calls are unchecked (option A) as a stopgap.
 - **D: every word carries a label:** **safe anywhere** (it passes on its own, from its contract) or **safe as used** (proven only at its checked uses). The prompt warns when a "safe as used" word is called. The label also says which words are fit to export or pass around.
 - **Cell invariants are needed;** their Forthright spelling is still being chosen.
 
@@ -201,12 +201,12 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Every rule needs an explicit starting value that keeps the rule.** There's no hidden default of 0, which could otherwise have let 0 into a divisor that must never be 0.
 - **HALforth gained `unread`** (a token pushback) so ForthRight can peek for the optional rule list. It's a base feature for future syntax too.
 - **Boot duty, per port:** data space is zero except for the declared starts.
-- **Merkle, to do:** Law 4 certificates must record the memory invariants they relied on.
-- **Results:** law1.hal and law2.fs both pass Law 4, the latter with `0 VARIABLE log-addr ( cell )`.
+- **Merkle, to do:** Value ranges certificates must record the memory invariants they relied on.
+- **Results:** law1.hal and law2.fs both pass Value ranges, the latter with `0 VARIABLE log-addr ( cell )`.
 
 ### VARIABLE and BUFFER: take their starting value from the stack
 - **`5 VARIABLE d ( 1..10 )`, `0 8 BUFFER: t ( cell )`.** The stack holds the value, and the comment holds only rules. An `=5` written in the comment was rejected as ugly and un-Forth-like.
-- **The programmer is responsible for the value being there.** A missing value is a stack underflow; once prompt lines are checked, Law 1 reports it first.
+- **The programmer is responsible for the value being there.** A missing value is a stack underflow; once prompt lines are checked, Stack effects reports it first.
 - **It differs from standard Forth**, where `VARIABLE` takes nothing and `BUFFER:` takes only a size. It gives every variable an explicit start, so there's no hidden default.
 - **Defining words are top-level:** they run while the source is read, so the literal before them is ordinary interpreted Forth. A user's defining word passes the value through: `: FLAG ( f -- ) VARIABLE ;`.
 
@@ -215,7 +215,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Ranges are declarations, not values:** `5 VARIABLE d [ 1..10 ]` and `[ x u -- y  u 0..31 ]`.
 - **Unused HAL operations are not removed just for being unused.** The HAL is also for users writing efficient code by hand. Instead, review what the HAL's set of operations should be, by explicit criteria.
 - **The duplicated allocator is fixed by using the base, not by removing it.** HALforth should use the HAL's own DHERE (`$` and `,`) in place of its private heap pointer.
-- **Order agreed:** declarations, then the HAL operation review, then moving Law 4's inference into an untrusted tool, then ForthRight control structures as registered builders.
+- **Order agreed:** declarations, then the HAL operation review, then moving Value ranges's inference into an untrusted tool, then ForthRight control structures as registered builders.
 
 ### Declarations are `([ … ])`; `( … )` is only ever a comment (step 1 of the review, done)
 - **One form at both levels:** `:f ([ a b -- c ]) + ;` in HAL, `: f ([ a b -- c ]) + ;` in Forthright, `5 VARIABLE d ([ 1..10 ])`.
@@ -226,8 +226,8 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Converted:** every source and test, using `decl_convert.py`, which scans text the way the translator and Forth reader do. Every suite, fuzzer and cross-check passes unchanged.
 
 ### Declarations become typed: ranges on the stack items (approved; not built yet)
-- **Each stack item is one token:** a bare name (any cell), a range (`0..31`), a named range (`u32`), or a name with a range (`sh:0..31`). Example: `([ x:u32 sh:0..31 -- y:u32 ])`. Law 1 still just counts items on each side of `--`.
-- **Tags about the whole word go after `|`:** `([ n -- n! | rec 13 forever a:keep ])`. Each law claims its own keywords there, and Law 1 stops counting at `|`.
+- **Each stack item is one token:** a bare name (any cell), a range (`0..31`), a named range (`u32`), or a name with a range (`sh:0..31`). Example: `([ x:u32 sh:0..31 -- y:u32 ])`. Stack effects still just counts items on each side of `--`.
+- **Tags about the whole word go after `|`:** `([ n -- n! | rec 13 forever a:keep ])`. Each law claims its own keywords there, and Stack effects stops counting at `|`.
 - **Named ranges are resolved by the checker, not pasted in by the compiler.** `RANGE u32 ([ 0..$ffffffff ])` records a program-wide declaration. The log keeps the name, and the compiler still never interprets a declaration. A named range may include alignment: `RANGE ptr ([ 0..$ffffffff cell ])`.
 - **Signed ranges by sign marker:** a bound written with `+` or `-` makes the range signed (two's complement), and plain bounds are unsigned. `-128..+127`, `+0..+$7fffffff`. The sign goes before the `$`, as in Forthright numbers. The checker needs intervals that can wrap around zero.
 - **Unsigned stays the default reading.** The HAL has both signed and unsigned compare, and addresses and shift amounts are unsigned, so the checker needs both interpretations anyway.
@@ -248,37 +248,37 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Converted:** HALforth, law1.hal, the primitives and ForthRight's raw bodies, plus every test, using `hal_prefix_convert.py`. Older docs carry a spelling note on their examples.
 
 ### Typed declarations (built)
-- **Grammar:** `items -- items [ | tags ]`. An item is a name, a rule (a range or a RANGE name), or `name:rule`. Tags are `rec N`, `dec N`, `forever`, `a:keep`, and memory rules. Law 1 counts every item and stops at a lone `|`.
+- **Grammar:** `items -- items [ | tags ]`. An item is a name, a rule (a range or a RANGE name), or `name:rule`. Tags are `rec N`, `dec N`, `forever`, `a:keep`, and memory rules. Stack effects counts every item and stops at a lone `|`.
 - **`RANGE name ([ rules ])`** records the program-wide declaration `range name rules`. The checker resolves names; the compiler never reads the text.
 - **Signed ranges** have a bound written with `+` or `-`. One that crosses zero is two unsigned intervals: checked exactly at calls and exits, treated as any value when assumed on entry, for now.
 - **A bare `cell` is a plain name,** as in Forth stack comments. Found when law1.hal's `cc ([ cell -- ])` was read as an alignment rule. Alignment is `a:cell`, or inside a RANGE.
-- **Law 4 now keeps the caller's test across a call.** Arguments keep their identity and how each flag was made. Found when law2.fs's new tag reader nested an IF in an ELSE, and ForthRight moved the test's `U` into a helper.
-- **All four declaration readers agree:** Python Laws 1–4, law1.hal and law2.fs. Existing declarations were migrated with `decl_typed_convert.py`.
+- **Value ranges now keeps the caller's test across a call.** Arguments keep their identity and how each flag was made. Found when law2.fs's new tag reader nested an IF in an ELSE, and ForthRight moved the test's `U` into a helper.
+- **All four declaration readers agree:** Python Stack effects, Max stack depth, Termination and Value ranges, law1.hal and law2.fs. Existing declarations were migrated with `decl_typed_convert.py`.
 
 ### Foundation review (foundation-review.md): decisions
 - **R2: helpers are marked as parts of their parent (option a).** ForthRight records "part of definition N" for each helper, and checkers always treat parts as inlined into their parent, by rule. Their certificate is the parent's. The HAL and every per-CPU proof are unchanged.
 - **R2 follow-on: "safe as used" is dropped.** Every named word gets a contract (written, or proposed by a tool), so every named word is "safe anywhere", and checking prompt lines needs no labels.
 - **R3: one declaration parser,** a Forthright library that turns declaration text into a fixed table. It is the standard: every checker on the system reads the table, never the text. The translator still copies text unparsed.
 - **R4: certificates cite, by hash, every program-wide declaration and witness they used.**
-- **R1: witness checking, adopted.** Each law's trusted part only verifies supplied information, in one pass, and never searches. A **witness** is information handed to the checker: a loop's **invariant** (a statement about the stack cells and A that holds at the top of every pass, so one pass through the body proves the whole loop), a word's contracts, Law 3's measure and its rule. Witnesses come from the programmer's declarations, or from an untrusted inference tool, which writes them to a contract file keyed by content hash. A wrong or missing witness can only cause a rejection.
+- **R1: witness checking, adopted.** Each law's trusted part only verifies supplied information, in one pass, and never searches. A **witness** is information handed to the checker: a loop's **invariant** (a statement about the stack cells and A that holds at the top of every pass, so one pass through the body proves the whole loop), a word's contracts, Termination's measure and its rule. Witnesses come from the programmer's declarations, or from an untrusted inference tool, which writes them to a contract file keyed by content hash. A wrong or missing witness can only cause a rejection.
 - **Build order:** (1) helpers marked as parts; (2) the shared declaration parser; (3) witnesses and the inference tool; (4) certificates citing what they used. Then the documentation rewrite.
 
 ### Step 1 built: helpers are parts
 - **ForthRight tags every helper `([ | part ])`,** using `begin-part` in place of `begin-def`. The behaviour and the emitted code are unchanged; only the log's declaration cell is new.
-- **Law 4 groups parts with their parent,** the next definition that isn't a part. It checks that only the group references a part, that no part's address is taken, and that every part has a parent. Parts are analysed only inline.
-- **Laws 1–3 still check parts standalone.** Their results don't depend on the values passed, so inlining wouldn't change them.
+- **Value ranges groups parts with their parent,** the next definition that isn't a part. It checks that only the group references a part, that no part's address is taken, and that every part has a parent. Parts are analysed only inline.
+- **Stack effects, Max stack depth and Termination still check parts standalone.** Their results don't depend on the values passed, so inlining wouldn't change them.
 
 ### Declaration table (decl-table.md): decided
 - **One number syntax:** `$` hex, `#` decimal, no prefix decimal, a sign first (`-$80`, `+#127`). This matches the Forth 2012 standard. **HAL's hex literal is now `$1f`,** and `#` is reserved in HAL code, so `#` never means hex anywhere. Memory rules too: `@$2000+$10:..9`. The log stores the value, so no hash changes. Converted with `hal_dollar_convert.py`. HALforth's number reader accepts `#` and `+`.
-- **law1.hal keeps its own small counter** (items on each side of `--`, up to a lone `|`), so Law 1 can check the parser before anything depends on it. Its counts are cross-checked against the table.
+- **law1.hal keeps its own small counter** (items on each side of `--`, up to a lone `|`), so Stack effects can check the parser before anything depends on it. Its counts are cross-checked against the table.
 - **Part grouping is its own small library,** beside the parser: parent cells and the reference check.
 - **Principle, restated for the parser:** Forth's strength is small words that each do one thing and can each be checked, composed into larger ones. Not large words with many options.
 
 ### The declaration table, built (decl-table.md §9)
-- **`decl.fs` (Forthright) and `decl_table.py` (reference) build the same table, cell for cell,** checked on random, error and real programs. decl.fs passes Laws 1–4 itself.
-- **Tag keywords are registered with `KEYWORD`, saying what kind of argument the tag takes,** not which word reads it: calling through a stored address needs `X`, which can't be checked before Law 6.
+- **`decl.fs` (Forthright) and `decl_table.py` (reference) build the same table, cell for cell,** checked on random, error and real programs. decl.fs passes Stack effects, Max stack depth, Termination and Value ranges itself.
+- **Tag keywords are registered with `KEYWORD`, saying what kind of argument the tag takes,** not which word reads it: calling through a stored address needs `X`, which can't be checked before Typed execution tokens.
 - **Stricter than today's parsers:** `--` must be written apart (`a--b` is an error), and a declaration with no `--` is all tags, so a stray word there is an unknown tag. law1.hal keeps its own lenient counter.
-- **Every loop is a count-down,** the shape Law 3 proves; searches see every entry.
+- **Every loop is a count-down,** the shape Termination proves; searches see every entry.
 
 ### HAL literals: `$1f` and `#31`; too big is an error
 - **HAL now has decimal literals too,** for readability: `#31` alongside `$1f`. `#` means decimal everywhere, so it never means hex anywhere.
@@ -291,13 +291,13 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **The rule:** a value saved with `>r` is used and taken back inside the same branch, CASE arm or loop pass; the whole word takes back all it saved, before its end and before EXIT. ForthRight checks it and refuses a definition with `?rstack`, leaving it out of the dictionary. Before, these mistakes stopped the translator and ended the session.
 
 ### Part grouping, built (decl-table.md §10)
-- **`parts.fs` (Forthright) and `parts.py` (reference)** write one parent cell per definition and check that a part has a parent, is used only from its own group, and never has its address taken. They agree cell for cell, and the reference agrees with Law 4's current grouping.
-- **A malformed table is error 4, checked at run time:** a record address read back from memory must be a multiple of 4. The check is also what lets Law 4 accept the fetch.
+- **`parts.fs` (Forthright) and `parts.py` (reference)** write one parent cell per definition and check that a part has a parent, is used only from its own group, and never has its address taken. They agree cell for cell, and the reference agrees with Value ranges's current grouping.
+- **A malformed table is error 4, checked at run time:** a record address read back from memory must be a multiple of 4. The check is also what lets Value ranges accept the fetch.
 
 ### Step 2 complete: every checker reads the declaration table (decl-table.md §11)
-- **The Python Laws 1–4 and merkle read `decl_table.Decls`;** law2.fs reads decl.fs's table through shared reader words. law1.hal keeps its own counter, cross-checked against the table.
-- **Every law now refuses a malformed declaration,** naming the word. Before, Law 1 accepted anything it could count.
-- **A memory rule among the stack items is error 18** in the table, so the check isn't Law 4's alone.
+- **The Python Stack effects, Max stack depth, Termination and Value ranges and merkle read `decl_table.Decls`;** law2.fs reads decl.fs's table through shared reader words. law1.hal keeps its own counter, cross-checked against the table.
+- **Every law now refuses a malformed declaration,** naming the word. Before, Stack effects accepted anything it could count.
+- **A memory rule among the stack items is error 18** in the table, so the check isn't Value ranges's alone.
 
 ### Witnesses: first decisions (witnesses.md §7)
 - **Witnesses live in the source,** as declarations: a named word's contract, and a loop's invariant and measure right after `BEGIN` (`BEGIN ([ dec 1 ])` at least). A's rule is the tag `A:rule`.
@@ -330,13 +330,13 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **`FOR … NEXT` is ForthRight's own primitive structure,** not an expansion of WHILE. Its count is read-only (`r@` reads it, `r>` may not take it), so each pass carries the witness `dec 1`, true by construction.
 - **`BEGIN … UNTIL` and `BEGIN … WHILE … REPEAT` are removed.** All existing code was moved over: counted loops became `FOR`, and loops that read input became `BEGIN … WHILE … AGAIN`.
 - **Exits: any number of `WHILE`s in a loop pass,** in either kind of loop, with the pieces of the pass between them setting up each flag. At every `WHILE` the stack must be as it was at the top of the pass, with nothing extra left; a reason for leaving goes in a variable.
-- **Law 3's classes:** a word ends, or is `may-end` (it may run forever; if it returns, its effect is right), or `forever` (it never returns, checked). A `BEGIN` loop with no `WHILE` is tagged `forever`, and one with exits `may-end`. The tags spread to callers, which must declare one too.
+- **Termination's classes:** a word ends, or is `may-end` (it may run forever; if it returns, its effect is right), or `forever` (it never returns, checked). A `BEGIN` loop with no `WHILE` is tagged `forever`, and one with exits `may-end`. The tags spread to callers, which must declare one too.
 - **Faults:** stopping a control loop on a fault can also be done by calling a word that never returns, such as a reset.
 
 ### Step 3 built: witnesses (witnesses.md §9, 2026-11-28)
 - **A loop's witness goes right after `FOR` or `BEGIN`,** in the full form `([ ins -- outs | tags ])`, describing one pass as if it were a word. The `--` is needed, since without it a declaration is all tags. In a FOR the count isn't written; ForthRight adds it.
-- **Law 3 never searches:** a loop or recursion needs `dec N`, or the word is `may-end` or `forever`.
-- **Law 4 checks every word once,** from its declaration, or from any input if it has no rules. A loop is checked from its invariant, at entry and at every jump back. Only IF and CASE parts stay inline. The fixpoint, widening and "checked at use" are gone.
+- **Termination never searches:** a loop or recursion needs `dec N`, or the word is `may-end` or `forever`.
+- **Value ranges checks every word once,** from its declaration, or from any input if it has no rules. A loop is checked from its invariant, at entry and at every jump back. Only IF and CASE parts stay inline. The fixpoint, widening and "checked at use" are gone.
 - **A passes through a call when the callee's one check shows it leaves A alone,** computed like an output range, so most words need no `a:keep`. `a:keep` itself is now checked.
 - **`witness.py` holds the inference, untrusted.** It proposes lazily and weakest first: only for the word the checker refuses, `cell` before exact ranges. 21 witnesses in decl.fs, parts.fs and law2.fs, all `cell`.
 - **law1.hal uses literal variable addresses** (`$9018`, not `$18 vv`), as Forthright's VARIABLE already compiles. A helper checked once can't tell its caller which variable it returned (user's choice of three options).
@@ -350,19 +350,19 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **The goal is Bend's promise with a small trusted surface:** the programmer writes laws about program state, far simpler than the program ("can't enter the vault room without the vault key"), and code that could break one is refused. The functional code need not be proven correct; it can't produce a state a law forbids.
 - **User laws are Forthright words tagged `law`:** a short test returning a flag. The cells it reads are the state it guards. A law is checked at every store into a guarded cell, inductively, using the path's own tests; anything undecided is an obligation for the proof kernel.
 - **Order of kinds:** invariants, then transitions (old and new value at a store), then per-element laws over buffers.
-- **Liveness is out of scope,** but the design keeps room for a separate liveness proof library: law kinds are open tags, obligations are named by kind, certificates have open result slots, and Law 3's measures and the HAL semantics stay available to it.
-- **Required base laws:** Law 5 with per-word footprints, an interference law (memory shared with interrupt handlers or devices is declared; every read of it is fresh), and refusing `X` and the translator operations in checked code. A user law is only as strong as the weakest way around it. Law 6 leaves the base.
-- **Order:** step 4, Law 5 with footprints, the interference law, refusing unchecked code, user laws, then the proof kernel for what's left.
+- **Liveness is out of scope,** but the design keeps room for a separate liveness proof library: law kinds are open tags, obligations are named by kind, certificates have open result slots, and Termination's measures and the HAL semantics stay available to it.
+- **Required base laws:** Memory safety with per-word footprints, an interference law (memory shared with interrupt handlers or devices is declared; every read of it is fresh), and refusing `X` and the translator operations in checked code. A user law is only as strong as the weakest way around it. Typed execution tokens leaves the base.
+- **Order:** step 4, Memory safety with footprints, the interference law, refusing unchecked code, user laws, then the proof kernel for what's left.
 
 ### Red-team run 1: three bugs fixed (2026-12-03, issues #2–#4)
-- **Law 1: a word that never returns still takes inputs (#2).** Its effect records how many, its declaration must cover them, and every caller must supply them. Both Law 1 checkers fixed; this was a real hole, which Law 4 exposed by crashing.
-- **Law 4: starting values are claims (#3).** With the machine at hand, every declared start is read from memory and must be true. A declaration could claim a start on compiler memory, and Law 4 believed it.
+- **Stack effects: a word that never returns still takes inputs (#2).** Its effect records how many, its declaration must cover them, and every caller must supply them. Both Stack effects checkers fixed; this was a real hole, which Value ranges exposed by crashing.
+- **Value ranges: starting values are claims (#3).** With the machine at hand, every declared start is read from memory and must be true. A declaration could claim a start on compiler memory, and Value ranges believed it.
 - **Cross-check reporting (#4):** no checker bug. Both declaration tables refused the program (error 7, unknown tag); law1.hal deliberately doesn't validate declarations, since the table runs first. The tool now says so, and is about 400 times faster (its checkers are in the snapshot).
-- **The red-team setup earned its keep:** two genuine soundness holes in Laws 1 and 4, found in the first three episodes.
+- **The red-team setup earned its keep:** two genuine soundness holes in Stack effects and Value ranges, found in the first three episodes.
 
 ### Red-team run 2: `rec N`'s bound belongs in the declaration (2026-12-04, issue #5)
-- **The hole:** `rec N` limits recursion only for small enough inputs (Law 3 works out the limit, e.g. n ≤ 4 for `rec 5` on n−1). Law 4 checked that limit only at calls inside the program. Called from outside, `100 aa` recursed 100 deep, past Law 2's predicted peaks.
-- **The fix follows the witness rule that every word is safe from any input its declaration allows:** the limit must be the word's own input rule (`n:..4`), and Law 4 refuses a recursive word whose declaration allows more. Callers, the prompt included, are then checked against it like any input rule.
+- **The hole:** `rec N` limits recursion only for small enough inputs (Termination works out the limit, e.g. n ≤ 4 for `rec 5` on n−1). Value ranges checked that limit only at calls inside the program. Called from outside, `100 aa` recursed 100 deep, past Max stack depth's predicted peaks.
+- **The fix follows the witness rule that every word is safe from any input its declaration allows:** the limit must be the word's own input rule (`n:..4`), and Value ranges refuses a recursive word whose declaration allows more. Callers, the prompt included, are then checked against it like any input rule.
 - Found by the new `attack` on words that never return within half an hour of it shipping; the issue's diagnosis (a forever loop) was off, but the reproduction was exact.
 
 ### One definition of a blank (2026-12-04, issue #6)
@@ -372,7 +372,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 ### Future: unsafe words, marked as their own trust surface (noted, not designed)
 - **Idea, like `unsafe` in Rust:** a marked kind of word that the laws don't prove, such as code that uses `X`, raw hardware access, or anything a law can't decide yet.
 - **Kept distinct, never mixed in silently:** each one is a new trust surface. It's marked in its declaration and in its certificate, and it's listed wherever it's used. A word that calls one is no longer fully proven, and its certificate says so.
-- **To look into later:** how the mark propagates to callers, how a certificate names the unsafe words it depends on, and what an unsafe word must still satisfy (probably Laws 1–2 at least).
+- **To look into later:** how the mark propagates to callers, how a certificate names the unsafe words it depends on, and what an unsafe word must still satisfy (probably Stack effects and Max stack depth at least).
 
 ### Testing: quick and full
 - **`run_tests.py`** runs the unit tests, HALforth/B and the checkers on themselves, in under 3 minutes. **`run_tests.py full`** adds the cross-checks and soundness fuzzers, about 5 minutes more, for changes to a checker's analysis and at milestones.
@@ -385,19 +385,19 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Until then, opcodes stay,** so the remaining spelling changes don't change any hash.
 
 ### Red-team run 3: recursion is never excused, spans stay spans (2026-12-04, issues #7, #8)
-- **`may-end` and `forever` excuse a loop, not recursion.** A loop runs in fixed return-stack space; each recursive call takes another level. So recursion needs a proven measure (`dec N`) in every class, and `rec N` is then proven, never believed. Before this, `rec N` on an open-ended word was trusted by Law 2 and the program overflowed the return stack.
-- **Law 4 keeps declared memory as spans.** A starting value or rule over billions of cells crashed the checker with MemoryError when it listed each cell. Clashes, coverage and the memory check now work on whole spans, and the memory check stops at the end of memory.
+- **`may-end` and `forever` excuse a loop, not recursion.** A loop runs in fixed return-stack space; each recursive call takes another level. So recursion needs a proven measure (`dec N`) in every class, and `rec N` is then proven, never believed. Before this, `rec N` on an open-ended word was trusted by Max stack depth and the program overflowed the return stack.
+- **Value ranges keeps declared memory as spans.** A starting value or rule over billions of cells crashed the checker with MemoryError when it listed each cell. Clashes, coverage and the memory check now work on whole spans, and the memory check stops at the end of memory.
 - **Not changed:** the untrusted witness tool (`witness_ranges.py`) still lists cells one by one. A huge span can make it slow or crash it, but it can't make the checker accept anything.
 
 ### Stack arenas replace the heap (2026-12-12, stack-arenas-study.md)
 - **Arenas, not a heap library.** Each arena is a declared, fixed-capacity block of RAM holding one stack. No default size; no reliance on virtual memory.
 - **Switching moves the data-stack pointer,** through a set of switching words. Data moves between arenas through the return stack, which keeps the order of n items.
-- **Overflow is proven by Law 2.** Each arena gets a declared depth range, which the overflow proof needs for arenas that persist between calls.
+- **Overflow is proven by Max stack depth.** Each arena gets a declared depth range, which the overflow proof needs for arenas that persist between calls.
 - **Interrupt handlers switch to their own stack on entry.**
-- **Stale reads, in stages:** depth ranges come with the arenas, and underflow and constant-offset reads come with them. Computed indexes come after Law 5 footprints, and are refused until then unless the ranges alone prove them (§7).
+- **Stale reads, in stages:** depth ranges come with the arenas, and underflow and constant-offset reads come with them. Computed indexes come after Memory safety footprints, and are refused until then unless the ranges alone prove them (§7).
 - **Noted for later:** kernel/user separation without hardware: an operation whitelist, footprints, an exported call interface, and timer preemption (§9).
 - **Noted for later:** threads as data arena plus return arena, switched by `pause` (§8).
-- **User threads choose:** accept a preempting timer, or prove they reach `pause` within N steps. The proof is Law 2-shaped: before, between and after counts per word. A loop that pauses each pass needs no pass count, and other loops share the pass-count product with arena overflow (stack-arenas-study.md §9a).
+- **User threads choose:** accept a preempting timer, or prove they reach `pause` within N steps. The proof is Max stack depth-shaped: before, between and after counts per word. A loop that pauses each pass needs no pass count, and other loops share the pass-count product with arena overflow (stack-arenas-study.md §9a).
 
 ### Arena numbering; incremental compilation planned (2026-12-19)
 - **Arena 0 is the return stack, arena 1 the first data stack;** every other arena is a data stack. All twelve refinements in stack-arenas-study.md §10 are adopted.
@@ -410,10 +410,10 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Accepted costs:** no mutual recursion, untyped cells, no closures, and no parallelism beyond cooperative threads.
 
 ### Step 4 built: certificates cite what they rely on; the store file (2026-12-19, merkle.md §3–5)
-- **Certificates (format `CERT1`) cover Laws 1–4.** Each cites its declaration and witnesses (each claim with the law that checked it), its callees, the program-wide memory declarations when it rests on them, and the checker.
+- **Certificates (format `CERT1`) cover Stack effects, Max stack depth, Termination and Value ranges.** Each cites its declaration and witnesses (each claim with the law that checked it), its callees, the program-wide memory declarations when it rests on them, and the checker.
 - **Memory reliance is transitive:** a caller of a word that rests on memory rests on it too, because the callee's result can change while its hash doesn't. The random comparison caught the first version missing this.
 - **The store file** is sorted text, one certificate per line. The same program gives the same bytes. It's a cache, not evidence: the target re-checks on load, and a release build starts empty.
-- **Program-wide Law 4 checks** (rule coverage, starting values against memory, rec bounds) run on every build.
+- **Program-wide Value ranges checks** (rule coverage, starting values against memory, rec bounds) run on every build.
 
 ### The foundation grows only where a library can't do the job (2026-12-19)
 - **Principle:** every addition to the trusted foundation must be something a library cannot provide. The laws check what a library generates, so libraries never need trust.
@@ -432,7 +432,7 @@ Estimated per-CPU trusted code: dispatch loop + about 40 emitters + `key`/`emit`
 - **Caveats the kernel must carry:** arithmetic is modulo 2^32, so `n*n` equals the integer square only where Value ranges proves no overflow. A branch gives a piecewise function, and a loop needs induction on its `dec N` measure.
 - **Style guidance for Forthright programs:** a functional core and an imperative shell. Most words are pure, and few touch memory or devices.
 - **The proof kernel's shape fits Forth directly (noted 2026-12-19).** A Metamath proof is already an RPN program run on a stack machine: each step pushes a hypothesis, or applies a theorem that pops its hypotheses and pushes its conclusion. So the Functional correctness kernel can be a Forthright stack machine in which a theorem acts like a word, `( hypotheses -- conclusion )`. Its hard part is substitution and the distinct-variable conditions, not notation. Shunting-yard translates infix formulas to RPN. The reverse direction, from a word to the formula it computes, is symbolic execution, which the Termination checker already does on its symbolic stack.
-- **Substitution belongs in the proof kernel, written in Forthright, not in the foundation (2026-12-19).** It is pure symbol manipulation, so a library can do it. Written in Forthright, the kernel gets Laws 1–5's guarantees (memory-safe, terminating, bounded stacks), while code in the foundation would just be trusted. Metamath supplies substitutions in the proof itself, so checking is matching (no search), plus a disjointness test for distinct-variable conditions. The kernel is also a natural first real program for arenas: formulas live in arenas, linked by index.
+- **Substitution belongs in the proof kernel, written in Forthright, not in the foundation (2026-12-19).** It is pure symbol manipulation, so a library can do it. Written in Forthright, the kernel gets Stack effects, Max stack depth, Termination, Value ranges and Memory safety's guarantees (memory-safe, terminating, bounded stacks), while code in the foundation would just be trusted. Metamath supplies substitutions in the proof itself, so checking is matching (no search), plus a disjointness test for distinct-variable conditions. The kernel is also a natural first real program for arenas: formulas live in arenas, linked by index.
 - **Three preparations instead of a re-plan:**
   1. purity in certificates (empty footprint), coming with Memory safety;
   2. **obligations as structured terms** rather than English strings, starting with Memory safety, so that whatever a law leaves open can become a kernel goal unchanged;
@@ -468,9 +468,9 @@ What no library can supply is what the laws are able to *say*. Three abilities a
    - a stored length decides how much of a buffer is valid;
    - an index stays within a table's count.
 
-   The arena pointer rule is one such invariant, built in specially. Memory safety's obligation language (structured RPN terms) must allow multi-cell invariants in general, so that each case is a declared user law whose obligations Law 8 discharges, not another built-in special case.
-2. **Measures over data, for Termination.** Recursion over a term ends because the subterm is shorter: a measure computed from declared memory, not from a stack value. Law 3's witnesses must allow measures that are RPN expressions over declared regions, or the proof checker's own recursion can't be proven to end.
-3. **Structural induction in the proof kernel.** Loop declarations are already invariants, so folds are covered. Facts about RPN terms need induction over their structure as a kernel rule; that is a Law 8 decision.
+   The arena pointer rule is one such invariant, built in specially. Memory safety's obligation language (structured RPN terms) must allow multi-cell invariants in general, so that each case is a declared user law whose obligations Functional correctness discharges, not another built-in special case.
+2. **Measures over data, for Termination.** Recursion over a term ends because the subterm is shorter: a measure computed from declared memory, not from a stack value. Termination's witnesses must allow measures that are RPN expressions over declared regions, or the proof checker's own recursion can't be proven to end.
+3. **Structural induction in the proof kernel.** Loop declarations are already invariants, so folds are covered. Facts about RPN terms need induction over their structure as a kernel rule; that is a Functional correctness decision.
 
 None of the three adds run-time machinery; the trusted run-time surface stays the same.
 
@@ -493,7 +493,7 @@ None of the three adds run-time machinery; the trusted run-time surface stays th
   - calls and jumps are absolute (`lui` + `jalr`), so one patch routine serves literals, calls and both tail jumps;
   - no top-level execution: the seed compiles definitions, then runs the last one;
   - `(` skips to `)`, which skips declarations too.
-- **Retired from the instruction set (built):** `Sd` (depth: a debugging aid that arenas made meaningless), `Nd` (64/32 division) and `Lz` (count leading zeros). The last two have no instruction on small CPUs, so each port would have needed a routine and a proof. They are now Forthright words in `arith.fs` (branchless `clz`; restoring-division `um/mod`), checked by Laws 1–4 and proven once for every port. Their opcode numbers (43, 44, 47) are retired, never reused, and law1.hal refuses them.
+- **Retired from the instruction set (built):** `Sd` (depth: a debugging aid that arenas made meaningless), `Nd` (64/32 division) and `Lz` (count leading zeros). The last two have no instruction on small CPUs, so each port would have needed a routine and a proof. They are now Forthright words in `arith.fs` (branchless `clz`; restoring-division `um/mod`), checked by Stack effects, Max stack depth, Termination and Value ranges and proven once for every port. Their opcode numbers (43, 44, 47) are retired, never reused, and law1.hal refuses them.
 - **Decided, to be carried out with the HAL translator:** compiling leaves the instruction set. The `T` operations, `'` and `X`, `D … ;`, `[ ]` and `B … E` become stage-1 kernel words, and writing code space becomes a kernel privilege under Memory safety. Raw HAL keeps operations, prefixes, names, `:` `;`, `J`/`U`, the two literals, `(` comments and `{ }`.
 - **Literals, decided:** `$` + exactly 8 digits from `0–9 J–O` (the low nybble of each character is its value), and `#` + exactly 10 decimal digits. Both run in one loop, `value × base + digit`. The model refuses any other digit character; the seed doesn't check.
 - **Literal migration built (2026-12-19).** The model reads only the fixed-width forms, and all raw HAL was converted by `hal_literal_convert.py`: law1.hal, halforth.hal, the examples, and the raw-HAL strings in the tests and tools. That converter reads text the way the translator does, so comments, declarations and names are untouched. Forthright source and declarations keep ordinary numbers, since ForthRight and the checkers read those, not the seed.
@@ -525,22 +525,22 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-19: The QEMU batch driver
 
 - **Decision:** one native image runs a checker over a batch of cases. Before each case it restores HAL data memory from a pristine copy and resets the stacks, so every case starts from the translated state, exactly as after a fresh boot.
-- **Why the full reset:** it makes "fresh state" a guarantee rather than an assumption about what the checker writes. It costs about 90% of a Law 2 case, which is still about 1–2 ms under QEMU. It can be narrowed to a word's write footprint once Memory safety exists.
+- **Why the full reset:** it makes "fresh state" a guarantee rather than an assumption about what the checker writes. It costs about 90% of a Max stack depth case, which is still about 1–2 ms under QEMU. It can be narrowed to a word's write footprint once Memory safety exists.
 - **First user:** law2.fs. `native_law2.py` cross-checks it natively against the Python prototype on 20,000 programs per full run, against 600 in the model. The quick suite checks the driver and law2.fs natively in the RISC-V emulator.
-- **Found on the way:** law2.fs redefined decl.fs's `sr`, so every load of the Law 2 system printed `? sr` (renamed `self-rp`).
+- **Found on the way:** law2.fs redefined decl.fs's `sr`, so every load of the Max stack depth system printed `? sr` (renamed `self-rp`).
 
-## 2026-12-19: Law 3 in Forthright, on a term arena
+## 2026-12-19: Termination in Forthright, on a term arena
 
-- **Decision:** symbolic terms live in one append-only arena of postfix nodes (`tag a b`, operands are earlier nodes), with constants and operations interned. Terms are RPN with shared steps, and equality is one compare. Chosen over copied RPN sequences, which grow exponentially under `dup`, and presented as the meeting point of the two: optimizing RPN in an arena (lengths, hashes, references instead of copies, interning) ends at exactly this structure. Metamath's compressed proofs use the same form, so it serves Law 8 too.
+- **Decision:** symbolic terms live in one append-only arena of postfix nodes (`tag a b`, operands are earlier nodes), with constants and operations interned. Terms are RPN with shared steps, and equality is one compare. Chosen over copied RPN sequences, which grow exponentially under `dup`, and presented as the meeting point of the two: optimizing RPN in an arena (lengths, hashes, references instead of copies, interning) ends at exactly this structure. Metamath's compressed proofs use the same form, so it serves Functional correctness too.
 - **Process change (the user's question):** designs start from the list of operations a structure must serve and their frequency, and the representation is chosen from that, not from data-structure labels.
-- **law3.fs** cross-checks against term_check.py in the model (crosscheck_law3) and natively (native_law3); its own words pass Laws 1–4. Obligations are written as records (caller, callee, argument, limit).
+- **law3.fs** cross-checks against term_check.py in the model (crosscheck_law3) and natively (native_law3); its own words pass Stack effects, Max stack depth, Termination and Value ranges. Obligations are written as records (caller, callee, argument, limit).
 
-## 2026-12-19: Law 4 review; notation; no Python prototype
+## 2026-12-19: Value ranges review; notation; no Python prototype
 
-- **Law 3 and Law 4 become one walk over one term arena,** in Forthright: every node carries its known range; narrowing on each side of a U uses an undo trail; Law 3's decrease test becomes a lookup of the measure's lower bound; joins keep a node where every exit has it.
+- **Termination and Value ranges become one walk over one term arena,** in Forthright: every node carries its known range; narrowing on each side of a U uses an undo trail; Termination's decrease test becomes a lookup of the measure's lower bound; joins keep a node where every exit has it.
 - **Values become arcs** (lo..hi wrapping, plus alignment), the form the declaration table has always stored. Add, subtract and invert become exact mod 2³², signed compares can be decided, and the Rule class goes away.
 - **Inline parts are walked in place** (later step), replacing the memo and its key.
-- **No Python prototype for the new walker.** It is written directly in Forthright, which also tests the language. Its oracles: the soundness fuzzers that run programs in the model; range_check.py and term_check.py frozen as a regression oracle (whatever they accept, the new walker must accept); hand cases with known answers. Merkle, the witness tool and the red-team harness keep the frozen Python Law 4 until they are switched to the Forthright one.
+- **No Python prototype for the new walker.** It is written directly in Forthright, which also tests the language. Its oracles: the soundness fuzzers that run programs in the model; range_check.py and term_check.py frozen as a regression oracle (whatever they accept, the new walker must accept); hand cases with known answers. Merkle, the witness tool and the red-team harness keep the frozen Python Value ranges until they are switched to the Forthright one.
 - **Notation:** memory regions are `@first..last` (the old `@addr+len` is error 19); `dec` may name its input; `dec [ … ]` is reserved (error 20) for measure formulas. Value rules (`lo..hi`, signed bounds, `cell`, RANGE names) are sets, not formulas, and stay as they are.
 
 ## 2026-12-20: Walker design decisions; formulas, notation and the term store
@@ -548,20 +548,20 @@ Today the Python model plays the seed and the HAL translator.
 - **Walker:** memory values are nodes (a trailed map of known cells); facts from `and` (≠ 0) and `or` (= 0) for any values, with each operand's own facts; interning by hash with generation stamps and refresh on hit; nodes made after a mark die at release; inline-part frames as in walker-design §9.5.
 - **Formulas in declarations:** `[ … ]` in Forth names (input names, numbers, primitive operations; no stack shuffles), as an output's value `f:[ … ]`, a measure `dec [ … ]`, or a tag `where [ … ]`; `$addr @` reserved for Memory safety.
 - **Storage:** fixed-size records plus one term store of interned postfix nodes in the walker's own layout; an item or tag argument is a range or a formula's root (option C, over a token area or variable-length records).
-- **Formula use is substitution, so it comes with Law 8** (the kernel library). Until then the table stores formulas and the walker reports "needs Law 8".
+- **Formula use is substitution, so it comes with Functional correctness** (the kernel library). Until then the table stores formulas and the walker reports "needs Functional correctness".
 - **Why not look into callees:** each word is checked once against its declaration; callers see only the declaration. That keeps certificates incremental, cost linear, and loops free of fixpoints. Facts cross a call only through a declaration (later, an output formula).
 
 ## 2026-12-20: Formulas and the term store, built
 
 - decl_table.py and decl.fs parse `[ … ]` formulas into one interned term store and agree cell for cell (crosscheck_decl, with formulas generated); new errors 21–25, code 20 retired.
 - law1.hal (and its mirror) counts a formula as one item.
-- Every checker refuses formulas with a message naming Law 8 (term_check.py, law3.fs error 17, range_check.py): formula use is substitution, which comes with the proof kernel.
+- Every checker refuses formulas with a message naming Functional correctness (term_check.py, law3.fs error 17, range_check.py): formula use is substitution, which comes with the proof kernel.
 
 ## 2026-12-20: The walker core, built
 
-- walker.fs: Value ranges on nodes with ranges (hash interning, the trail, facts with `and`/`or`, back-narrowing, constants from single-value ranges), cross-checked against the frozen range_check.py by regression, soundness (model runs) and precision; natively too. Five kinds of correct code the old Law 4 refuses are now accepted. Its own words pass Laws 1–4.
+- walker.fs: Value ranges on nodes with ranges (hash interning, the trail, facts with `and`/`or`, back-narrowing, constants from single-value ranges), cross-checked against the frozen range_check.py by regression, soundness (model runs) and precision; natively too. Five kinds of correct code the old Value ranges refuses are now accepted. Its own words pass Stack effects, Max stack depth, Termination and Value ranges.
 - Two bugs found by the oracles: arcs.fs's join (sound, never precise: test_arcs now checks exactness), and swapped operands for u/mod (caught by a model run).
-- Next: Law 3 folded in, then memory, arenas, inline parts (walker-design §7).
+- Next: Termination folded in, then memory, arenas, inline parts (walker-design §7).
 
 ## 2026-12-20: Arc joins of unsigned ranges use the hull
 
@@ -572,10 +572,10 @@ Today the Python model plays the seed and the HAL translator.
 - Measured node bounds per word (at most 202 + 65 over every checker) against a fixed 4,096-node table. The walker now lays its tables out per program from one region: summaries by word count, nodes by the largest bound, a power-of-two hash, the trail in the rest; error 45 if it can't fit. Arena-backed tables and index-from-P access belong to Memory safety (that's where bounds on indexed access get checked).
 - Until memory rules are read (walker step 4), a fetch a memory rule may cover is refused with its own error (46).
 
-## 2026-12-20: Law 3 folded into the walker
+## 2026-12-20: Termination folded into the walker
 
 - The measure is checked on node structure at each jump back or self-call, using the ranges known on that path; dead passes don't count, so results are equal to law3.fs's or sharper. The shape of the word still decides whether a witness is needed.
-- Single-value ranges no longer turn nodes into constants; the value is read from the range, so operations stay visible to Law 3.
+- Single-value ranges no longer turn nodes into constants; the value is read from the range, so operations stay visible to Termination.
 - `rec N` by subtraction needs the input rule to bound the measure at `N 1 - c *` (error 47); call sites are then checked by the input rules. `dec N` beyond the inputs is error 4.
 - Next: memory rules in the walker (step 4).
 
@@ -625,6 +625,8 @@ Today the Python model plays the seed and the HAL translator.
 
 ## 2026-12-21: Concurrency is GALS: synchronous islands in a Kahn network
 
+*Superseded the same day by "One dataflow model replaces the free-running Kahn level" and "Paced and free threads" below; the crossings and island delays stand. Study §20 gives the final design.*
+
 - The top level is Kahn: blocking reads, no select. Synchronous islands are Kahn nodes, never the reverse.
 - Crossings are explicit per channel: `recv` or `sample` in; blocking send or latest-value mailbox out.
 - Island channels have a one-tick delay, so no causality check is needed and islands are deadlock-free by construction. This keeps the checker small, which matters most for safety-critical use.
@@ -655,7 +657,7 @@ Today the Python model plays the seed and the HAL translator.
 
 - An arena is memory plus a chain of counters, each private (moves both ways) or published (only grows). Stacks, frozen modules, rings, pools and pipelines are configurations of it.
 - A structure forgets for free when it writes only at the top and points only down. Threads branch only above frozen arenas.
-- The one-run checker will be stages of a ring over the emission log. Study §20.
+- The one-run checker will be stages over the emission log through a chain of counters; whether the log is a ring or a frozen per-module arena is open (architecture-review.md D3). Study §20.
 
 ## 2026-12-21: Interning tables forget by counter check; dictionary per module
 
@@ -670,7 +672,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: One dataflow model replaces the free-running Kahn level
 
 - Each iteration receives one message per input and sends one per output ("absent" allowed); every cycle contains a delay; each ring holds at least its initial messages + 1. This proves deadlock freedom (marked graphs).
-- Islands are the same network with a timer input. Free-running threads are a library. Study §20.
+- Islands are the same network with a timer input. Free-running threads are a library *(revised the same day: free threads are core, see "Paced and free threads")*. Study §20.
 
 ## 2026-12-21: Paced and free threads
 
@@ -693,24 +695,20 @@ Today the Python model plays the seed and the HAL translator.
 
 - A thread's kind belongs to its build; changing it is a hot swap. A production image may boot `main` paced with no console, which locks console access out structurally. Study §21.
 
-## 2026-12-21: Sane floats as the first-class reals
-
-- Sane floats: b-posits with a 2-bit regime, fixed fields, posit identities. Ordering is integer ordering, native and free.
-- Arithmetic is a checked portable library, replaceable by port-specific versions under rule 2. Literals are converted by Forthright. NaR is the failure default. Study §22.
-
 ## 2026-12-21: Sane floats are the first-class real numbers
 
-- 32-bit: sign 1, regime 2 (fixed), es 6, fraction 23. Order operations are integer operations; arithmetic is a checked portable library, replaceable by port-specific libraries under rule 2; literals converted by Forthright; NaR is the failure default. Study §22.
+- Sane floats: b-posits with a 2-bit regime, fixed fields, posit identities. 32-bit: sign 1, regime 2 (fixed), es 6, fraction 23. Order operations are integer operations; arithmetic is a checked portable library, replaceable by port-specific libraries under rule 2; literals converted by Forthright; NaR is the failure default. Study §22.
 
 ## 2026-12-21: 32-bit cells first and standard; a native 64-bit runtime later
 
 - Wide values are little-endian runs, low cell on top. 32-bit cells on every port, with 64-bit values native where available (option C).
 - A later 64-bit runtime may host 32-bit threads; width-specific checker parts are per-runtime libraries; hashes include cell width. Study §22.
 
-## 2026-12-21: Wide values by value up to two cells; Nh and UM* primitives; mod 2^64 in the checker
+## 2026-12-21: Wide values by value up to two cells; UM* is Nm; mod 2^64 in the checker
 
 - Up to two cells on the stack, larger by address; stack values never addressed.
-- `Nh` joins the HAL; `UM*` (exact widening multiply) is a primitive; the checker reasons mod 2⁶⁴ for wide values. Study §22.
+- `UM*` (exact widening multiply) is the existing HAL operation `Nm`, and `Nc` gives the carry; the checker reasons mod 2⁶⁴ for wide values. Study §22.
+- **Corrected the same day:** this entry first said `Nh` (high multiply) would join the HAL. `Nm` and `Nc` have been in the HAL since its early drafts, so nothing was added (architecture-review.md §1.1).
 
 ## 2026-12-21: Tags: declared, local, erased static types
 

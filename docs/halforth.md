@@ -39,15 +39,15 @@ HALforth is the **only hand-written HAL in the Forth system**. It's a deliberate
 | unread | a flag at `#70040`: when set, the next `word` gives back the token already in the buffer instead of reading a new one. It's how ForthRight peeks at the next token, used for the optional rule list after a VARIABLE or BUFFER: name. |
 | Built-in words | `:0 ;0 hal0: hal0-inline: immediate` are HAL words entered into the Forth dictionary at start-up. The start-up code reads their names straight from the input stream, so there's no string table. |
 
-**Size:** 64 words and about 1,580 characters of HAL, plus comments. That's comparable to the Law 1 checker.
+**Size:** 64 words and about 1,580 characters of HAL, plus comments. That's comparable to the Stack effects checker.
 
-**HALforth is untrusted, by design.** It uses `X`, which Law 1 can't check yet, so HALforth's own words aren't certified. That's fine: it's the compiler, and only its **output** is trusted, after checking.
+**HALforth is untrusted, by design.** It uses `X`, which Stack effects can't check yet, so HALforth's own words aren't certified. That's fine: it's the compiler, and only its **output** is trusted, after checking.
 
 ## 3. The primitives, `prims.fs`
 
 **Since 2026-11-24:** HALforth's own HAL is spelled with the prefix tables, and its word names are two characters (`vv`, `ww`, …; the old single lowercase names doubled). 9 new primitives: `depth um/mod rotl rotr clz w@ w! c@a+ c!a+`.
 
-There are 35 primitives, one per HAL operation, named as in standard Forth: `dup drop swap over nip >r r> r@ + - * um* um+ u/mod and or xor invert lshift rshift arshift = u< < select @ ! c@ c! >a a> @a+ !a+ key emit`. Each has a stack comment, so **each primitive's declaration is itself checked by Law 1**: the callable copy has to match it.
+There are 35 primitives, one per HAL operation, named as in standard Forth: `dup drop swap over nip >r r> r@ + - * um* um+ u/mod and or xor invert lshift rshift arshift = u< < select @ ! c@ c! >a a> @a+ !a+ key emit`. Each has a stack comment, so **each primitive's declaration is itself checked by Stack effects**: the callable copy has to match it.
 
 ## 4. Results
 
@@ -59,9 +59,9 @@ The tests cover:
 - an **immediate word** that compiles a literal into the word being defined.
 
 **Laws on compiled Forth:**
-- **Laws 1–3:** for example `:0 hyp2 ( a b c -- f ) >r sumsq r> sq = ;0`, where `3 4 5 hyp2` gives true. All 48 compiled Forth words pass Laws 1–3, primitives included (35 at first, 44 since the new HAL operations), and every effect matches its declaration. All get certificates.
+- **Stack effects, Max stack depth and Termination:** for example `:0 hyp2 ( a b c -- f ) >r sumsq r> sq = ;0`, where `3 4 5 hyp2` gives true. All 48 compiled Forth words pass Stack effects, Max stack depth and Termination, primitives included (35 at first, 44 since the new HAL operations), and every effect matches its declaration. All get certificates.
 - **A wrong stack comment is caught**, with the Forth name: `sq: declared ( 1 -- 2 ) but body does ( 1 -- 1 )`.
-- **The HAL-written Law 1 checker agrees with the Python one on every compiled Forth word.** That's the first time the HAL checker has checked code produced by a compiler.
+- **The HAL-written Stack effects checker agrees with the Python one on every compiled Forth word.** That's the first time the HAL checker has checked code produced by a compiler.
 
 ## 5. Next: ForthRight
 

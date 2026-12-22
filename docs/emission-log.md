@@ -49,7 +49,7 @@ The cost to the trusted translator is small. It appends cells it already knows a
 | Check | Result |
 |---|---|
 | Words rebuilt from the log (ops, names, comments) are identical to code space | 2,641 / 2,641 |
-| Laws 1, 2 and 3 give identical results, or identical error messages, from the log and from code space | 2,641 / 2,641, for every law |
+| Stack effects, Max stack depth and Termination give identical results, or identical error messages, from the log and from code space | 2,641 / 2,641, for every law |
 | `seeHAL` text of the log, translated again, reproduces the same log | 626 / 626 eligible programs (no scopes, no `D` words, no `[ ]`, no shadowing) |
 
 The Python checkers were reorganised to take the shared program view. Every earlier test and fuzz count came out exactly the same afterwards, so the reorganisation changed nothing.
@@ -70,4 +70,4 @@ In this example the first `rz` was a scope helper, later shadowed by a new `rz`,
 ## 5. Next
 
 - **Port `law1.hal` to read the log in place of source text.** It loses its literal and comment modes. It gains scopes, `D` words and tick for free. Its new job is parsing declarations from NOTE cells.
-- **`seeHAL` in HAL** is a natural small program to write once the HAL Law 1 checker has been ported, since both walk the same cells.
+- **`seeHAL` in HAL** is a natural small program to write once the HAL Stack effects checker has been ported, since both walk the same cells.

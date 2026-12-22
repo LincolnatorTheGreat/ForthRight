@@ -1,6 +1,6 @@
 # Design Review: Against "Minimal Base, Comfort Built On It"
 
-> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. `hal_prefix_convert.py` converts old text exactly, and hal-underlayer-spec §5 has the full table.
+> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
 **The principle** (design-decisions.md, 2026-11-24): each layer provides the smallest base the more convenient forms can be built from, and users can build their own. HAL tail jumps → Forthright IF is the model case.
 
@@ -13,7 +13,7 @@
 **Bottom line.** Most of the system already fits. The misfits cluster in three places:
 1. **Comments do double duty as declarations.** The checker reads text that looks like a comment.
 2. **Dead or duplicated pieces in the HAL base:** `[ ]`, `,` and `$` are never used, and there are two heap pointers.
-3. **Two places where the trusted or base part grew features that could live a layer up:** "checked at use" inference inside the trusted Law 4 checker, and control structures hard-wired into ForthRight.
+3. **Two places where the trusted or base part grew features that could live a layer up:** "checked at use" inference inside the trusted Value ranges checker, and control structures hard-wired into ForthRight.
 
 Each item below is marked **keep**, **change** (recommended), or **decide** (your call).
 
@@ -84,7 +84,7 @@ Each item below is marked **keep**, **change** (recommended), or **decide** (you
 |---|---|---|
 | Laws on the compiled HAL, compiler untrusted | keep | The core idea. Small trusted surface. |
 | Obligations handed to later laws | keep | Nothing is silently assumed. |
-| **Law 4 "checked at use" inference inside the trusted checker** | **decide: recommend moving it up a layer** | Re-running callees on actual arguments and inferring loop invariants works well: law1.hal went from 30 errors to 2. But it **grew the trusted checker**. The project already has a better pattern: **untrusted tools propose, a small trusted checker verifies.** An inference tool, untrusted and outside the trusted core, could *write* the contracts, including for ForthRight's generated helpers. The trusted Law 4 would then check only declared contracts, which is smaller and simpler. A wrong inference can only cause a rejection, never a false pass. It's the same split as compiler vs laws. |
+| **Value ranges "checked at use" inference inside the trusted checker** | **decide: recommend moving it up a layer** | Re-running callees on actual arguments and inferring loop invariants works well: law1.hal went from 30 errors to 2. But it **grew the trusted checker**. The project already has a better pattern: **untrusted tools propose, a small trusted checker verifies.** An inference tool, untrusted and outside the trusted core, could *write* the contracts, including for ForthRight's generated helpers. The trusted Value ranges would then check only declared contracts, which is smaller and simpler. A wrong inference can only cause a rejection, never a false pass. It's the same split as compiler vs laws. |
 | Contract grammar by accretion (`rec:` `dec:` `a:keep` `u:..31` `a:cell` `@A+N:`) | **change** | One grammar inside `[ ]` (§1). Each law claims its keywords. |
 | Memory rules as fake words in the log | **change** | A program-wide declaration record (§1). This also helps Merkle: declarations get hashes of their own, and certificates can cite them. |
 | Law checkers written in Python | keep for now | Prototypes. Rewritten in HAL or Forthright and cross-checked, as law1.hal and law2.fs show. |
@@ -93,7 +93,7 @@ Each item below is marked **keep**, **change** (recommended), or **decide** (you
 
 1. **Declarations (§1):** drop HAL `[ ]` translation-time code, `[ … ]` becomes the declaration, `( )` becomes only a comment, plus a program-wide declaration record in the log. Then update the translator, model, log format, all three declaration parsers (Python, law1.hal, law2.fs), stages A and B, and the sources. This is mostly mechanical, with cross-checks to confirm nothing changed.
 2. **Remove `,` and DHERE,** and settle `$` and `~`. Small.
-3. **Move Law 4 inference out of the trusted checker** into an untrusted contract-writing tool.
+3. **Move Value ranges inference out of the trusted checker** into an untrusted contract-writing tool.
 4. **Restructure ForthRight's control structures as registered builders.** Do this before porting more checkers to Forthright, since every new Forthright program benefits.
 
 Items 1–2 change the HAL, so each port's proof list changes. Doing them now, before any real port exists, costs nothing in proofs. Later it would.

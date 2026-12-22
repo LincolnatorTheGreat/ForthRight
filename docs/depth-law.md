@@ -1,12 +1,12 @@
-# Law 2: Maximum Stack Depth (Draft 0)
+# Max stack depth (Draft 0)
 
 > **Declaration note (2026-11-24):** declarations are now typed (hal-underlayer-spec §4). Tags about a word go after a lone `|`. `rec:N` is now `rec N`, `dec:N` is `dec N`, and `forever` sits there too: `([ n -- n! | rec 13 ])`. Rules sit on the items: `([ x u:..31 -- y ])`. Older examples below may use the earlier form.
 
-> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. `hal_prefix_convert.py` converts old text exactly, and hal-underlayer-spec §5 has the full table.
+> **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
-**The law.** For every word, the checker computes a fixed upper bound on how far each stack can rise above its height at entry while the word runs, including everything the word calls. Compare those bounds with the stack sizes. If they fit, **neither stack can overflow.** Law 1 already rules out underflow, so together the two laws say the stacks are always safe.
+**The law.** For every word, the checker computes a fixed upper bound on how far each stack can rise above its height at entry while the word runs, including everything the word calls. Compare those bounds with the stack sizes. If they fit, **neither stack can overflow.** Stack effects already rules out underflow, so together the two laws say the stacks are always safe.
 
-The executable version is `depth_check.py`, with tests in `test_depth_check.py` and a cross-check against the HAL model in `fuzz_depth_check.py`. It builds on Law 1, which is run first, because it needs each word's `( in -- out )` effect.
+The executable version is `depth_check.py`, with tests in `test_depth_check.py` and a cross-check against the HAL model in `fuzz_depth_check.py`. It builds on Stack effects, which is run first, because it needs each word's `( in -- out )` effect.
 
 ---
 
@@ -21,7 +21,7 @@ Stack heights at entry already include the word's inputs, so P measures only wha
 
 ## 2. Rules while scanning a word
 
-`d` and `r` are the current heights relative to entry, as in Law 1.
+`d` and `r` are the current heights relative to entry, as in Stack effects.
 
 | Construct | Effect on the peaks |
 |---|---|
@@ -29,7 +29,7 @@ Stack heights at entry already include the word's inputs, so P measures only wha
 | `{` / `}` | r goes up or down by 1. Rp ≥ r. |
 | call word c | P ≥ d + P(c). Rp ≥ r + 1 + Rp(c), where the 1 is the return-address cell. |
 | `Jc`, `Uc` (another word) | P ≥ d + P(c). Rp ≥ Rp(c). There's no extra cell, and r = 0 is guaranteed here by the translator's `{ }` check. |
-| self tail-jump (loop) | nothing extra. Law 1 ensures each pass starts at the same heights, so **one pass sets the peak, no matter how many passes run.** |
+| self tail-jump (loop) | nothing extra. Stack effects ensures each pass starts at the same heights, so **one pass sets the peak, no matter how many passes run.** |
 | self call (true recursion) | needs a **recursion bound** (§3) |
 
 **Why every peak is finite.** A word can only reach earlier words or itself, so the call structure has no cycles except self-loops. Tail self-loops add nothing, so the only way to get an unbounded peak is unbounded recursion, and that requires a declared bound.
@@ -73,7 +73,7 @@ Test: factorial declared `rec:100000` is flagged as not fitting the return stack
 - **Cross-check against the model:** 3,000 random programs, each with a helper word, calls and conditional exits.
   - **2,180 accepted programs:** the measured peaks never exceeded the prediction.
   - **1,755 straight-line programs among those:** the prediction was exact, on both stacks.
-  - **The other 820** were rejected by Law 1, mostly for inconsistent paths.
+  - **The other 820** were rejected by Stack effects, mostly for inconsistent paths.
 - **Writing the tests caught two of my own wrong expectations.** The checker was right both times, and the model confirmed it.
 
 ## 6. Obligations on each CPU port
@@ -85,7 +85,7 @@ These numbers count only abstract stack cells, so each port must guarantee:
 
 ## 7. Known limits (Draft 0)
 
-1. **`X` is still rejected,** for the same reason as in Law 1. Typed execution tokens would fix both.
+1. **`X` is still rejected,** for the same reason as in Stack effects. Typed execution tokens would fix both.
 2. **`rec:N` is an unchecked assumption** until the termination / recursion-depth law exists.
 3. **For recursive words, the bound is safe but not tight** (§3).
-4. **Like Law 1, this checker is a Python prototype.** The real one will be written in HAL and cross-checked against this one.
+4. **Like Stack effects, this checker is a Python prototype.** The real one will be written in HAL and cross-checked against this one.
