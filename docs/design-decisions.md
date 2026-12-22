@@ -715,3 +715,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Tags: declared, local, erased static types
 
 - Tags on stack slots and region cells, checked per call against declarations, erased from the code. User-defined tags with explicit conversion. Tag variables with tag sets for generic words, one copy of code. Study §23.
+
+## 2026-12-21: Families are the one mechanism for code that differs by type
+
+- A family is a closed compile-time table indexed by tag; instantiating a generic word adds a named case. Cases added elsewhere are visible only in their module, so imports never change calls. Study §23.
