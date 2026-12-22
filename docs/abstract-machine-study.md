@@ -381,6 +381,7 @@ values: crc-tab ([ i -- v ])  $00000000 $77073096 ...  ;values
 - **Formulas:** a contract may include one (`[ x 3 * ]`), and then every installed word must compute it, so calls are exact again.
 - **Hashing:** callers depend on the contract's hash; swapping the installed word re-checks only the `IS`.
 - **One rule for all cells:** tables, defers and index-typed cells are all declarations of what a cell may hold, checked at every store and assumed at every load.
+- **How `X` is checked (decided 2026-12-21, architecture-review.md D5):** no new HAL operation. `X` is accepted when its operand's node is a load from a declared table region or a `defer:` cell, and refused otherwise. Recognition goes by how the value was made, not by the shape of the code.
 - **New declaration words:** `writes R` (a footprint) and `keeps L` (laws kept), both needed for laws on state anyway.
 
 **What a word's hash covers (preferred: rule 2).** Callers are checked against their callees' derived summaries, so a word's Merkle hash must cover exactly that summary:

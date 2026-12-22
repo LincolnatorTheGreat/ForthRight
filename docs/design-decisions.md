@@ -750,3 +750,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D4: the pause-step law is retired; `pause` is a scheduling hint
 
 - Ownership makes switching anywhere safe, so no law bounds steps between pauses. `pause` remains as a hint with no meaning of its own, for timerless ports and for running as an operating-system process. Supersedes stack-arenas-study §8–§9a's cooperative design.
+
+## 2026-12-21: D5: `X` is checked by its operand's node
+
+- No dedicated table or defer operations. `X` is accepted only when its operand is a load from a table region or a `defer:` cell. General, and adds nothing to the HAL; waits on regions in the one run.

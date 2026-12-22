@@ -173,7 +173,7 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 | **D2** | Two hashes per word: interface (summary) and code. **Decided 2026-12-21:** yes; callers reference callees' interface hashes; certificates keyed by code hash; image hash kept separately; pinning pins the interface hash by default, with an explicit form for exact code; summaries have a canonical form | §2.1 |
 | **D3** | How the log is stored. **Decided 2026-12-21: option (c), chosen per build:** keep (each module's log is a frozen arena, the stages' counters never wrap; `see` and re-check on load work) or stream (a ring released once the last stage passes, so memory stays bounded and the whole system can compile and check itself on a small microcontroller). Keep is the default; the build declares which, and its summary records it | §2.2 |
 | **D4** | Retire the pause-step law and cooperative `pause`. **Decided 2026-12-21:** the pause-step law is retired. `pause` stays as a scheduling hint: semantically a no-op, "a good place to switch", with no law attached; useful on ports without a timer and when running as a process under a conventional operating system | §2.4 |
-| **D5** | Table and `defer:` calls: the existing `X` in a recognised pattern, or a dedicated operation | §2.6 |
+| **D5** | Table and `defer:` calls. **Decided 2026-12-21: option (a),** no new operation: `X` is accepted when its operand's node is a load from a declared table region or a `defer:` cell, refused otherwise. Waits on regions in the one run (study §10 step 3) | §2.6 |
 | **D6** | Tags declare their representation range (`TAG meters ([ u32 ])`); `RANGE` stays an untagged set | §2.9 |
 | **D7** | `Nm` and friends: new low-on-top opcodes, or reorder in Forthright | §2.10 |
 | **D8** | The stated criterion for HAL operations | §2.12 |
@@ -186,7 +186,7 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 - how much of a callee's writes a summary records, at first;
 - where per-port scratch registers enter the proofs.
 
-**Running as an operating-system process (raised 2026-12-21, to explore after D5–D8):** the port block becomes the system-call layer, devices are file descriptors with an event loop as the latch, and token threading needs no executable memory, so it works even where writable code is forbidden (still far smaller and faster than Python). Leaning: Forthright threads spread over a few OS threads (option c).
+**Running as an operating-system process (raised 2026-12-21, to explore after D5–D8):** the port block becomes the system-call layer, devices are file descriptors with an event loop as the latch, and token threading needs no executable memory, so it works even where writable code is forbidden (still far smaller and faster than Python). Leaning: Forthright threads spread over a few OS threads (option c). Only instances that compile at run time (adding to the dictionary, loading modules, hot swap) need writable code; a prebuilt static binary carries its code in the executable's own code segment and runs anywhere, in any code form.
 
 **Still open from today:** a timing law (planned), clock division across islands (decided as two forms), the quire, 64-bit sane floats, and the module-hash detail for cell width.
 
