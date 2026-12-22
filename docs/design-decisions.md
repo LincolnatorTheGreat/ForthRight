@@ -701,3 +701,8 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Sane floats are the first-class real numbers
 
 - 32-bit: sign 1, regime 2 (fixed), es 6, fraction 23. Order operations are integer operations; arithmetic is a checked portable library, replaceable by port-specific libraries under rule 2; literals converted by Forthright; NaR is the failure default. Study §22.
+
+## 2026-12-21: 32-bit cells first and standard; a native 64-bit runtime later
+
+- Wide values are little-endian runs, low cell on top. 32-bit cells on every port, with 64-bit values native where available (option C).
+- A later 64-bit runtime may host 32-bit threads; width-specific checker parts are per-runtime libraries; hashes include cell width. Study §22.

@@ -560,6 +560,21 @@ This replaces the free-running Kahn level of items 1–4 above.
 
 **Proposed: a symmetric signed integer library.** `1…0` (`$80000000`) is its failure value. Its range is −(2³¹−1)…2³¹−1, so negation and absolute value never overflow; overflow produces `1…0`, failure propagates, and integer and float code share one failure test (both sort lowest under `Cs`). It cannot be a property of cells in general: `$80000000` is a valid unsigned number, mask and address (RAM starts there on this port), and HAL arithmetic stays modular.
 
+### Wide values and cell width (2026-12-21)
+
+**Decided:**
+- **Wide values are runs of cells, little-endian everywhere, with the low cell on top of the stack.** A spilled pair then sits in memory exactly as in a region. Forth's high-cell-on-top convention gives big-endian cell order in memory. Truncation is `nip`.
+- **The 32-bit implementation is the standard, and is developed first** (its home is safety-critical embedded controllers):
+  - a cell is 32 bits on every port, so proofs and module hashes are identical everywhere;
+  - a two-cell run is bit for bit a 64-bit little-endian word, so a `d:2` is a 64-bit number on every port, and 64-bit ports may substitute native implementations of the wide library under rule 2;
+  - HAL addresses are offsets from a per-context base, so each context sees up to 4 GB anywhere in a larger machine.
+- **A native 64-bit runtime may exist later,** for less constrained machines, with 64-bit cells. It can run 32-bit threads inside it, so 32-bit code ports to 64-bit machines unchanged.
+  - The width-specific parts of the checker (wraparound semantics, interval arithmetic) are libraries chosen per runtime; each runtime trusts its own.
+  - A module's hash includes its cell width: 32-bit modules run everywhere, 64-bit modules only on the 64-bit runtime.
+  - Messages between 32-bit and 64-bit threads cross for free: a run of two 32-bit cells is one 64-bit word.
+
+**Proposed, to confirm:** small widths on the stack by value and large ones in regions by address, stack values never addressed; the checker treats declared wide values as single numbers (library summaries proved at cell level, 64-bit intervals in Value ranges); `Nh` (unsigned high multiply) added to the HAL, carry via `<`, wide division in the library.
+
 ## 23. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
