@@ -108,6 +108,8 @@ The barrier is one address per arena, its top. There are three ways to reach pas
 
 ## 8. Threads and async (noted, not planned)
 
+> **Superseded (2026-12-21):** threads are now preemptive, made safe by ownership (abstract-machine-study §20). The pause-step law in §9a is retired; `pause` remains only as a scheduling hint (architecture-review.md D4).
+
 Arenas make cooperative multitasking straightforward, as classic Forth multitaskers did:
 
 - **A thread is a data arena plus a return arena,** together with its saved A register and W. A suspended thread is in the middle of a word, so its return addresses must be kept too.

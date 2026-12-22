@@ -746,3 +746,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D9: subroutine threading by default; inline per word; token threading in the seed
 
 - Default code is a call per HAL operation: smaller, readable back to HAL by lookup, and a simpler per-port proof (each routine once, plus one generic call step). Inline emission is explicit, per word, for performance-critical code. Token threading runs the HAL text directly through the character table. Same meaning, log and hashes for all three.
+
+## 2026-12-21: D4: the pause-step law is retired; `pause` is a scheduling hint
+
+- Ownership makes switching anywhere safe, so no law bounds steps between pauses. `pause` remains as a hint with no meaning of its own, for timerless ports and for running as an operating-system process. Supersedes stack-arenas-study §8–§9a's cooperative design.
