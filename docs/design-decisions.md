@@ -723,3 +723,8 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Variants are a library on families and tables
 
 - A closed, locally numbered set of kinds; the tag is data; dispatch is a table call through the family; range and completeness are checked. Study §23.
+
+## 2026-12-21: Exact arithmetic by default; hardware protection chosen per build
+
+- `+ - *` mean exact results, proved to fit; `+% -% *%` wrap, `UM*` widens, saturation is a library. Study §24.
+- PMP protection levels per build: none, unproved code only, or everything (against hardware faults). Study §21.

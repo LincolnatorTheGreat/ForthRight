@@ -546,7 +546,12 @@ This replaces the free-running Kahn level of items 1–4 above.
   - (C) the boot image chooses `main`'s first build, so a production image can start paced with no console at all.
   
   Going from free to paced requires the console's state to be frozen or dropped; a paced build never inherits unchecked state. Restart uses the same mechanism. **Locking out the console is a structural feature, useful for security.**
-- **Principle (proposed):** hardware protection is only for what proof does not cover. Code with a Memory safety proof may run anywhere, including machine mode; code without one runs in user mode under PMP.
+- **Hardware protection is chosen per build, by need** (decided 2026-12-21). Three levels, all through the explicit, port-specific PMP library:
+  1. **None:** everything runs in machine mode. For toys and code that is all proved.
+  2. **Unproved code only:** proved code may run in machine mode and call the kernel like any word; unproved code (free threads with weaker libraries, M-level code) runs in user mode under PMP.
+  3. **Everything, as defence in depth against random hardware faults** (a space probe recovering from a bit flip): proved code runs under PMP too, so a flipped bit that sends a thread writing wildly is stopped by hardware. The proved ownership spans give the exact regions to load, at no extra work.
+  
+  A build's summary records its level, so a certificate states what protection it was built for. A level may also be set per thread where a port allows.
 
 ## 22. Numbers (2026-12-21)
 
@@ -592,7 +597,15 @@ Every word already has a declaration, so type checking is local: at each call, c
 
 6. **Variants (tagged unions) are a library** on families and tables. A variant set is a closed list of kinds numbered 0…n−1 in declared order (`variant: shape  circle square rect ;variant`); a value carries its kind as a tag cell, then its fields. Dispatch fetches the tag and calls through the family's table, the same table used at compile time when tags are known. The checker proves the tag is below n (so the table call is in range) and that the family has a case for every kind. The library adds `variant:`, constructors and the field layout; data from outside becomes a variant only through a parsing word that returns a flag.
 
-## 24. Open questions
+## 24. Exact arithmetic by default (2026-12-21)
+
+- **`+`, `-` and `*` mean the exact result.** They compile to exactly the HAL operations (`+`, `-`, `N*`), with no run-time check; Value ranges must prove the result fits the result's tag. If it can't, the program is rejected, with the choices named: wrap on purpose, widen, or add a range precondition.
+- **Wrapping is explicit:** `+%`, `-%`, `*%` (hashes, random number generators, cryptography).
+- **Widening is explicit:** `UM*` (exact, 32×32 → 64).
+- **Saturating forms** are a library.
+- Compared with other languages: C leaves signed overflow undefined, Rust checks only in debug builds and wraps in release, Zig and Swift check at run time. Here no unintended overflow happens in any build, at zero run-time cost, because the proof replaces the check. The cost is friction where Value ranges is not precise enough.
+
+## 25. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
