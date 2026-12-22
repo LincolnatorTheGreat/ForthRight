@@ -42,6 +42,8 @@ Every cell is 32 bits. The top 4 bits are the kind, and the low 28 bits are the 
 
 The cost to the trusted translator is small. It appends cells it already knows at each emission, and copies comment bytes without parsing them. **Declarations are parsed by the checkers, not the translator**, which keeps the trusted part small.
 
+**Declared as a variant (decided 2026-12-22, checker-review.md P4).** The kinds above form a variant whose tag is packed into the top 4 bits of an item's first cell, with each kind's length declared once (1 cell; 2 for LIT; 1 + ⌈n/4⌉ for NOTE). Every reader of the log is a family over that variant, instantiated from one generic `walk-log`, so a new kind can't be silently skipped by any reader.
+
 ## 3. Faithfulness tests
 
 3,000 random programs, of which 2,641 translated successfully. They mixed definitions with and without stack comments, `B … E` scopes with shadowing, `D`-built words, `'c`, `[ … C ]`, calls, `J`/`U`, and `{ }`.

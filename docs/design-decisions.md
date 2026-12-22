@@ -802,3 +802,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Checker bookkeeping cut
 
 - No whole-program layout pass (incompatible with streaming); per-word arenas and interning tables. No generation stamps. One log reader. Test driver out of the trusted build. checker-review.md P4.
+
+## 2026-12-22: The log is a variant; its readers are families
+
+- Packed 4-bit tag, item lengths declared once. Each reader is a family instantiated from one `walk-log`, with exhaustiveness checked; a group reader on top serves checking and streamed release. `CASE` dispatch until D5's regions exist. checker-review.md P4.
