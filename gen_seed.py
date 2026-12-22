@@ -10,7 +10,7 @@ this script.
 from rv32 import assemble
 from rv_emit import EMIT
 from hal_model import OPCODES, RETIRED, SIMPLE
-from gen_tr import CALLED, EXTRA, lines_for, words
+from gen_tr import CALLED, EXTRA, ROUTINED, inline_lines, lines_for, routine_lines, words
 
 CODE = 0x80000000
 MEMB = 0x80100000            # HAL memory: HAL address a is machine MEMB + a
@@ -114,9 +114,9 @@ t_lit:
     jal x1, read_hex
     jal x1, emit_lit
     j loop
-t_semi:
+t_semi:                         # the return entry: a jump to its routine, through op
     lw x11, 44(x26)
-    jal x1, tmpl
+    jal x1, op
     j loop
 t_tick:
     jal x1, getc
@@ -309,7 +309,36 @@ hx_out:
     jalr x0, 0(x15)
 
 # -- the port's routines, called by HAL code like any word: ( W in x4, PSP x3 ) --
-p_lit:                          # ( n a -- ) fill n into the lui at machine a and the addi after it
+r_ret:                          # a word's return: pop x1, go there
+    lw x1, 0(x2)
+    addi x2, x2, 4
+    jalr x0, 0(x1)
+r_lit:                          # a literal: push the cell after the call, return past it
+    addi x3, x3, -4
+    sw x4, 0(x3)
+    lw x4, 0(x1)
+    addi x1, x1, 4
+    jalr x0, 0(x1)
+p_lit:                          # ( n a -- ) at machine a, a call to r_lit and its cell, or (inline) a lui and addi
+    lw x14, 0(x4)
+    andi x14, x14, 127
+    addi x15, x0, 55
+    beq x14, x15, p_lit_lui
+    lw x11, 0(x3)
+    sw x11, 4(x4)
+    auipc x12, 0                # r_lit: 11 instructions back
+    addi x12, x12, -44
+    sw x12, 0(x3)
+    mv x31, x1
+    jal x1, p_jump
+    bne x4, x0, p_lit_far
+    lw x4, 0(x3)
+    addi x3, x3, 4
+    jalr x0, 0(x31)
+p_lit_far:                      # out of the call's reach: stop, code 38
+    li x4, 38
+    jal x1, p_stop
+p_lit_lui:                      # the inline form: n into the lui and the addi after it
     lw x11, 0(x3)
     lui x13, 1
     addi x13, x13, -2048
@@ -400,11 +429,13 @@ def lines_with_labels(text):
 
 def seed_code():
     """-> list of (word, text for its comment) and the labels."""
-    code, labels = assemble(SEED, CODE)
+    src = SEED + '\n# -- the operations as routines: subroutine threading (D9) --\n' + '\n'.join(
+        'r_%s:\n    ' % op + '\n    '.join(routine_lines(op)) for op in ROUTINED) + '\n'
+    code, labels = assemble(src, CODE)
     words_ = [int.from_bytes(code[i:i + 4], 'little') for i in range(0, len(code), 4)]
     notes, pending = [], []
     from rv32 import expand
-    for lab, ins, com in lines_with_labels(SEED):
+    for lab, ins, com in lines_with_labels(src):
         if lab: pending.append(lab + ':')
         if ins:
             for k, sub in enumerate(expand(ins)):
@@ -446,19 +477,23 @@ def hexfile():
     ops = [(k, op) for k, op in enumerate(OPCODES) if op not in RETIRED] + EXTRA
     from rv32 import expand
     at, entry = ENT, {}
-    ent_lines = ['', '# the entries: opcode, kind (0 plain, 2 a call), the call\'s target, word count, words']
+    ent_lines = ['', '# the entries: opcode, kind (0 plain, 2 a call), the call\'s target, word count, words,',
+                 '# then the inline form: its word count (0 none: the same words), its words']
     for k, op in ops:
         ls = lines_for(op)
         ws = words(ls)
         ins = [x for l in ls for x in expand(l)]
         assert len(ins) == len(ws), (op, ins)
-        kind = 2 if op in CALLED else 0
-        target = labels['p_emit'] if op == 'emitc' else 0
+        kind = 2 if op in CALLED or op in ROUTINED or op == 'ret' else 0
+        target = labels['p_emit'] if op == 'emitc' else labels['r_' + op] if op in ROUTINED or op == 'ret' else 0
         entry[op] = at - MEMB
         ent_lines += ['@%08x  # %s' % (at, op), '%08x  # opcode' % k, '%08x  # kind' % kind,
                       '%08x  # target' % target, '%08x  # words' % len(ws)]
         ent_lines += ['%08x  # %s' % (w, x) for w, x in zip(ws, ins)]
-        at += 16 + 4 * len(ws)
+        il = inline_lines(op)
+        iw, ii = words(il), [x for l in il for x in expand(l)]
+        ent_lines += ['%08x  # inline: words' % len(iw)] + ['%08x  # inline: %s' % (w, x) for w, x in zip(iw, ii)]
+        at += 20 + 4 * len(ws) + 4 * len(iw)
     assert at <= PORT, 'the entries run into the port block'
     # the character table and the prefix tables: HAL's spelling, here, per CPU
     ids = sorted({k[0] for k in SIMPLE if len(k) == 2})

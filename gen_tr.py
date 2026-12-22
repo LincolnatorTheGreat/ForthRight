@@ -18,9 +18,31 @@ CALLED = ['key', 'emitc', 'comma', 'sysvars', 'defn', 'complit', 'compref', 'com
 EXTRA = [(56, 'lit'), (58, 'call'), (59, 'tj'), (60, 'tjz'), (61, 'ret'), (62, 'entry')]
 
 
+# Subroutine threading (2026-12-22, D9): every simple operation is a routine in the
+# seed, and its entry is a call to it. Not exec: X calls through x1 itself, so as a
+# routine it would lose its own return address; it stays inline.
+from hal_model import SIMPLE as _SIMPLE
+ROUTINED = sorted(set(_SIMPLE.values()) - set(CALLED) - {'exec'})
+# A literal is a call to the seed's r_lit and the value after it: r_lit pushes the
+# cell at its return address and returns past it.
+
+
 def lines_for(op):
-    if op in CALLED or op == 'call': return ['jal x1, 0']
+    if op in CALLED or op == 'call' or op in ROUTINED: return ['jal x1, 0']
+    if op == 'lit': return ['jal x1, 0', '.word 0']   # a call to r_lit, then the value
+    if op == 'ret': return ['jal x0, 0']             # a jump to r_ret, shared by every word
     return [l.format(n=0, t=0) for l in EMIT[op]]
+
+
+def inline_lines(op):
+    """An operation's inline form, where it differs from its entry's words: [] if none."""
+    if op in ROUTINED or op in ('lit', 'ret'): return [l.format(n=0, t=0) for l in EMIT[op]]
+    return []
+
+
+def routine_lines(op):
+    """An operation's routine: its template, then a return through x1."""
+    return [l.format(n=0, t=0) for l in EMIT[op]] + ['jalr x0, 0(x1)']
 
 
 def words(lines):

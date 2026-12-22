@@ -29,6 +29,8 @@ TR = os.path.join(HERE, 'tr.hal')
 TR_AT = 0x80300000
 INPUT_AT = 0x80200000
 TR_CODE = 0x80040000          # where the seed puts the translator
+from gen_seed import seed_code as _seed_code
+R_LIT_AT = _seed_code()[1]['r_lit']   # the seed's literal routine
 CODE_END = 0x800F0000         # where the scratch area starts
 EOT = b'\x04'
 
@@ -47,6 +49,7 @@ CODES = [
     (r'\] without \[', 22), (r'emission log full', 24),
     (r'W inside a source definition', 30), (r'W must come right after D', 31),
     (r'with no definition open', 32), (r'Z kind must be', 33), (r'cannot compile', 35),
+    (r'\^ only outside a definition', 39),
 ]
 
 
@@ -183,6 +186,10 @@ def fixed_point():
             va = ((wa[i] & 0xFFFFF000) + ((wa[i + 1] >> 20) - ((wa[i + 1] >> 31) << 12))) & 0xFFFFFFFF
             vb = ((wb[i] & 0xFFFFF000) + ((wb[i + 1] >> 20) - ((wb[i + 1] >> 31) << 12))) & 0xFFFFFFFF
             if TR_CODE <= va < base and (vb - va) & 0xFFFFFFFF == delta: i += 2; continue
+        # a literal's value after its call to r_lit: a code address, moved by delta
+        if i > 0 and (wa[i - 1] & 0x7F) == 0x6F and _jal(wa[i - 1], TR_CODE + 4 * i - 4) == R_LIT_AT \
+                and TR_CODE <= wa[i] < base and (wb[i] - wa[i]) & 0xFFFFFFFF == delta:
+            i += 1; continue
         # a jal to a routine outside the moved code (the port's): the same target
         if (wa[i] & 0x7F) == 0x6F and (wb[i] & 0x7F) == 0x6F and _jal(wa[i], TR_CODE + 4 * i) == _jal(wb[i], base + 4 * i) \
                 and not TR_CODE <= _jal(wa[i], TR_CODE + 4 * i) < base:

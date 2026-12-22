@@ -366,6 +366,12 @@ class HAL:
     def t_cjump(self):
         a = self.target_char('U'); self.check_rbal('U'); self.emit(('tjz', a))
 
+    def t_inline(self):
+        # ^: the next definition is emitted inline (D9). A code form only: the log,
+        # data and meaning are the same, so the model does nothing but check its place.
+        if self.defining or self.rtdef:
+            raise TranslateError('^ only outside a definition')
+
     def t_tick(self):
         self.emit(('addr', self.target_char("'")))
 
@@ -575,7 +581,7 @@ class HAL:
         if not (self.rtdef or self.defining): raise SpecViolation('` with no definition open')
         first = self.cc_pending
         if first is None:
-            if c in ":'$#([]BEJU": raise SpecViolation('` cannot compile %r' % c)
+            if c in ":'$#([]BEJU^": raise SpecViolation('` cannot compile %r' % c)
             if c in op_prefixes() or c in NAME_PREFIXES:
                 self.cc_pending = c; return
         self.cc_pending = None
@@ -629,7 +635,7 @@ def op_prefixes():
 TRANSLATION = {
     '$': HAL.t_literal, '#': HAL.t_short, ';': HAL.t_semi, "'": HAL.t_tick,
     'J': HAL.t_jump, 'U': HAL.t_cjump,
-    '[': HAL.t_lbrack, ']': HAL.t_rbrack,
+    '[': HAL.t_lbrack, ']': HAL.t_rbrack, '^': HAL.t_inline,
 }
 NAME2CHAR = {v: k for k, v in SIMPLE.items()}      # op -> its spelling
 

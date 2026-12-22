@@ -13,7 +13,7 @@ That the seed translates tr.hal into a translator equal to the one tr.hal
 makes of itself is test_tr_native.py's fixed point."""
 import os, re, shutil, subprocess, tempfile
 import tr_native as T
-from gen_tr import CALLED, EXTRA, lines_for, words
+from gen_tr import CALLED, EXTRA, ROUTINED, inline_lines, lines_for, routine_lines, words
 from hal_model import OPCODES, RETIRED, SIMPLE
 
 lines = open(T.SEED).read().splitlines()
@@ -67,8 +67,14 @@ def check_entry(e, op):
     code, kind, target, n = (mem[a + 4 * i] for i in range(4))
     ws = words(lines_for(op))
     assert n == len(ws) and [mem[a + 16 + 4 * i] for i in range(n)] == ws, ('template', op)
-    assert kind == (2 if op in CALLED else 0), ('kind', op)
-    assert target == (labels_at['p_emit'] if op == 'emitc' else 0), ('target', op)
+    assert kind == (2 if op in CALLED or op in ROUTINED or op == 'ret' else 0), ('kind', op)
+    assert target == (labels_at['p_emit'] if op == 'emitc' else
+                      labels_at['r_' + op] if op in ROUTINED or op == 'ret' else 0), ('target', op)
+    iw = words(inline_lines(op))                  # the inline form, after the words
+    assert [mem[a + 16 + 4 * n + 4 * i] for i in range(len(iw) + 1)] == [len(iw)] + iw, ('inline', op)
+    if op in ROUTINED:                            # the routine: its template, then a return
+        rw = words(routine_lines(op))
+        assert [mem[target + 4 * i] for i in range(len(rw))] == rw, ('routine', op)
     if op in OPCODES: assert code == OPCODES.index(op), ('opcode', op)
 
 

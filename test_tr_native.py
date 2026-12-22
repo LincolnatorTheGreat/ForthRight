@@ -11,15 +11,26 @@ if not rvc.available():
 OK = ['', '$00000005 $00000007 +', ':aa ([ a -- b ]) $00000001 + ; $00000002 aa', ':aa ;  ( c ) :bb ([ x -- ]) _ ;',
       '#0L #1N N*', ':aa ([ n -- n ]) " Uaa $00000001 - Jaa ;', ':aa $00000001 ; :bb aa ; :aa $00000002 ; bb aa', ':B $00000003 ; :E B B + ; E', ':aa { " } _ ;', '([ range xx 0..5 ]) :aa ;', ':ab [ $00000001 Tl ] ;',
       'Td $00000005 Tl $0000003K Th X', '$0000000J $00000001 L<',
-      ":aa ; :bb [ 'aa $00000003 Tr ] ;", ':aa ; :bb [ $00000061 Th $00000061 Th ] ;', ':aa Sn Sx Lr C? ;', ':bb #01 Sp ; :cc #09 { bb } _ ; cc']
+      ":aa ; :bb [ 'aa $00000003 Tr ] ;", ':aa ; :bb [ $00000061 Th $00000061 Th ] ;', ':aa Sn Sx Lr C? ;', ':bb #01 Sp ; :cc #09 { bb } _ ; cc',
+      '^:aa ([ a -- b ]) $00000001 + #05 % _ ; $00000002 aa', '^ ^ :aa ; :bb ; aa bb', "^:aa ; :bb [ 'aa $00000000 Tr $00000003 Tl ] ; bb"]
 ERR = [':aa', ':aa ; :bb [ Td _ ] ;', 'B :aa ;', ':aa ( x ) ([ a ]) ;', ';', ':aa : ;', ':aa [ ; ] ;', 'Sq', '}', ':aa } ;', 'zz', 'a',
        '$0000001', '$0000001x', '#9x', '#9', ':aa :bb', ':( ;', ':aa ([ x ) ;', ':aa { ;', ':aa Jzq ;', '[', ']',
-       'E', ':aa { Jaa ;', '$00000001 Tl', ':aa [ $0000003J Th ] ;', ':aa [ Sr ] ;', 'Sr', ':a', 'aa ;']
+       'E', ':aa { Jaa ;', ':aa ^ ;', ':^ ;', ':aa [ $0000005N Th ] ;', '$00000001 Tl', ':aa [ $0000003J Th ] ;', ':aa [ Sr ] ;', 'Sr', ':a', 'aa ;']
 
 for t in OK + ERR:
     r = T.compare(t)
     assert r is None, (t, r)
     assert (T.model(t).err != 0) == (t in ERR), (t, 'the model changed?')
+
+# the code forms (D9): the same word, a call per operation, or inline with no calls
+def main_code(t):
+    n = T.translate(t)
+    rd = lambda a: int.from_bytes(n.mem[a:a + 4], 'little')
+    return [int.from_bytes(n.code[i - 0x80000000:i - 0x80000000 + 4], 'little') for i in range(rd(0xC0078), rd(0xC0008), 4)]
+word = ':aa ([ a -- b ]) $00000001 + #05 % _ ;'
+sub, inl = main_code(word), main_code('^' + word)
+calls = lambda ws: sum((w & 0x7F) == 0x6F for w in ws)
+assert calls(sub) == 6 and calls(inl) == 0, (calls(sub), calls(inl))
 
 sizes = []
 from build_cache import layered

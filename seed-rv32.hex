@@ -110,7 +110,7 @@ f09ff06f  # jal x0, loop
 0e0000ef  # jal x1, emit_lit
 efdff06f  # jal x0, loop
 02cd2583  # t_semi: lw x11, 44(x26)
-1f4000ef  # jal x1, tmpl
+09c000ef  # jal x1, op
 ef1ff06f  # jal x0, loop
 1c4000ef  # t_tick: jal x1, getc
 0dc000ef  # jal x1, name
@@ -148,7 +148,7 @@ ff9ff06f  # jal x0, d_stack
 0000006f  # d_hang: jal x0, d_hang
 00000237  # bad: lui x4, 0
 06320213  # addi x4, x4, 99
-28c000ef  # jal x1, p_stop
+2f4000ef  # jal x1, p_stop
 00008e13  # op: addi x28, x1, 0
 00058f13  # addi x30, x11, 0
 150000ef  # jal x1, tmpl
@@ -211,7 +211,7 @@ ffc18193  # addi x3, x3, -4
 ffc18193  # addi x3, x3, -4
 0041a023  # sw x4, 0(x3)
 ffca0213  # addi x4, x20, -4
-124000ef  # jal x1, p_jump
+18c000ef  # jal x1, p_jump
 ee021ce3  # bne x4, x0, bad
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
@@ -223,7 +223,7 @@ ffc18193  # addi x3, x3, -4
 ffc18193  # addi x3, x3, -4
 0041a023  # sw x4, 0(x3)
 ff8a0213  # addi x4, x20, -8
-0b4000ef  # jal x1, p_lit
+0d4000ef  # jal x1, p_lit
 000e8067  # jalr x0, 0(x29)
 00094503  # getc: lbu x10, 0(x18)
 00400593  # addi x11, x0, 4
@@ -268,7 +268,33 @@ fb9ff0ef  # jal x1, putc
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
 00078067  # jalr x0, 0(x15)
-0001a583  # p_lit: lw x11, 0(x3)
+00012083  # r_ret: lw x1, 0(x2)
+00410113  # addi x2, x2, 4
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_lit: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+0000a203  # lw x4, 0(x1)
+00408093  # addi x1, x1, 4
+00008067  # jalr x0, 0(x1)
+00022703  # p_lit: lw x14, 0(x4)
+07f77713  # andi x14, x14, 127
+03700793  # addi x15, x0, 55
+02f70e63  # beq x14, x15, p_lit_lui
+0001a583  # lw x11, 0(x3)
+00b22223  # sw x11, 4(x4)
+00000617  # auipc x12, 0 # r_lit: 11 instructions back
+fd460613  # addi x12, x12, -44
+00c1a023  # sw x12, 0(x3)
+00008f93  # addi x31, x1, 0
+060000ef  # jal x1, p_jump
+00021863  # bne x4, x0, p_lit_far
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+000f8067  # jalr x0, 0(x31)
+00000237  # p_lit_far: lui x4, 0
+02620213  # addi x4, x4, 38
+0b0000ef  # jal x1, p_stop
+0001a583  # p_lit_lui: lw x11, 0(x3)
 000016b7  # lui x13, 1
 80068693  # addi x13, x13, -2048
 00d58633  # add x12, x11, x13
@@ -334,24 +360,237 @@ ffc18193  # p_read: addi x3, x3, -4
 fe058ce3  # beq x11, x0, pr_wait
 00054203  # lbu x4, 0(x10)
 00008067  # jalr x0, 0(x1)
+0001a503  # r_add: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00450233  # add x4, x10, x4
+00008067  # jalr x0, 0(x1)
+004282b3  # r_adda: add x5, x5, x4
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_and: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00457233  # and x4, x10, x4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_ash: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+40455233  # sra x4, x10, x4
+00008067  # jalr x0, 0(x1)
+00920533  # r_cfetch: add x10, x4, x9
+00054203  # lbu x4, 0(x10)
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_cfetcha: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00928533  # add x10, x5, x9
+00054203  # lbu x4, 0(x10)
+00128293  # addi x5, x5, 1
+00008067  # jalr x0, 0(x1)
+00920533  # r_cstore: add x10, x4, x9
+0001a583  # lw x11, 0(x3)
+00b50023  # sb x11, 0(x10)
+0041a203  # lw x4, 4(x3)
+00818193  # addi x3, x3, 8
+00008067  # jalr x0, 0(x1)
+00928533  # r_cstorea: add x10, x5, x9
+00450023  # sb x4, 0(x10)
+00128293  # addi x5, x5, 1
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+0001a203  # r_drop: lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_dup: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00008067  # jalr x0, 0(x1)
+0001a503  # r_eq: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+40450233  # sub x4, x10, x4
+00123213  # sltiu x4, x4, 1
+00008067  # jalr x0, 0(x1)
+00920533  # r_fetch: add x10, x4, x9
+00052203  # lw x4, 0(x10)
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_fetcha: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00928533  # add x10, x5, x9
+00052203  # lw x4, 0(x10)
+00428293  # addi x5, x5, 4
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_fetchat: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00928533  # add x10, x5, x9
+00052203  # lw x4, 0(x10)
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_froma: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00028213  # addi x4, x5, 0
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_fromr: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00012203  # lw x4, 0(x2)
+00410113  # addi x2, x2, 4
+00008067  # jalr x0, 0(x1)
+fff24213  # r_inv: xori x4, x4, -1
+00008067  # jalr x0, 0(x1)
+0001a503  # r_lsh: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00451233  # sll x4, x10, x4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_mul: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+02450233  # mul x4, x10, x4
+00008067  # jalr x0, 0(x1)
+00418193  # r_nip: addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_or: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00456233  # or x4, x10, x4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_over: lw x10, 0(x3)
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00050213  # addi x4, x10, 0
+00008067  # jalr x0, 0(x1)
+ffc18193  # r_rfetch: addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+00012203  # lw x4, 0(x2)
+00008067  # jalr x0, 0(x1)
+01f27593  # r_rotl: andi x11, x4, 31
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00b51633  # sll x12, x10, x11
+40b005b3  # sub x11, x0, x11
+01f5f593  # andi x11, x11, 31
+00b55533  # srl x10, x10, x11
+00a66233  # or x4, x12, x10
+00008067  # jalr x0, 0(x1)
+01f27593  # r_rotr: andi x11, x4, 31
+0001a503  # lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00b55633  # srl x12, x10, x11
+40b005b3  # sub x11, x0, x11
+01f5f593  # andi x11, x11, 31
+00b51533  # sll x10, x10, x11
+00a66233  # or x4, x12, x10
+00008067  # jalr x0, 0(x1)
+00221513  # r_rpick: slli x10, x4, 2
+00250533  # add x10, x10, x2
+00052203  # lw x4, 0(x10)
+00008067  # jalr x0, 0(x1)
+0001a503  # r_rsh: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00455233  # srl x4, x10, x4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_select: lw x10, 0(x3)
+0041a583  # lw x11, 4(x3)
+00818193  # addi x3, x3, 8
+40400633  # sub x12, x0, x4
+00a5c6b3  # xor x13, x11, x10
+00c6f6b3  # and x13, x13, x12
+00d54233  # xor x4, x10, x13
+00008067  # jalr x0, 0(x1)
+0001a503  # r_slt: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00452233  # slt x4, x10, x4
+00008067  # jalr x0, 0(x1)
+00920533  # r_store: add x10, x4, x9
+0001a583  # lw x11, 0(x3)
+00b52023  # sw x11, 0(x10)
+0041a203  # lw x4, 4(x3)
+00818193  # addi x3, x3, 8
+00008067  # jalr x0, 0(x1)
+00928533  # r_storea: add x10, x5, x9
+00452023  # sw x4, 0(x10)
+00428293  # addi x5, x5, 4
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+00928533  # r_storeat: add x10, x5, x9
+00452023  # sw x4, 0(x10)
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_sub: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+40450233  # sub x4, x10, x4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_swap: lw x10, 0(x3)
+0041a023  # sw x4, 0(x3)
+00050213  # addi x4, x10, 0
+00008067  # jalr x0, 0(x1)
+00020293  # r_toa: addi x5, x4, 0
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+ffc10113  # r_tor: addi x2, x2, -4
+00412023  # sw x4, 0(x2)
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_uadd: lw x10, 0(x3)
+00450233  # add x4, x10, x4
+00a235b3  # sltu x11, x4, x10
+00b1a023  # sw x11, 0(x3)
+00008067  # jalr x0, 0(x1)
+0001a503  # r_ult: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00453233  # sltu x4, x10, x4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_umod: lw x10, 0(x3)
+024575b3  # remu x11, x10, x4
+02455233  # divu x4, x10, x4
+00b1a023  # sw x11, 0(x3)
+00008067  # jalr x0, 0(x1)
+0001a503  # r_umul: lw x10, 0(x3)
+024535b3  # mulhu x11, x10, x4
+02450233  # mul x4, x10, x4
+00b1a023  # sw x11, 0(x3)
+00008067  # jalr x0, 0(x1)
+00920533  # r_wfetch: add x10, x4, x9
+00055203  # lhu x4, 0(x10)
+00008067  # jalr x0, 0(x1)
+00920533  # r_wstore: add x10, x4, x9
+0001a583  # lw x11, 0(x3)
+00b51023  # sh x11, 0(x10)
+0041a203  # lw x4, 4(x3)
+00818193  # addi x3, x3, 8
+00008067  # jalr x0, 0(x1)
+00020513  # r_xchg: addi x10, x4, 0
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+ffc18193  # addi x3, x3, -4
+0041a023  # sw x4, 0(x3)
+009505b3  # add x11, x10, x9
+0005a603  # lw x12, 0(x11)
+409186b3  # sub x13, x3, x9
+00d5a023  # sw x13, 0(x11)
+009601b3  # add x3, x12, x9
+0001a203  # lw x4, 0(x3)
+00418193  # addi x3, x3, 4
+00008067  # jalr x0, 0(x1)
+0001a503  # r_xor: lw x10, 0(x3)
+00418193  # addi x3, x3, 4
+00454233  # xor x4, x10, x4
+00008067  # jalr x0, 0(x1)
 
 # the character table: per character code, its entry, or its prefix's table + 1
 @801c8084
-000ca6a8  # !
+000ca768  # !
 @801c8088
 000ca400  # "
 @801c8094
-000ca430  # %
+000ca440  # %
 @801c80ac
-000ca4dc  # +
+000ca51c  # +
 @801c80b4
-000ca4f8  # -
+000ca540  # -
 @801c80f0
-000ca62c  # <
+000ca6cc  # <
 @801c80f4
-000ca60c  # =
+000ca6a4  # =
 @801c8100
-000ca690  # @
+000ca748  # @
 @801c8104
 000c8401  # A
 @801c810c
@@ -365,391 +604,456 @@ fe058ce3  # beq x11, x0, pr_wait
 @801c8138
 000c9801  # N
 @801c813c
-000ca44c  # O
+000ca464  # O
 @801c814c
 000c9c01  # S
 @801c8150
 000ca001  # T
 @801c8160
-000ca7b0  # X
+000ca8b0  # X
 @801c817c
-000ca418  # _
+000ca420  # _
 @801c81ec
-000ca480  # {
+000ca4a8  # {
 @801c81f4
-000ca4a0  # }
+000ca4d0  # }
 
 # per prefix, 256 cells: the entry of each two-character operation
 @801c8484
-000ca764  # A! storea
+000ca854  # A! storea
 @801c84ac
-000ca984  # A+ adda
+000caae4  # A+ adda
 @801c84f0
-000ca724  # A< froma
+000ca804  # A< froma
 @801c84f8
-000ca708  # A> toa
+000ca7e0  # A> toa
 @801c8500
-000ca740  # A@ fetcha
+000ca828  # A@ fetcha
 @801c8508
-000ca920  # AB cstorea
+000caa68  # AB cstorea
 @801c850c
-000ca964  # AC storeat
+000caabc  # AC storeat
 @801c8588
-000ca8fc  # Ab cfetcha
+000caa3c  # Ab cfetcha
 @801c858c
-000ca944  # Ac fetchat
+000caa94  # Ac fetchat
 @801c88fc
-000ca664  # C? select
+000ca714  # C? select
 @801c89cc
-000ca648  # Cs slt
+000ca6f0  # Cs slt
 @801c8d94
-000ca79c  # Ie emitc
+000ca898  # Ie emitc
 @801c8dac
-000ca788  # Ik key
+000ca880  # Ik key
 @801c9098
-000ca550  # L& and
+000ca5b0  # L& and
 @801c90f0
-000ca5b8  # L< lsh
+000ca638  # L< lsh
 @801c90f8
-000ca5d4  # L> rsh
+000ca65c  # L> rsh
 @801c9178
-000ca588  # L^ xor
+000ca5f8  # L^ xor
 @801c91b0
-000ca860  # Ll rotl
+000ca980  # Ll rotl
 @801c91c8
-000ca890  # Lr rotr
+000ca9b8  # Lr rotr
 @801c91cc
-000ca5f0  # Ls ash
+000ca680  # Ls ash
 @801c91f0
-000ca56c  # L| or
+000ca5d4  # L| or
 @801c91f8
-000ca5a4  # L~ inv
+000ca61c  # L~ inv
 @801c9508
-000ca6e4  # MB cstore
+000ca7b4  # MB cstore
 @801c955c
-000ca8d8  # MW wstore
+000caa10  # MW wstore
 @801c9588
-000ca6cc  # Mb cfetch
+000ca794  # Mb cfetch
 @801c95dc
-000ca8c0  # Mw wfetch
+000ca9f0  # Mw wfetch
 @801c98a8
-000ca514  # N* mul
+000ca564  # N* mul
 @801c98bc
-000ca530  # N/ umod
+000ca588  # N/ umod
 @801c998c
-000caa1c  # Nc uadd
+000cab9c  # Nc uadd
 @801c99b4
-000ca9fc  # Nm umul
+000cab74  # Nm umul
 @801c9db8
-000ca46c  # Sn nip
+000ca48c  # Sn nip
 @801c9dc0
-000ca9e0  # Sp rpick
+000cab50  # Sp rpick
 @801c9dc8
-000ca4c0  # Sr rfetch
+000ca4f8  # Sr rfetch
 @801c9de0
-000ca9a0  # Sx xchg
+000cab08  # Sx xchg
 @801ca090
-000ca7e8  # T$ sysvars
+000ca8f0  # T$ sysvars
 @801ca0b0
-000ca7d4  # T, comma
+000ca8d8  # T, comma
 @801ca190
-000ca7fc  # Td defn
+000ca908  # Td defn
 @801ca1a0
-000ca838  # Th compchar
+000ca950  # Th compchar
 @801ca1b0
-000ca810  # Tl complit
+000ca920  # Tl complit
 @801ca1c8
-000ca824  # Tr compref
+000ca938  # Tr compref
 @801ca1dc
-000ca84c  # Tw note
+000ca968  # Tw note
 
 # the port block
 @801cb800
 80100000  # machine base of HAL memory
 80040000  # where main code usually starts
 800f0000  # the scratch code area
-800003dc  # routine: fill a literal ( n a -- )
-8000041c  # routine: fill a branch ( t a -- f )
-80000488  # routine: stop ( code -- )
-800004c4  # routine: read a character ( -- c )
-000caa3c  # the entry for lit
-000caa5c  # the entry for call
-000caa70  # the entry for tj
-000caa8c  # the entry for tjz
-000caab8  # the entry for ret
-000caad4  # the entry for entry
+800003fc  # routine: fill a literal ( n a -- )
+80000484  # routine: fill a branch ( t a -- f )
+800004f0  # routine: stop ( code -- )
+8000052c  # routine: read a character ( -- c )
+000cabc4  # the entry for lit
+000cabf0  # the entry for call
+000cac08  # the entry for tj
+000cac28  # the entry for tjz
+000cac58  # the entry for ret
+000cac7c  # the entry for entry
 
-# the entries: opcode, kind (0 plain, 2 a call), the call's target, word count, words
+# the entries: opcode, kind (0 plain, 2 a call), the call's target, word count, words,
+# then the inline form: its word count (0 none: the same words), its words
 @801ca400  # dup
 00000000  # opcode
-00000000  # kind
-00000000  # target
-00000002  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-@801ca418  # drop
+00000002  # kind
+800005ec  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000002  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+@801ca420  # drop
 00000001  # opcode
-00000000  # kind
-00000000  # target
-00000002  # words
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca430  # swap
+00000002  # kind
+800005e0  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000002  # inline: words
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801ca440  # swap
 00000002  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-0041a023  # sw x4, 0(x3)
-00050213  # addi x4, x10, 0
-@801ca44c  # over
+00000002  # kind
+800007b8  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+0041a023  # inline: sw x4, 0(x3)
+00050213  # inline: addi x4, x10, 0
+@801ca464  # over
 00000003  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-0001a503  # lw x10, 0(x3)
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00050213  # addi x4, x10, 0
-@801ca46c  # nip
+00000002  # kind
+800006a8  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00050213  # inline: addi x4, x10, 0
+@801ca48c  # nip
 00000004  # opcode
-00000000  # kind
-00000000  # target
+00000002  # kind
+80000690  # target
 00000001  # words
-00418193  # addi x3, x3, 4
-@801ca480  # tor
+000000ef  # jal x1, 0
+00000001  # inline: words
+00418193  # inline: addi x3, x3, 4
+@801ca4a8  # tor
 00000005  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-ffc10113  # addi x2, x2, -4
-00412023  # sw x4, 0(x2)
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca4a0  # fromr
-00000006  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00012203  # lw x4, 0(x2)
-00410113  # addi x2, x2, 4
-@801ca4c0  # rfetch
-00000007  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00012203  # lw x4, 0(x2)
-@801ca4dc  # add
-00000008  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00450233  # add x4, x10, x4
-@801ca4f8  # sub
-00000009  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-40450233  # sub x4, x10, x4
-@801ca514  # mul
-0000000a  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-02450233  # mul x4, x10, x4
-@801ca530  # umod
-0000000d  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-0001a503  # lw x10, 0(x3)
-024575b3  # remu x11, x10, x4
-02455233  # divu x4, x10, x4
-00b1a023  # sw x11, 0(x3)
-@801ca550  # and
-0000000e  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00457233  # and x4, x10, x4
-@801ca56c  # or
-0000000f  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00456233  # or x4, x10, x4
-@801ca588  # xor
-00000010  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00454233  # xor x4, x10, x4
-@801ca5a4  # inv
-00000011  # opcode
-00000000  # kind
-00000000  # target
+00000002  # kind
+800007d8  # target
 00000001  # words
-fff24213  # xori x4, x4, -1
-@801ca5b8  # lsh
+000000ef  # jal x1, 0
+00000004  # inline: words
+ffc10113  # inline: addi x2, x2, -4
+00412023  # inline: sw x4, 0(x2)
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801ca4d0  # fromr
+00000006  # opcode
+00000002  # kind
+80000654  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00012203  # inline: lw x4, 0(x2)
+00410113  # inline: addi x2, x2, 4
+@801ca4f8  # rfetch
+00000007  # opcode
+00000002  # kind
+800006bc  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00012203  # inline: lw x4, 0(x2)
+@801ca51c  # add
+00000008  # opcode
+00000002  # kind
+8000054c  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00450233  # inline: add x4, x10, x4
+@801ca540  # sub
+00000009  # opcode
+00000002  # kind
+800007a8  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+40450233  # inline: sub x4, x10, x4
+@801ca564  # mul
+0000000a  # opcode
+00000002  # kind
+80000680  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+02450233  # inline: mul x4, x10, x4
+@801ca588  # umod
+0000000d  # opcode
+00000002  # kind
+80000810  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+024575b3  # inline: remu x11, x10, x4
+02455233  # inline: divu x4, x10, x4
+00b1a023  # inline: sw x11, 0(x3)
+@801ca5b0  # and
+0000000e  # opcode
+00000002  # kind
+8000056c  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00457233  # inline: and x4, x10, x4
+@801ca5d4  # or
+0000000f  # opcode
+00000002  # kind
+80000698  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00456233  # inline: or x4, x10, x4
+@801ca5f8  # xor
+00000010  # opcode
+00000002  # kind
+80000890  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00454233  # inline: xor x4, x10, x4
+@801ca61c  # inv
+00000011  # opcode
+00000002  # kind
+80000668  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000001  # inline: words
+fff24213  # inline: xori x4, x4, -1
+@801ca638  # lsh
 00000012  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00451233  # sll x4, x10, x4
-@801ca5d4  # rsh
+00000002  # kind
+80000670  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00451233  # inline: sll x4, x10, x4
+@801ca65c  # rsh
 00000013  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00455233  # srl x4, x10, x4
-@801ca5f0  # ash
+00000002  # kind
+80000724  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00455233  # inline: srl x4, x10, x4
+@801ca680  # ash
 00000014  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-40455233  # sra x4, x10, x4
-@801ca60c  # eq
+00000002  # kind
+8000057c  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+40455233  # inline: sra x4, x10, x4
+@801ca6a4  # eq
 00000015  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-40450233  # sub x4, x10, x4
-00123213  # sltiu x4, x4, 1
-@801ca62c  # ult
+00000002  # kind
+800005f8  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+40450233  # inline: sub x4, x10, x4
+00123213  # inline: sltiu x4, x4, 1
+@801ca6cc  # ult
 00000016  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00453233  # sltu x4, x10, x4
-@801ca648  # slt
+00000002  # kind
+80000800  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00453233  # inline: sltu x4, x10, x4
+@801ca6f0  # slt
 00000017  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00452233  # slt x4, x10, x4
-@801ca664  # select
+00000002  # kind
+80000754  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00452233  # inline: slt x4, x10, x4
+@801ca714  # select
 00000018  # opcode
-00000000  # kind
-00000000  # target
-00000007  # words
-0001a503  # lw x10, 0(x3)
-0041a583  # lw x11, 4(x3)
-00818193  # addi x3, x3, 8
-40400633  # sub x12, x0, x4
-00a5c6b3  # xor x13, x11, x10
-00c6f6b3  # and x13, x13, x12
-00d54233  # xor x4, x10, x13
-@801ca690  # fetch
+00000002  # kind
+80000734  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000007  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+0041a583  # inline: lw x11, 4(x3)
+00818193  # inline: addi x3, x3, 8
+40400633  # inline: sub x12, x0, x4
+00a5c6b3  # inline: xor x13, x11, x10
+00c6f6b3  # inline: and x13, x13, x12
+00d54233  # inline: xor x4, x10, x13
+@801ca748  # fetch
 00000019  # opcode
-00000000  # kind
-00000000  # target
-00000002  # words
-00920533  # add x10, x4, x9
-00052203  # lw x4, 0(x10)
-@801ca6a8  # store
+00000002  # kind
+8000060c  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000002  # inline: words
+00920533  # inline: add x10, x4, x9
+00052203  # inline: lw x4, 0(x10)
+@801ca768  # store
 0000001a  # opcode
-00000000  # kind
-00000000  # target
-00000005  # words
-00920533  # add x10, x4, x9
-0001a583  # lw x11, 0(x3)
-00b52023  # sw x11, 0(x10)
-0041a203  # lw x4, 4(x3)
-00818193  # addi x3, x3, 8
-@801ca6cc  # cfetch
+00000002  # kind
+80000764  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000005  # inline: words
+00920533  # inline: add x10, x4, x9
+0001a583  # inline: lw x11, 0(x3)
+00b52023  # inline: sw x11, 0(x10)
+0041a203  # inline: lw x4, 4(x3)
+00818193  # inline: addi x3, x3, 8
+@801ca794  # cfetch
 0000001b  # opcode
-00000000  # kind
-00000000  # target
-00000002  # words
-00920533  # add x10, x4, x9
-00054203  # lbu x4, 0(x10)
-@801ca6e4  # cstore
+00000002  # kind
+8000058c  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000002  # inline: words
+00920533  # inline: add x10, x4, x9
+00054203  # inline: lbu x4, 0(x10)
+@801ca7b4  # cstore
 0000001c  # opcode
-00000000  # kind
-00000000  # target
-00000005  # words
-00920533  # add x10, x4, x9
-0001a583  # lw x11, 0(x3)
-00b50023  # sb x11, 0(x10)
-0041a203  # lw x4, 4(x3)
-00818193  # addi x3, x3, 8
-@801ca708  # toa
+00000002  # kind
+800005b0  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000005  # inline: words
+00920533  # inline: add x10, x4, x9
+0001a583  # inline: lw x11, 0(x3)
+00b50023  # inline: sb x11, 0(x10)
+0041a203  # inline: lw x4, 4(x3)
+00818193  # inline: addi x3, x3, 8
+@801ca7e0  # toa
 0000001d  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-00020293  # addi x5, x4, 0
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca724  # froma
+00000002  # kind
+800007c8  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+00020293  # inline: addi x5, x4, 0
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801ca804  # froma
 0000001e  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00028213  # addi x4, x5, 0
-@801ca740  # fetcha
+00000002  # kind
+80000644  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00028213  # inline: addi x4, x5, 0
+@801ca828  # fetcha
 0000001f  # opcode
-00000000  # kind
-00000000  # target
-00000005  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00928533  # add x10, x5, x9
-00052203  # lw x4, 0(x10)
-00428293  # addi x5, x5, 4
-@801ca764  # storea
+00000002  # kind
+80000618  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000005  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00928533  # inline: add x10, x5, x9
+00052203  # inline: lw x4, 0(x10)
+00428293  # inline: addi x5, x5, 4
+@801ca854  # storea
 00000020  # opcode
-00000000  # kind
-00000000  # target
-00000005  # words
-00928533  # add x10, x5, x9
-00452023  # sw x4, 0(x10)
-00428293  # addi x5, x5, 4
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca788  # key
+00000002  # kind
+8000077c  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000005  # inline: words
+00928533  # inline: add x10, x5, x9
+00452023  # inline: sw x4, 0(x10)
+00428293  # inline: addi x5, x5, 4
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801ca880  # key
 00000021  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca79c  # emitc
+00000000  # inline: words
+@801ca898  # emitc
 00000022  # opcode
 00000002  # kind
-800004a4  # target
+8000050c  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca7b0  # exec
+00000000  # inline: words
+@801ca8b0  # exec
 00000023  # opcode
 00000000  # kind
 00000000  # target
@@ -759,196 +1063,234 @@ ffc18193  # addi x3, x3, -4
 00418193  # addi x3, x3, 4
 0000100f  # fence.i
 000500e7  # jalr x1, 0(x10)
-@801ca7d4  # comma
+00000000  # inline: words
+@801ca8d8  # comma
 00000024  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca7e8  # sysvars
+00000000  # inline: words
+@801ca8f0  # sysvars
 00000025  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca7fc  # defn
+00000000  # inline: words
+@801ca908  # defn
 00000026  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca810  # complit
+00000000  # inline: words
+@801ca920  # complit
 00000027  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca824  # compref
+00000000  # inline: words
+@801ca938  # compref
 00000028  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca838  # compchar
+00000000  # inline: words
+@801ca950  # compchar
 00000029  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca84c  # note
+00000000  # inline: words
+@801ca968  # note
 0000002a  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca860  # rotl
+00000000  # inline: words
+@801ca980  # rotl
 0000002d  # opcode
-00000000  # kind
-00000000  # target
-00000008  # words
-01f27593  # andi x11, x4, 31
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00b51633  # sll x12, x10, x11
-40b005b3  # sub x11, x0, x11
-01f5f593  # andi x11, x11, 31
-00b55533  # srl x10, x10, x11
-00a66233  # or x4, x12, x10
-@801ca890  # rotr
+00000002  # kind
+800006cc  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000008  # inline: words
+01f27593  # inline: andi x11, x4, 31
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00b51633  # inline: sll x12, x10, x11
+40b005b3  # inline: sub x11, x0, x11
+01f5f593  # inline: andi x11, x11, 31
+00b55533  # inline: srl x10, x10, x11
+00a66233  # inline: or x4, x12, x10
+@801ca9b8  # rotr
 0000002e  # opcode
-00000000  # kind
-00000000  # target
-00000008  # words
-01f27593  # andi x11, x4, 31
-0001a503  # lw x10, 0(x3)
-00418193  # addi x3, x3, 4
-00b55633  # srl x12, x10, x11
-40b005b3  # sub x11, x0, x11
-01f5f593  # andi x11, x11, 31
-00b51533  # sll x10, x10, x11
-00a66233  # or x4, x12, x10
-@801ca8c0  # wfetch
+00000002  # kind
+800006f0  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000008  # inline: words
+01f27593  # inline: andi x11, x4, 31
+0001a503  # inline: lw x10, 0(x3)
+00418193  # inline: addi x3, x3, 4
+00b55633  # inline: srl x12, x10, x11
+40b005b3  # inline: sub x11, x0, x11
+01f5f593  # inline: andi x11, x11, 31
+00b51533  # inline: sll x10, x10, x11
+00a66233  # inline: or x4, x12, x10
+@801ca9f0  # wfetch
 00000030  # opcode
+00000002  # kind
+80000838  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000002  # inline: words
+00920533  # inline: add x10, x4, x9
+00055203  # inline: lhu x4, 0(x10)
+@801caa10  # wstore
+00000031  # opcode
+00000002  # kind
+80000844  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000005  # inline: words
+00920533  # inline: add x10, x4, x9
+0001a583  # inline: lw x11, 0(x3)
+00b51023  # inline: sh x11, 0(x10)
+0041a203  # inline: lw x4, 4(x3)
+00818193  # inline: addi x3, x3, 8
+@801caa3c  # cfetcha
+00000032  # opcode
+00000002  # kind
+80000598  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000005  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00928533  # inline: add x10, x5, x9
+00054203  # inline: lbu x4, 0(x10)
+00128293  # inline: addi x5, x5, 1
+@801caa68  # cstorea
+00000033  # opcode
+00000002  # kind
+800005c8  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000005  # inline: words
+00928533  # inline: add x10, x5, x9
+00450023  # inline: sb x4, 0(x10)
+00128293  # inline: addi x5, x5, 1
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801caa94  # fetchat
+00000034  # opcode
+00000002  # kind
+80000630  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00928533  # inline: add x10, x5, x9
+00052203  # inline: lw x4, 0(x10)
+@801caabc  # storeat
+00000035  # opcode
+00000002  # kind
+80000794  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+00928533  # inline: add x10, x5, x9
+00452023  # inline: sw x4, 0(x10)
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801caae4  # adda
+00000036  # opcode
+00000002  # kind
+8000055c  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+004282b3  # inline: add x5, x5, x4
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801cab08  # xchg
+00000037  # opcode
+00000002  # kind
+8000085c  # target
+00000001  # words
+000000ef  # jal x1, 0
+0000000c  # inline: words
+00020513  # inline: addi x10, x4, 0
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+009505b3  # inline: add x11, x10, x9
+0005a603  # inline: lw x12, 0(x11)
+409186b3  # inline: sub x13, x3, x9
+00d5a023  # inline: sw x13, 0(x11)
+009601b3  # inline: add x3, x12, x9
+0001a203  # inline: lw x4, 0(x3)
+00418193  # inline: addi x3, x3, 4
+@801cab50  # rpick
+00000038  # opcode
+00000002  # kind
+80000714  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000003  # inline: words
+00221513  # inline: slli x10, x4, 2
+00250533  # inline: add x10, x10, x2
+00052203  # inline: lw x4, 0(x10)
+@801cab74  # umul
+00000039  # opcode
+00000002  # kind
+80000824  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+024535b3  # inline: mulhu x11, x10, x4
+02450233  # inline: mul x4, x10, x4
+00b1a023  # inline: sw x11, 0(x3)
+@801cab9c  # uadd
+0000003a  # opcode
+00000002  # kind
+800007ec  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000004  # inline: words
+0001a503  # inline: lw x10, 0(x3)
+00450233  # inline: add x4, x10, x4
+00a235b3  # inline: sltu x11, x4, x10
+00b1a023  # inline: sw x11, 0(x3)
+@801cabc4  # lit
+00000038  # opcode
 00000000  # kind
 00000000  # target
 00000002  # words
-00920533  # add x10, x4, x9
-00055203  # lhu x4, 0(x10)
-@801ca8d8  # wstore
-00000031  # opcode
-00000000  # kind
-00000000  # target
-00000005  # words
-00920533  # add x10, x4, x9
-0001a583  # lw x11, 0(x3)
-00b51023  # sh x11, 0(x10)
-0041a203  # lw x4, 4(x3)
-00818193  # addi x3, x3, 8
-@801ca8fc  # cfetcha
-00000032  # opcode
-00000000  # kind
-00000000  # target
-00000005  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00928533  # add x10, x5, x9
-00054203  # lbu x4, 0(x10)
-00128293  # addi x5, x5, 1
-@801ca920  # cstorea
-00000033  # opcode
-00000000  # kind
-00000000  # target
-00000005  # words
-00928533  # add x10, x5, x9
-00450023  # sb x4, 0(x10)
-00128293  # addi x5, x5, 1
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca944  # fetchat
-00000034  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00928533  # add x10, x5, x9
-00052203  # lw x4, 0(x10)
-@801ca964  # storeat
-00000035  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-00928533  # add x10, x5, x9
-00452023  # sw x4, 0(x10)
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca984  # adda
-00000036  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-004282b3  # add x5, x5, x4
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca9a0  # xchg
-00000037  # opcode
-00000000  # kind
-00000000  # target
-0000000c  # words
-00020513  # addi x10, x4, 0
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-009505b3  # add x11, x10, x9
-0005a603  # lw x12, 0(x11)
-409186b3  # sub x13, x3, x9
-00d5a023  # sw x13, 0(x11)
-009601b3  # add x3, x12, x9
-0001a203  # lw x4, 0(x3)
-00418193  # addi x3, x3, 4
-@801ca9e0  # rpick
-00000038  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-00221513  # slli x10, x4, 2
-00250533  # add x10, x10, x2
-00052203  # lw x4, 0(x10)
-@801ca9fc  # umul
-00000039  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-0001a503  # lw x10, 0(x3)
-024535b3  # mulhu x11, x10, x4
-02450233  # mul x4, x10, x4
-00b1a023  # sw x11, 0(x3)
-@801caa1c  # uadd
-0000003a  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-0001a503  # lw x10, 0(x3)
-00450233  # add x4, x10, x4
-00a235b3  # sltu x11, x4, x10
-00b1a023  # sw x11, 0(x3)
-@801caa3c  # lit
-00000038  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-ffc18193  # addi x3, x3, -4
-0041a023  # sw x4, 0(x3)
-00000237  # lui x4, 0
-00020213  # addi x4, x4, 0
-@801caa5c  # call
+000000ef  # jal x1, 0
+00000000  # .word 0
+00000004  # inline: words
+ffc18193  # inline: addi x3, x3, -4
+0041a023  # inline: sw x4, 0(x3)
+00000237  # inline: lui x4, 0
+00020213  # inline: addi x4, x4, 0
+@801cabf0  # call
 0000003a  # opcode
 00000000  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801caa70  # tj
+00000000  # inline: words
+@801cac08  # tj
 0000003b  # opcode
 00000000  # kind
 00000000  # target
@@ -956,7 +1298,8 @@ ffc18193  # addi x3, x3, -4
 00012083  # lw x1, 0(x2)
 00410113  # addi x2, x2, 4
 0000006f  # jal x0, 0
-@801caa8c  # tjz
+00000000  # inline: words
+@801cac28  # tjz
 0000003c  # opcode
 00000000  # kind
 00000000  # target
@@ -968,18 +1311,22 @@ ffc18193  # addi x3, x3, -4
 00012083  # lw x1, 0(x2)
 00410113  # addi x2, x2, 4
 0000006f  # jal x0, 0
-@801caab8  # ret
+00000000  # inline: words
+@801cac58  # ret
 0000003d  # opcode
-00000000  # kind
-00000000  # target
-00000003  # words
-00012083  # lw x1, 0(x2)
-00410113  # addi x2, x2, 4
-00008067  # jalr x0, 0(x1)
-@801caad4  # entry
+00000002  # kind
+800003dc  # target
+00000001  # words
+0000006f  # jal x0, 0
+00000003  # inline: words
+00012083  # inline: lw x1, 0(x2)
+00410113  # inline: addi x2, x2, 4
+00008067  # inline: jalr x0, 0(x1)
+@801cac7c  # entry
 0000003e  # opcode
 00000000  # kind
 00000000  # target
 00000002  # words
 ffc10113  # addi x2, x2, -4
 00112023  # sw x1, 0(x2)
+00000000  # inline: words
