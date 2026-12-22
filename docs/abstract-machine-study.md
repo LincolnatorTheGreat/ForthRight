@@ -521,7 +521,23 @@ This replaces the free-running Kahn level of items 1–4 above.
 6. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
 7. **The one-run checker is a pipeline:** the emission log is a ring arena, and the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on it in place.
 
-## 21. Open questions
+## 21. Partiality and failure (2026-12-21)
+
+**Layers:**
+1. **Partial operations** (division by zero, shift ≥ 32, bad addresses, select flags) are proved absent by Value ranges; partiality appears only as preconditions in declarations. Stack depth and Termination likewise.
+2. **Expected failures** (a miss, a parse error, a full fixed table).
+3. **Resource limits:** proved, or reported as data (allocation flags, overrun and missed-period counts).
+4. **Faults:** in checked code every software cause is proved absent (illegal instruction, bad address, stack overflow, hang; deadlines later). What remains is random hardware faults, the environment (a silent sensor is data: a freshness check), and unproved code. This matches the safety standards' split between systematic faults (closed here by proof) and random hardware faults.
+5. **Load failures** are atomic: counters go back to their marks.
+
+**Decided:**
+- **Words that can fail:** a total word with a declared default, optionally also returning its flag: (a) `( x f )` where the caller must know; (f) total with a meaningful default; (e) a validity test plus a word whose precondition is validity, once path-sensitive ranges exist. How to integrate them simply is still open. "x used only where f was tested" can be a user-space law later.
+- **Hardware faults are handled by a fault handler aware of them,** not by every thread. Rigour is pay-as-you-go: a toy controller must not be made to carry a flight controller's fault tolerance.
+- **PMP (hardware memory protection) is not standard.** It can be added explicitly, as a port-specific library with extra HAL operations, possibly with a single window region at a time.
+
+**Open:** message states (two or three); the fault handler's default and its contract.
+
+## 22. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?

@@ -676,3 +676,9 @@ Today the Python model plays the seed and the HAL translator.
 
 - Free threads get select, non-blocking tests and timeouts; paced-to-free channels are crossings on the paced side, so free threads look like devices.
 - Ownership still forbids races everywhere; free threads give up only determinism and proved deadlock freedom. A module's summary records whether it has free threads. Study §20.
+
+## 2026-12-21: Failure: (a)+(f)+(e), faults to a hardware-aware handler, PMP optional
+
+- A word that can fail is a total word with a declared default, optionally returning its flag.
+- Software faults are proved absent in checked code; hardware faults go to a fault handler, with rigour pay-as-you-go.
+- PMP only as an explicit port library. Study §21.
