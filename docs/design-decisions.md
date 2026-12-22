@@ -762,3 +762,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D7: `Nm` and `Nc` move to low-on-top
 
 - New opcodes for um* (`hi lo`, low on top) and um+ (`carry sum`); opcodes 11 and 12 retired. One convention for wide values from the HAL up. Built with the other HAL and seed changes.
+
+## 2026-12-21: D8: the criterion for HAL operations
+
+- Capability, a semantic role in checking, speed where the language depends on it, or very frequent and cheap natively. Rarely used and cheaply composed means it leaves. With subroutine threading every operation is a routine anyway, so "one instruction" matters less than the number of routines to prove. Current set unchanged; `Lz` stays retired.
