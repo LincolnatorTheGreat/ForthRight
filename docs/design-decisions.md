@@ -843,3 +843,4 @@ Today the Python model plays the seed and the HAL translator.
 - The seed's design is to be revisited in depth soon. It is an abstraction the rest runs on, so this interface can change later without much disturbance.
 - A primitive's 1-byte opcode is its definition number in module 0, so the opcode order is module 0's dictionary order. Module 0 is frozen and append-only, so a retired primitive keeps its number and it is never reused.
 - Token threading runs with no scratch code: the seed treats HAL as the instruction set of a theoretical CPU. Each character goes through the character table to its routine, which is called at once, as the NC4000 and the J1 ran Forth primitives in hardware. Scratch code stays only for compiling.
+- Leaning, for the seed redesign: the token interpreter acts as a CPU with its own instruction pointer, fetching from the stored byte log and expanding through module 0 inside its fetch step. Calls push that pointer on the return stack.
