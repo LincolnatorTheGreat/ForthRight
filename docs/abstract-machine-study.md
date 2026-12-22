@@ -578,7 +578,18 @@ This replaces the free-running Kahn level of items 1–4 above.
 - **A widening multiply is a primitive:** `UM* ( a b -- d:2 )`, from `N*` and `Nh`. It is exact (32×32 always fits in 64 bits), so its formula is the true product and it is monotone.
 - **The checker treats declared wide values as single numbers** and understands arithmetic mod 2⁶⁴ as well as mod 2³². Formulas gain `pair`, `lo`, `hi`. Until the prover exists, wide library summaries are trusted statements. Interval multiply falls back to "any 64-bit value" when a product might exceed 2⁶⁴.
 
-## 23. Open questions
+## 23. Tags: light static types (2026-12-21)
+
+Every word already has a declaration, so type checking is local: at each call, compare the stack's tags with the callee's declaration. There is no inference. (StrongForth is a precedent for a statically typed Forth.)
+
+**Decided:**
+1. **Tags on stack slots and region cells,** declared (`( a:addr n:u32 -- f:flag )`), carried by the walker beside ranges, checked locally per call, and **erased**: the code is identical with or without them. HAL operations have small tag rules (`addr u32 +` gives addr). Index-typed cells (§16) are tags on cells; a record field is a constant offset plus a tag.
+2. **User-defined tags** (`tag: meters`) give meaning on top of a representation. Mixing them needs an explicit conversion word, or a visible zero-cost relabel (`as-meters`).
+3. **Tag variables with named tag sets** (`max ( a:T b:T -- c:T )`, T ordered) give generic words with one copy of the code, since every value is a cell or a run of cells. Sane floats order like integers, so `max`, `min`, sorting and search are written once for both.
+
+**Open:** whether one name may have several definitions for different tags, and how code that differs by type is chosen without a man behind the curtain.
+
+## 24. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?

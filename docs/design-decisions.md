@@ -711,3 +711,7 @@ Today the Python model plays the seed and the HAL translator.
 
 - Up to two cells on the stack, larger by address; stack values never addressed.
 - `Nh` joins the HAL; `UM*` (exact widening multiply) is a primitive; the checker reasons mod 2⁶⁴ for wide values. Study §22.
+
+## 2026-12-21: Tags: declared, local, erased static types
+
+- Tags on stack slots and region cells, checked per call against declarations, erased from the code. User-defined tags with explicit conversion. Tag variables with tag sets for generic words, one copy of code. Study §23.
