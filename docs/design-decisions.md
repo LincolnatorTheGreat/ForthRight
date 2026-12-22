@@ -682,3 +682,9 @@ Today the Python model plays the seed and the HAL translator.
 - A word that can fail is a total word with a declared default, optionally returning its flag.
 - Software faults are proved absent in checked code; hardware faults go to a fault handler, with rigour pay-as-you-go.
 - PMP only as an explicit port library. Study §21.
+
+## 2026-12-21: Two message states; fault latch slot; main is free by default
+
+- Present and absent only, so present flags drive `C?` directly.
+- Faults go to a replaceable fault latch slot that never returns to the faulting context.
+- `main` is free by default. Words that can fail need no new syntax: `find?` and `find? _`. Study §21.

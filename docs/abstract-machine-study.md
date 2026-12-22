@@ -535,7 +535,12 @@ This replaces the free-running Kahn level of items 1–4 above.
 - **Hardware faults are handled by a fault handler aware of them,** not by every thread. Rigour is pay-as-you-go: a toy controller must not be made to carry a flight controller's fault tolerance.
 - **PMP (hardware memory protection) is not standard.** It can be added explicitly, as a port-specific library with extra HAL operations, possibly with a single window region at a time.
 
-**Open:** message states (two or three); the fault handler's default and its contract.
+- **Integrating them needs no new syntax.** A library writes the (a) form once, e.g. `find? ( name -- xt f )`; the total form is `find? _`. The walker derives x = `(select f result default)`; a declaration may state the default. (e) is how a library builds (a): `valid?`, a precondition-taking `parse`, and `parse?` as a select over them. Because everything is total, chains run straight and combine flags at the end: `s1 parse? % s2 parse? % … L&`.
+- **Two message states, present and absent.** A present flag is 0 or 1, so it drives `C?` directly (decision 8 of 2026-11-23); a third state would need a compare before every select. "Quiet" versus "dead" is a freshness check against logical time. Unproved producers encode failure in their own values at the crossing.
+- **Faults use a fault latch slot,** replaceable by a library like the others. A fault is synchronous, so the slot's contract is that it never returns to the faulting context: it switches that context to a stand-in or a restart (a hot swap, so ownership never moves), halts with a code, or resets. The port's default records cause and PC, then resets (or halts during development).
+- **`main` is a free thread by default.** Rigour is opted into by declaring threads paced.
+
+**Open:** whether and how `main` can become paced, or be restarted as paced.
 
 ## 22. Open questions
 
