@@ -529,6 +529,16 @@ To a paced thread, a free thread looks like a device. **Nondeterminism enters on
 6. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
 7. **The one-run checker is a pipeline:** the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on the emission log in place, through a chain of counters. The log is kept or streamed, chosen per build (decided 2026-12-21, D3): kept, it is a frozen per-module arena that the chain never wraps; streamed, it is a ring whose cells are released once the last stage passes them, holding at least the largest group of a parent and its parts. Summaries, code hashes and certificates are kept either way.
 
+### Built (2026-12-22): ring.fs
+
+- **Rings:** `RING: name` from n, S and k makes N = 2ⁿ elements of S bytes with k stages. Counters count modulo 2N (decided 2026-12-22), so every value stays in 0..2N−1 and the laws need no wrapping arithmetic; the extra bit tells full from empty.
+  - The descriptor is five constant cells (counter mask, index mask, S, the last counter's address, the elements' address) and the k counters, each under a memory rule written by `RING:`.
+  - `ring-slot ( R j -- a )`, `ring-ready ( R j -- n )` for stages 1 and up, `ring-room ( R -- n )` for stage 0, and `ring-pass ( R j -- )`, one store.
+  - They are inline only (`hal0-inline:`), so each use is checked in its caller, where ring and stage are literals and every address is known. A generic callable version can't pass Value ranges until instantiation exists.
+- **Stack arenas:** `ARENA: name` from n, with `switch` (`Sx`) and `arena-lo`/`arena-hi`. The descriptor holds the pointer, then lo and hi as constants, so guards read the ends instead of hard-coding them.
+- **Checked** (`test_ring.py`): 400 random operations on a two-stage ring and 400 on a three-stage pipeline match a queue through many wraps; the words using them pass Laws 1–4; out-of-range counter and descriptor stores are refused; guarded arena pushes and pops pass and an unguarded push is refused.
+- **Not yet, for Memory safety:** only stage j passes counter j, only after `ring-ready`, and each stage touches only its own elements. No `fence` until the port block has `p_fence`. `RING:` and `ARENA:` themselves don't pass Termination, like `BUFFER:` (its fill loop has no witness).
+
 ### Variables by scope (decided 2026-12-22)
 
 - **Module variables:** a `VARIABLE` is a region owned by its module (§19): only its words write it, and unexported ones can't be named elsewhere.

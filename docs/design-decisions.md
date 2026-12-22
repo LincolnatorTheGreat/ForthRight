@@ -844,3 +844,7 @@ Today the Python model plays the seed and the HAL translator.
 - A primitive's 1-byte opcode is its definition number in module 0, so the opcode order is module 0's dictionary order. Module 0 is frozen and append-only, so a retired primitive keeps its number and it is never reused.
 - Token threading runs with no scratch code: the seed treats HAL as the instruction set of a theoretical CPU. Each character goes through the character table to its routine, which is called at once, as the NC4000 and the J1 ran Forth primitives in hardware. Scratch code stays only for compiling.
 - Leaning, for the seed redesign: the token interpreter acts as a CPU with its own instruction pointer, fetching from the stored byte log and expanding through module 0 inside its fetch step. Calls push that pointer on the return stack.
+
+## 2026-12-22: Rings and stack arenas built as a library (ring.fs)
+
+- Ring counters count modulo 2N. `RING:` and `ARENA:` write descriptors under memory rules; the operations are inline only, so every use is checked with literal ring and stage. Ownership rules wait for Memory safety. Study §20, "Built".
