@@ -671,3 +671,8 @@ Today the Python model plays the seed and the HAL translator.
 
 - Each iteration receives one message per input and sends one per output ("absent" allowed); every cycle contains a delay; each ring holds at least its initial messages + 1. This proves deadlock freedom (marked graphs).
 - Islands are the same network with a timer input. Free-running threads are a library. Study §20.
+
+## 2026-12-21: Paced and free threads
+
+- Free threads get select, non-blocking tests and timeouts; paced-to-free channels are crossings on the paced side, so free threads look like devices.
+- Ownership still forbids races everywhere; free threads give up only determinism and proved deadlock freedom. A module's summary records whether it has free threads. Study §20.

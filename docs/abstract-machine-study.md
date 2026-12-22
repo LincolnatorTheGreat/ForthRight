@@ -455,6 +455,14 @@ This replaces the free-running Kahn level of items 1–4 above.
 - The channel graph stays fixed between loads.
 - **Guideline: pacing.** All threads in a connected network run at the same average rate, so each network has one pacing source, by default a timer (a data input as pacer starves the other inputs when it goes quiet). Other inputs enter through adapter threads at crossings, one adapter for several inputs where memory is tight. Urgent inputs get their own network, paced by their interrupt. Costs: up to one period of latency, idle iterations, ring sizes set by worst-case arrival rate × period, and every `sample` result recorded for replay.
 
+### Paced and free threads (2026-12-21)
+
+- **Each thread is declared paced (the dataflow model) or free.** A free thread may `recv` in any order, wait on several channels at once and take the first (select), test a channel without waiting (`head tail <>`), and use timeouts by waiting on the timer counter too.
+- **Every channel between a paced and a free thread is a crossing on the paced side:** read through `sample`, a mailbox or a counter; written through a mailbox or a ring that drops when full. To a paced thread, a free thread looks like a device.
+- **The zone is the thread, not the word:** words are sequential and deterministic everywhere.
+- **What free threads keep:** no data races and Memory safety, Value ranges and Termination per word, all of which come from ownership, not scheduling. **What they lose:** determinism (recordable for replay) and proved deadlock freedom (cycle warnings only).
+- **Cost:** one kernel primitive (sleep until any of these channels has a message; publishing already knows the single reader to wake); a per-thread flag; the walker's balance check and the graph check skip free threads; one boundary rule. A module's summary records whether it has free threads, so a build can require none.
+
 ### Interrupts (2026-12-21)
 
 **Decided:**
