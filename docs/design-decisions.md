@@ -754,3 +754,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D5: `X` is checked by its operand's node
 
 - No dedicated table or defer operations. `X` is accepted only when its operand is a load from a table region or a `defer:` cell. General, and adds nothing to the HAL; waits on regions in the one run.
+
+## 2026-12-21: D6: TAG and RANGE; one-token items; untagged accepts any tag
+
+- Ranges compare by contents, tags by name. Items are `name:tag:range`. Untagged parameters accept any tag. Built-in tags `u32 s32 addr flag char sf32` give exact arithmetic its signedness. Study §23.

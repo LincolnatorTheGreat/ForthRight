@@ -598,6 +598,14 @@ Every word already has a declaration, so type checking is local: at each call, c
 2. **User-defined tags** (`tag: meters`) give meaning on top of a representation. Mixing them needs an explicit conversion word, or a visible zero-cost relabel (`as-meters`).
 3. **Tag variables with named tag sets** (`max ( a:T b:T -- c:T )`, T ordered) give generic words with one copy of the code, since every value is a cell or a run of cells. Sane floats order like integers, so `max`, `min`, sorting and search are written once for both.
 
+**Declaring tags (decided 2026-12-21, architecture-review.md D6):**
+- **`TAG` and `RANGE` are separate words in one namespace.** `RANGE shift ([ 0..31 ])` is a set of values. `TAG meters ([ 0..$ffffffff ])` is a meaning plus its representation's range.
+- **A range is compared by contents** (set inclusion); **a tag by name** (identity). Two tags with identical ranges are still different. That is the whole difference, and it lives only in the checker.
+- **Items stay one token:** `x` (no tag, any value), `x:0..31` or `x:shift` (no tag, a range), `x:meters` (the tag and its range), `x:meters:..100` (the tag, narrowed).
+- **Untagged accepts any tag,** subject to its range; a tagged parameter accepts only its tag. Plain code behaves as before; rigour is opt-in.
+- **Built-in tags:** `u32`, `s32`, `addr`, `flag`, `char`, `sf32`. Exact arithmetic (§24) takes signedness from the tag; an untagged value reads as unsigned, as ranges do now.
+- **Tags enter** at declared inputs and outputs, constants (`100 as-meters`), conversion words, and the visible relabel. **Arithmetic:** `meters meters +` and `meters 5 +` give meters (untagged literals adapt); `meters feet +` is refused; `meters meters *` gives an untagged value unless a rule declares the result, one family entry per combination wanted.
+
 4. **Families are the one mechanism for code that differs by type.** A family is a closed table indexed by tag (`family: max  s32: smax  sf32: fmax ;family`), resolved at compile time by exact tag match, with no implicit conversions, and each resolution recorded in the log. A generic word is a family whose cases are made on request: `sf32 sort: fsort` instantiates the body, names it, and adds the sf32 case. A missing case is an error naming the fix.
 5. **A case added by a module is visible only in that module, or by name** (`M:fsort`). The family's own module is frozen, so the case lives in the adding module's arena. Importing a module never changes what a call reaches. Identical instantiations share a hash and are compiled once.
 
