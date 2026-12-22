@@ -688,3 +688,7 @@ Today the Python model plays the seed and the HAL translator.
 - Present and absent only, so present flags drive `C?` directly.
 - Faults go to a replaceable fault latch slot that never returns to the faulting context.
 - `main` is free by default. Words that can fail need no new syntax: `find?` and `find? _`. Study §21.
+
+## 2026-12-21: main may stay free, become paced, or boot paced
+
+- A thread's kind belongs to its build; changing it is a hot swap. A production image may boot `main` paced with no console, which locks console access out structurally. Study §21.

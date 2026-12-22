@@ -540,7 +540,13 @@ This replaces the free-running Kahn level of items 1–4 above.
 - **Faults use a fault latch slot,** replaceable by a library like the others. A fault is synchronous, so the slot's contract is that it never returns to the faulting context: it switches that context to a stand-in or a restart (a hot swap, so ownership never moves), halts with a code, or resets. The port's default records cause and PC, then resets (or halts during development).
 - **`main` is a free thread by default.** Rigour is opted into by declaring threads paced.
 
-**Open:** whether and how `main` can become paced, or be restarted as paced.
+- **A thread's kind belongs to its build, not to the thread.** Changing kind is a hot swap, checked at load. All three are allowed:
+  - (A) `main` stays free, as the console, with paced threads declared by modules;
+  - (B) `main` is hot-swapped into a paced build at its loop boundary (between console lines), checked with `main` in the graph; the console is gone until swapped back;
+  - (C) the boot image chooses `main`'s first build, so a production image can start paced with no console at all.
+  
+  Going from free to paced requires the console's state to be frozen or dropped; a paced build never inherits unchecked state. Restart uses the same mechanism. **Locking out the console is a structural feature, useful for security.**
+- **Principle (proposed):** hardware protection is only for what proof does not cover. Code with a Memory safety proof may run anywhere, including machine mode; code without one runs in user mode under PMP.
 
 ## 22. Open questions
 
