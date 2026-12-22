@@ -630,7 +630,7 @@ Every word already has a declaration, so type checking is local: at each call, c
 ## 25. Open questions
 
 1. ~~The trust chain at the bottom~~ **decided 2026-12-21 (D1):** no separate root checker. law1.hal would only re-check Stack effects, the law least likely to be wrong in the run, and says nothing about whether the checker checks correctly. Assurance comes from keeping the run small enough to verify formally, from differential testing against untrusted oracles, and from the checker checking itself.
-2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
+2. ~~The operation table's form~~ **decided 2026-12-21 (checker-review.md P3):** a Forthright table built by defining words, read by the run, the formula reader and the port proofs, cross-checked against hal_model.py.
 3. **Fetches inside a stack's region** through a computed address: refuse them, or read the stack window when the offset is known?
 4. **How much of a callee's memory writes the summary records:** one bit first, then regions, then exact footprints with Memory safety?
 5. **Where per-port scratch registers enter** (hal-underlayer-spec §9.5): probably only in the emitter proofs, not the one run.

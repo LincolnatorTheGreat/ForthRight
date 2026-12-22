@@ -794,3 +794,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Plain intervals replace wrapping arcs
 
 - Exact arithmetic makes wrapped results errors, and tags give each value one reading, so ranges are plain intervals. Deliberate wrapping gives "any value". Range checks use two compares (`within`); free-running counters use relational invariants. Less trusted code, fewer soundness corners, easier to verify. checker-review.md P2.
+
+## 2026-12-21: One operation table, in Forthright
+
+- A row per opcode drives one generic step in the run, the formula reader, node-count bounds and the port proofs; cross-checked against hal_model.py. Replaces the walker's category table, cost table, identities and arc dispatch. checker-review.md P3.
