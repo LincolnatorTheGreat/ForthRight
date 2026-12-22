@@ -453,6 +453,7 @@ This replaces the free-running Kahn level of items 1–4 above.
 - **Nondeterminism still enters only through** `sample`, mailboxes and device latches.
 - **The cost:** idle threads send "absent"; variable output is one variable-length message; independent rates need a crossing. Free-running threads with arbitrary `recv` patterns are a library, with weaker guarantees or their own proof.
 - The channel graph stays fixed between loads.
+- **Guideline: pacing.** All threads in a connected network run at the same average rate, so each network has one pacing source, by default a timer (a data input as pacer starves the other inputs when it goes quiet). Other inputs enter through adapter threads at crossings, one adapter for several inputs where memory is tight. Urgent inputs get their own network, paced by their interrupt. Costs: up to one period of latency, idle iterations, ring sizes set by worst-case arrival rate × period, and every `sample` result recorded for replay.
 
 ### Interrupts (2026-12-21)
 
