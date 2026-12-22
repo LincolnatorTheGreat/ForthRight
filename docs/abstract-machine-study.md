@@ -524,7 +524,7 @@ To a paced thread, a free thread looks like a device. **Nondeterminism enters on
    - **Crit-bit map:** grows at the top, never rehashes, ordered by key.
    - **A growable hash table is a library** built on fixed tables: the table alone in its own arena, referenced by one cell. To grow, build the bigger table above the old one, re-insert, slide it down to the arena's base, and store the new size. The arena needs room for both tables at once, and the table can't grow while shared.
 6. **Modules and the dictionary:** each module has its own crit-bit tree, root cell and import map in its own arena, frozen with it. `unlink` is one store (the new node holds the old link). No newer module writes an older one. Freezing `main` ends a module; the console continues in a fresh implicit module that imports the previous one unprefixed.
-7. **The one-run checker is a pipeline:** the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on the emission log in place, through a chain of counters. Whether the log is a ring or a frozen per-module arena that the chain never wraps is decision D3 of architecture-review.md.
+7. **The one-run checker is a pipeline:** the compiler and each checker (decl, Value ranges, Termination, the walker) are stages working on the emission log in place, through a chain of counters. The log is kept or streamed, chosen per build (decided 2026-12-21, D3): kept, it is a frozen per-module arena that the chain never wraps; streamed, it is a ring whose cells are released once the last stage passes them, holding at least the largest group of a parent and its parts. Summaries, code hashes and certificates are kept either way.
 
 ## 21. Partiality and failure (2026-12-21)
 
