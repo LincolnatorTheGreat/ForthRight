@@ -786,3 +786,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Refined: formulas reuse the interpreter's words, not the interpreter
 
 - The interpreter is rewritten as modular words (tokenizer, lookup in a given tree, number conversion) plus its loop. The formula reader is its own small loop over the same words, so it executes nothing and touches no interpreter state. checker-review.md P1.
+
+## 2026-12-21: Formula names: the formula module outranks program words; colliding input names refused
+
+- Program words can't shadow formula operations (reach them by prefix). Inputs named like operations are refused, since e.g. an input `dup` would make `[ x dup + ]` silently mean `x x +`. Formula words check their node stack.
