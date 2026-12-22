@@ -145,4 +145,4 @@ That's about 40% smaller, before Memory safety, tags, the dataflow balance check
 2. **P2:** plain intervals, once exact arithmetic and tags exist.
 3. **P3–P5:** the operation table, the bookkeeping cuts, and narrowing back-propagation moved to the producer.
 4. **P6:** a HAL operation to read the return stack at depth k, so helper parts can see their parent's saved values.
-5. **P7:** a short literal form in each port's code forms.
+5. **P7:** a short literal form in each port's code forms. **Decided 2026-12-21:** in HAL, `#` followed by exactly two low-nybble digits is a one-byte literal, 0..255, zero-extended (negatives use `$`, or `-`); HAL's 10-digit decimal literal is dropped (no source used it); `seeHAL` writes the short form whenever a value fits. The log and hashes are unchanged, since a literal is logged as its value. Each port gets one short-literal template, chosen by spelling. To be built with the seed and HAL batch (D7, D9).

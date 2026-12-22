@@ -774,3 +774,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: A frozen module keeps only its exports' summaries and names
 
 - Internal summaries and dictionary entries are released at freeze by sliding the exports down. Summaries are the largest memory item when checking (size-feasibility.md), and this brings them from about 240 KB to about 60–100 KB for the projected system. Study §19.
+
+## 2026-12-21: `#` is a one-byte literal in HAL
+
+- `#` plus two low-nybble digits gives 0..255, zero-extended; 97% of small literals in the walker build fit. HAL's decimal literal goes. Log and hashes unchanged. Built with the seed batch. checker-review.md P7.
