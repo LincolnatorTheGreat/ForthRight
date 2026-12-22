@@ -798,3 +798,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: One operation table, in Forthright
 
 - A row per opcode drives one generic step in the run, the formula reader, node-count bounds and the port proofs; cross-checked against hal_model.py. Replaces the walker's category table, cost table, identities and arc dispatch. checker-review.md P3.
+
+## 2026-12-21: Checker bookkeeping cut
+
+- No whole-program layout pass (incompatible with streaming); per-word arenas and interning tables. No generation stamps. One log reader. Test driver out of the trusted build. checker-review.md P4.
