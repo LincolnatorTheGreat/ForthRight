@@ -38,7 +38,7 @@
     inside a definition   4 not at top level   5 : inside a definition
     6 not inside [ ]   7 an undefined operation   10 } or Sr with nothing
     stashed   11 an undefined word   13 a name needs a second character
-    14 a literal's digits   15 a literal above 32 bits   16 a definition is
+    14 a literal's digits   15 retired, no decimal literals   16 a definition is
     already open   17 cannot bind that name   18 a declaration must end with ]
     19 { } unbalanced   20 needs an existing word   21 [ outside a definition
     or nested   22 ] without [   24 the log is full
@@ -172,10 +172,6 @@
 :hy ([ c d -- d ]) _ Jh9 ;
 :hv ([ c -- d ]) " $00000030 - " $0000000J < Uhy % _ ;
 :hl ([ n k -- n ]) " Uxq { $00000004 L< gi hv + } $00000001 - Jhl ;
-:dv ([ c -- d ]) $00000030 - " $0000000J < $00000000 = $0000000N ee ;
-:d1 ([ a k -- ]) " Ux2 { " ic $00000004 vv @ < $00000000 = $0000000N ee " Mb dv _ $00000001 + } $00000001 - Jd1 ;
-:dk ([ n -- n ]) " $19999999 % < O $19999999 = $00000058 vv @ $00000005 % < L& L| $0000000O ee ;
-:dl ([ n k -- n ]) " Uxq { gi dv $00000058 vv ! dk $0000000J N* $00000058 vv @ + } $00000001 - Jdl ;
 
 ( -- the translation characters: $ # ; ' J U [ ] -- )
 :bv ([ -- a ]) $00000028 vv @ $00000004 N* $0000001L + vv ;
@@ -183,7 +179,7 @@
 ( ; J U: not at top level, not inside [ ] )
 :jc ([ -- ]) $00000024 vv @ $00000006 ee $00000060 vv @ $00000004 ee ;
 :h0 ([ -- ]) $00000000 $00000008 hl Jel ;
-:h1 ([ -- ]) $00000000 vv @ $0000000J d1 $00000000 $0000000J dl Jel ;
+:h1 ([ -- ]) $00000000 $00000002 hl Jel ;
 :ht ([ -- ]) bv @ $00000013 ee re $00000000 $00000028 vv @ $00000004 N* $00000014 + vv ! ;
 :h2 ([ -- ]) jc Jht ;
 :h3 ([ -- ]) tg Jea ;

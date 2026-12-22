@@ -141,7 +141,7 @@ for c in 'K&.GPYFQ':                                             # freed by the 
 from program import seeHAL
 h = run(':a( $00000005 ; :zz a( Ja( ;')
 assert [w['name'] for w in from_log(h)] == ['a(', 'zz']
-assert seeHAL(from_log(h)) == ':a( $00000005 ;\n:zz a( Ja( ;', seeHAL(from_log(h))
+assert seeHAL(from_log(h)) == ':a( #05 ;\n:zz a( Ja( ;', seeHAL(from_log(h))
 # Th feeds characters one at a time, so a prefix waits for its second character
 ok(':sq " N* ; Td $00000022 Th $0000004N Th $0000002J Th $00000073 Th $00000071 Th $0000003K Th $00000003 % X', [81])  # dup N* then sq: a prefix waits for its second character
 bad('Td $00000024 Th', SpecViolation)                                # a literal needs its digits: use Tl
@@ -161,16 +161,19 @@ for _ in range(300):
         [(a << r | a >> (32 - r)) & M32, (a >> r | a << (32 - r)) & M32]
 # literals: $ and exactly 8 digits from 0-9 J-O (each digit's value is its low
 # nybble); # and exactly 10 decimal digits. Anything else is refused by the model.
-assert stack(run('$0000001O $0000000J #0000000031 #0000000000 #4294967295 $OOOOOOOO')) == [31, 10, 31, 0, M32, M32]
-assert stack(run(':aa #0000000001 ; :ff #0000000031aa ; ff')) == [31, 1]          # fixed width: #31, then aa
-from hal_model import hexlit, declit, HEX_DIGITS
+assert stack(run('$0000001O $0000000J #1O #00 #OO $OOOOOOOO')) == [31, 10, 31, 0, 255, M32]
+assert stack(run(':aa #01 ; :ff #1Oaa ; ff')) == [31, 1]          # fixed width: #1O, then aa
+from hal_model import hexlit, shortlit, lit, HEX_DIGITS
 assert all(ord(c) & 15 == i for i, c in enumerate(HEX_DIGITS)), 'each digit is its low nybble'
 for v in (0, 1, 9, 10, 15, 16, 0xdeadbeef, M32):
-    assert stack(run(hexlit(v) + ' ' + declit(v))) == [v, v]
-for src, frag in (('#', 'exactly 10 digits'), ('$', 'exactly 8 digits'), ('$1f', 'exactly 8 digits'),
+    assert stack(run(hexlit(v) + ' ' + lit(v))) == [v, v]
+for v in (0, 1, 31, 128, 255):
+    assert stack(run(shortlit(v))) == [v] and lit(v) == shortlit(v)
+assert lit(256) == hexlit(256)
+for src, frag in (('#', 'exactly 2 digits'), ('$', 'exactly 8 digits'), ('$1f', 'exactly 8 digits'),
                   ('$0000001f', 'exactly 8 digits'), ('$0000000A', 'exactly 8 digits'),     # conventional hex is refused
-                  ('$0000000j', 'exactly 8 digits'), ('#00000000J0', 'exactly 10 digits'),
-                  ('#31', 'exactly 10 digits'), ('#4294967296', 'does not fit'), (':# ;', 'cannot bind')):
+                  ('$0000000j', 'exactly 8 digits'), ('#0j', 'exactly 2 digits'),
+                  ('#1f', 'exactly 2 digits'), ('#3', 'exactly 2 digits'), (':# ;', 'cannot bind')):
     try: run(src); raise AssertionError('accepted ' + src)
     except AssertionError: raise
     except Exception as e: assert frag in str(e), (src, e)

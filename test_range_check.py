@@ -86,7 +86,7 @@ def raw_bad(src, frag):
     raise AssertionError('accepted: ' + src)
 raw_bad(':xx ([ n -- n ]) ; :ff ([ n -- n | rec 13 dec 1 ]) " Uxx $00000001 - ff $00000001 + ;',
         'rec 13 holds only if input 1 is at most 12')
-raw_bad(':oo ([ a -- a ]) _ #0000000001 ; :aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #0000000001 - aa N* ;',   # issue #5
+raw_bad(':oo ([ a -- a ]) _ #01 ; :aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #01 - aa N* ;',   # issue #5
         'rec 5 holds only if input 1 is at most 4')
 R = ':xx ([ n -- n ]) ; :ff ([ n:..12 -- n | rec 13 dec 1 ]) " Uxx $00000001 - ff $00000001 + ;'
 ok(R + ' :mm ([ -- n ]) $0000000L ff ;')

@@ -38,8 +38,8 @@ CODEBASE, SCRBASE = 0x10000000, 0x20000000   # code-space address tags
 
 HEX = '0123456789abcdef'
 # Raw HAL literals (2026-12-19): $ and exactly 8 digits, where J..O are 10..15,
-# so each digit's value is the low nybble of its character code; # and exactly
-# 10 decimal digits.
+# so each digit's value is the low nybble of its character code. Since
+# 2026-12-22, # and exactly 2 such digits is a one-byte literal, 0..255.
 HEX_DIGITS = '0123456789JKLMNO'
 
 
@@ -57,9 +57,16 @@ def hx(*args):
     return out[0] if len(out) == 1 else out
 
 
-def declit(v):
-    """'#' and 10 decimal digits."""
-    return '#%010d' % (v & M32)
+def shortlit(v):
+    """The one-byte literal: '#' and 2 digits, for 0..255."""
+    assert 0 <= v < 256, v
+    return '#' + HEX_DIGITS[v >> 4] + HEX_DIGITS[v & 15]
+
+
+def lit(v):
+    """A value's canonical raw HAL spelling: the short form when it fits."""
+    v &= M32
+    return shortlit(v) if v < 256 else hexlit(v)
 WS = ' \t\r\n'
 TOPLEVEL_FORBIDDEN = ';JU'           # meaningless when each char runs alone
 TOPLEVEL_FORBIDDEN_OPS = ('tor', 'fromr', 'rfetch')   # ... and so are these ops
@@ -282,11 +289,10 @@ class HAL:
         self.ip += count
         n = 0
         for c in text: n = n * len(digits) + digits.index(c)
-        if n > M32: raise TranslateError('the literal #%s does not fit 32 bits' % text)
         self.emit(('lit', n))
 
     def t_literal(self): self.literal(HEX_DIGITS, 8)           # $00001JOO
-    def t_decimal(self): self.literal('0123456789', 10)        # #0000000031
+    def t_short(self):   self.literal(HEX_DIGITS, 2)           # #1O is 31
 
     def begin_def(self, rt=False):
         if self.defining or self.rtdef:
@@ -614,7 +620,7 @@ def op_prefixes():
 
 
 TRANSLATION = {
-    '$': HAL.t_literal, '#': HAL.t_decimal, ';': HAL.t_semi, "'": HAL.t_tick,
+    '$': HAL.t_literal, '#': HAL.t_short, ';': HAL.t_semi, "'": HAL.t_tick,
     'J': HAL.t_jump, 'U': HAL.t_cjump,
     '[': HAL.t_lbrack, ']': HAL.t_rbrack,
 }

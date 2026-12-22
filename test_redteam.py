@@ -51,7 +51,7 @@ try:
 finally:
     rt.law4 = real
 # issue #5: rec N's bound must be on the input, so attack can't reach past it
-src5 = ':oo ([ a -- a ]) _ #0000000001 ;\n:aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #0000000001 - aa N* ;\n'
+src5 = ':oo ([ a -- a ]) _ #01 ;\n:aa ([ n -- n! | rec 5 dec 1 ]) " Uoo " #01 - aa N* ;\n'
 r = q(tool='check', lang='hal', source=src5)
 assert r['refused_by'] == 'Law 4' and 'rec 5 holds only if input 1 is at most 4' in r['message'], r
 a = q(tool='attack', lang='hal', word='aa', source=src5.replace('n -- n!', 'n:..4 -- n!'), inputs=[[4], [0]])
@@ -67,11 +67,11 @@ assert 'declared ( 1 -- 1 ) but body does ( 2 -- 1 )' in q(tool='check', lang='h
 # issue #7: may-end and forever excuse loops, not recursion; rec N is proven for every class
 for src7 in [':ff ([ -- | forever rec 2 ]) ff ff Jff ;\n',
              ':ff ([ n -- | forever rec 3 ]) " ff $00000001 - Jff ;\n',
-             ':ex ([ n -- ]) _ ; :mn ([ n -- | may-end rec 3 ]) " Uex #0000000001 - mn ;',
-             ':mn ([ n -- | may-end rec 1 ]) " mn #0000000001 - mn ;']:
+             ':ex ([ n -- ]) _ ; :mn ([ n -- | may-end rec 3 ]) " Uex #01 - mn ;',
+             ':mn ([ n -- | may-end rec 1 ]) " mn #01 - mn ;']:
     r = q(tool='check', lang='hal', source=src7)
     assert r['refused_by'] == 'Law 3' and 'recursion' in r['message'], (src7, r)
-ok7 = ':ex ([ n -- ]) _ ; :mn ([ n:..2 -- | may-end rec 3 dec 1 ]) " Uex #0000000001 - mn ;'
+ok7 = ':ex ([ n -- ]) _ ; :mn ([ n:..2 -- | may-end rec 3 dec 1 ]) " Uex #01 - mn ;'
 assert q(tool='check', lang='hal', source=ok7)['accepted']
 assert q(tool='attack', lang='hal', word='mn', source=ok7, generated=10, step_limit=20000)['verdict'] == 'no finding'
 assert q(tool='check', lang='hal', source=':lp ([ -- | forever ]) Jlp ;')['accepted']   # a plain loop still may run forever
