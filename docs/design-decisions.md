@@ -697,3 +697,7 @@ Today the Python model plays the seed and the HAL translator.
 
 - Sane floats: b-posits with a 2-bit regime, fixed fields, posit identities. Ordering is integer ordering, native and free.
 - Arithmetic is a checked portable library, replaceable by port-specific versions under rule 2. Literals are converted by Forthright. NaR is the failure default. Study §22.
+
+## 2026-12-21: Sane floats are the first-class real numbers
+
+- 32-bit: sign 1, regime 2 (fixed), es 6, fraction 23. Order operations are integer operations; arithmetic is a checked portable library, replaceable by port-specific libraries under rule 2; literals converted by Forthright; NaR is the failure default. Study §22.
