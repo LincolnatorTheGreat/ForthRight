@@ -758,3 +758,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: D6: TAG and RANGE; one-token items; untagged accepts any tag
 
 - Ranges compare by contents, tags by name. Items are `name:tag:range`. Untagged parameters accept any tag. Built-in tags `u32 s32 addr flag char sf32` give exact arithmetic its signedness. Study §23.
+
+## 2026-12-21: D7: `Nm` and `Nc` move to low-on-top
+
+- New opcodes for um* (`hi lo`, low on top) and um+ (`carry sum`); opcodes 11 and 12 retired. One convention for wide values from the HAL up. Built with the other HAL and seed changes.

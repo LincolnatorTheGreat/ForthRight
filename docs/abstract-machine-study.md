@@ -586,7 +586,7 @@ To a paced thread, a free thread looks like a device. **Nondeterminism enters on
 
 - **Small widths (up to two cells) travel on the stack by value; larger ones stay in regions and are passed by address.** Stack values are never addressed (the top is a register). Callers supply destinations; libraries declare whether a destination may alias an input.
 - **The HAL already has what wide arithmetic needs** (corrected 2026-12-21: an earlier version of this section proposed adding `Nh`, which was never needed). `Nm` (opcode 11, um*) is the exact widening multiply, and `Nc` (opcode 12, um+) gives the carry. In Forthright, `UM*` is `Nm`. It is exact (32×32 always fits in 64 bits), so its formula is the true product and it is monotone. Wide division is library code.
-  - `Nm` returns `lo hi`, high cell on top, against the low-on-top rule above; so do `Nc` (`sum carry`) and `N/` (`rem quot`). Whether to add low-on-top opcodes or reorder in Forthright is decision D7 of architecture-review.md.
+  - `Nm` returns `lo hi`, high cell on top, against the low-on-top rule above; so do `Nc` (`sum carry`) and `N/` (`rem quot`). Decided 2026-12-21 (D7): new opcodes give `Nm` and `Nc` their results low cell on top, and opcodes 11 and 12 are retired; `N/` keeps `rem quot`, since those are two separate results.
 - **The checker treats declared wide values as single numbers** and understands arithmetic mod 2⁶⁴ as well as mod 2³². Formulas gain `pair`, `lo`, `hi`. Until the prover exists, wide library summaries are trusted statements. Interval multiply falls back to "any 64-bit value" when a product might exceed 2⁶⁴.
 
 ## 23. Tags: light static types (2026-12-21)
