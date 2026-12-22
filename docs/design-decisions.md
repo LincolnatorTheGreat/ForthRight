@@ -770,3 +770,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Library operations are words with native bodies
 
 - Required portable HAL body; optional per-port native bodies; no new opcodes or characters. Native bodies must be proved equivalent; unproven ones are listed as trusted code in the build's summary and can be refused. Study §22.
+
+## 2026-12-21: A frozen module keeps only its exports' summaries and names
+
+- Internal summaries and dictionary entries are released at freeze by sliding the exports down. Summaries are the largest memory item when checking (size-feasibility.md), and this brings them from about 240 KB to about 60–100 KB for the projected system. Study §19.
