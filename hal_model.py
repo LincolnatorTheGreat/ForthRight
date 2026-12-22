@@ -449,12 +449,14 @@ class HAL:
     def x_ash(self): self.shift(lambda a, u: sx32(a) >> u)
     def x_inv(self): self.need(1); self.W = ~self.W & M32
 
-    def x_umstar(self):
+    # um* and um+ give two cells, the low one on top (2026-12-22; the earlier
+    # high-on-top forms, opcodes 11 and 12, are retired)
+    def x_umul(self):
         b = self.pop(); a = self.pop(); p = a * b
-        self.push(p & M32); self.push(p >> 32)
-    def x_umplus(self):
+        self.push(p >> 32); self.push(p & M32)
+    def x_uadd(self):
         b = self.pop(); a = self.pop(); s = a + b
-        self.push(s & M32); self.push(s >> 32)
+        self.push(s >> 32); self.push(s & M32)
     def x_umod(self):
         b = self.pop(); a = self.pop()
         if b == 0: raise SpecViolation('division by zero')
@@ -600,7 +602,7 @@ SIMPLE = {
     # S stack
     'Sn': 'nip', 'Sr': 'rfetch', 'Sx': 'xchg', 'Sp': 'rpick',
     # N numbers
-    'N*': 'mul', 'Nm': 'umstar', 'Nc': 'umplus', 'N/': 'umod',
+    'N*': 'mul', 'Nm': 'umul', 'Nc': 'uadd', 'N/': 'umod',
     # L logic and bits
     'L&': 'and', 'L|': 'or', 'L^': 'xor', 'L~': 'inv', 'L<': 'lsh', 'L>': 'rsh',
     'Ls': 'ash', 'Ll': 'rotl', 'Lr': 'rotr',
@@ -642,12 +644,14 @@ OPCODES = ['dup', 'drop', 'swap', 'over', 'nip', 'tor', 'fromr', 'rfetch',
            'compchar', 'note',
            'depth', 'umdivmod', 'rotl', 'rotr', 'clz', 'wfetch', 'wstore', 'cfetcha', 'cstorea',
            'fetchat', 'storeat', 'adda', 'xchg',
-           'rpick']
+           'rpick', 'umul', 'uadd']
 OPCODE = {n: i for i, n in enumerate(OPCODES)}
 # Retired operations keep their numbers, which are never reused. Sd, Nd and Lz
 # left the instruction set on 2026-12-19: clz and um/mod are Forthright words
 # in arith.fs, and depth was a debugging aid that arenas made meaningless.
-RETIRED = {'depth', 'umdivmod', 'clz'}
+# umstar and umplus (opcodes 11, 12) were retired on 2026-12-22 for umul and uadd,
+# which leave the low cell on top.
+RETIRED = {'depth', 'umdivmod', 'clz', 'umstar', 'umplus'}
 assert set(OPCODES) - RETIRED == set(SIMPLE.values())
 
 # emission-log cell kinds (top 4 bits); payload in the low 28 bits

@@ -15,8 +15,8 @@ hal0-inline: r@ ([ -- a ]) Sr ;hal0
 hal0: +        ([ a b -- n ]) + ;hal0
 hal0: -        ([ a b -- n ]) - ;hal0
 hal0: *        ([ a b -- n ]) N* ;hal0
-hal0: um*      ([ a b -- lo hi ]) Nm ;hal0
-hal0: um+      ([ a b -- sum carry ]) Nc ;hal0
+hal0: um*      ([ a b -- hi lo ]) Nm ;hal0
+hal0: um+      ([ a b -- carry sum ]) Nc ;hal0
 hal0: u/mod    ([ a b -- rem quot ]) N/ ;hal0
 hal0: and      ([ a b -- n ]) L& ;hal0
 hal0: or       ([ a b -- n ]) L| ;hal0

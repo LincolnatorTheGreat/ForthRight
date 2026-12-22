@@ -24,7 +24,7 @@ assert run(' 65 emit 66 emit 10 emit ') == ([], 'AB\n')
 assert run(' 5 dup * ') == ([25], '')
 assert run(' 7 3 -  2 3 swap  1 2 over  1 2 nip ') == ([4, 3, 2, 1, 2, 1, 2], '')
 assert run(' -3 2 <  2 -3 <  3 2 u<  -1 1 u< ') == ([1, 0, 0, 0], '')
-assert run(' 6 7 um*  -1 1 um+  17 5 u/mod ') == ([42, 0, 0, 1, 2, 3], '')
+assert run(' 6 7 um*  -1 1 um+  17 5 u/mod ') == ([0, 42, 1, 0, 2, 3], '')         # um* and um+ leave the low cell on top
 assert run(' $f0 $3c and  $f0 $0f or  5 3 xor  0 invert ') == ([0x30, 0xff, 6, -1], '')
 assert run(' 1 4 lshift  $80 4 rshift  -16 2 arshift ') == ([16, 8, -4], '')
 assert run(' 10 20 1 select  10 20 0 select ') == ([10, 20], '')

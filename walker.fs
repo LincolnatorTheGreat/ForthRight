@@ -186,10 +186,12 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
       s-a @ nd>x s-b @ nd>y ar-join nd-opq THEN THEN push ;
 ( um* um+ u/mod: two unknown values, ranges Z and W )
 : two-out  ([ -- ]) nd-opq push  aw-lo @ aw-hi @ aw-tz @ z-set nd-opq push ;
+( um* and um+: W, the high cell or carry, below; Z, the low cell or sum, on top )
+: two-lo   ([ -- ]) z-get  aw-lo @ aw-hi @ aw-tz @ z-set nd-opq push  z-set nd-opq push ;
 : wk-two   ([ -- ]) pop pop nd>x nd>y  wk-curop @ CASE
-     11 OF ar-umm ENDOF  12 OF ar-ump ENDOF
+     57 OF ar-umm ENDOF  58 OF ar-ump ENDOF
      13 OF ay-lo @ ay-hi @ ar-uv drop 0 = IF 31 wk-bad THEN  0 ay-lo @ ay-hi @ ar-in? IF 31 wk-bad THEN ar-umod ENDOF
-   ENDCASE two-out ;
+   ENDCASE wk-curop @ 13 = IF two-out ELSE two-lo THEN ;
 : aligned  ([ i k -- ]) swap nd-tz swap u< IF 33 wk-bad THEN ;
 : wk-push-r ([ lo hi -- ]) 0 z-set nd-opq push ;
 ( A moves on by k )
@@ -379,10 +381,10 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
 : wk-ref   ([ t k -- ]) CASE 0 OF wk-call ENDOF 1 OF wk-tj ENDOF 2 OF wk-tjz ENDOF swap drop ENDCASE ;
 
 ( ---- simple operations, by a category per opcode ---- )
-0 224 BUFFER: wk-cats
+0 240 BUFFER: wk-cats
 : cat!     ([ c op -- ]) 4 * wk-cats + ! ;
 : wk-over  ([ -- ]) pop pop  dup push  swap push push ;
-: wk-op    ([ op -- ]) dup 56 u< IF 4 * wk-cats + @ ELSE drop 33 THEN CASE
+: wk-op    ([ op -- ]) dup 59 u< IF 4 * wk-cats + @ ELSE drop 33 THEN CASE
      1 OF pop dup push push ENDOF
      2 OF pop drop ENDOF
      3 OF pop pop swap push push ENDOF
@@ -498,7 +500,7 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
 : cat-cost ([ cat -- n ]) CASE 12 OF 2 ENDOF 21 OF 3 ENDOF 22 OF 2 ENDOF 23 OF 3 ENDOF 24 OF 2 ENDOF
      9 OF 1 ENDOF 10 OF 1 ENDOF 11 OF 1 ENDOF 13 OF 1 ENDOF 15 OF 1 ENDOF 17 OF 1 ENDOF
      25 OF 1 ENDOF 27 OF 1 ENDOF 28 OF 1 ENDOF  0 swap ENDCASE ;
-: sz-op    ([ op -- ]) dup 56 u< IF 4 * wk-cats + @ cat-cost ELSE drop 0 THEN sz-n +! ;
+: sz-op    ([ op -- ]) dup 59 u< IF 4 * wk-cats + @ cat-cost ELSE drop 0 THEN sz-n +! ;
 : sz-kind  ([ c -- ]) dup 28 rshift swap $fffffff and swap
    CASE
      1 OF drop 0 sz-n ! ENDOF
@@ -530,9 +532,11 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
   25 @a 26 !a 27 a+ 28 an unknown value 29 one in 30 two in 31 X 32 Sx
   33 unknown )
 1 0 cat!   2 1 cat!   3 2 cat!   4 3 cat!   5 4 cat!   6 5 cat!   7 6 cat!   8 7 cat!
-9 8 cat!   9 9 cat!   9 10 cat!  12 11 cat!  12 12 cat!  12 13 cat!  9 14 cat!  9 15 cat!
+9 8 cat!   9 9 cat!   9 10 cat!  33 11 cat!  33 12 cat!  12 13 cat!  9 14 cat!  9 15 cat!
 9 16 cat!  10 17 cat!  9 18 cat!  9 19 cat!  9 20 cat!  9 21 cat!  9 22 cat!  9 23 cat!
 11 24 cat!  13 25 cat!  14 26 cat!  15 27 cat!  16 28 cat!  19 29 cat!  20 30 cat!  21 31 cat!
 22 32 cat!  28 33 cat!  29 34 cat!  31 35 cat!  29 36 cat!  28 37 cat!  28 38 cat!  29 39 cat!
 30 40 cat!  29 41 cat!  30 42 cat!  33 43 cat!  33 44 cat!  9 45 cat!  9 46 cat!  33 47 cat!
 17 48 cat!  18 49 cat!  23 50 cat!  24 51 cat!  25 52 cat!  26 53 cat!  27 54 cat!  32 55 cat!
+( 56 Sp, refused for now; 57 um* and 58 um+, low cell on top; 11 and 12 retired )
+33 56 cat!  12 57 cat!  12 58 cat!

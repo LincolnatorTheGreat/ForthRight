@@ -176,7 +176,7 @@ def check_word(ops, name, entry, tags, effects, info, obligations, propose=None)
         elif k == 'select':
             f = pop(); b = pop(); a = pop()
             stack.append(a if f == C(1) else b if f == C(0) else opq())
-        elif k in ('umstar', 'umplus', 'umod'):
+        elif k in ('umul', 'uadd', 'umod'):
             b = pop(); a = pop(); stack += [opq(), opq()]
         elif k in ('fetch', 'cfetch', 'wfetch'): pop(); stack.append(opq())
         elif k in ('store', 'cstore', 'wstore', 'compref', 'note'): pop(); pop()

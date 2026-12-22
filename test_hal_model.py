@@ -72,7 +72,7 @@ random.seed(3)
 for _ in range(300):
     a, b = random.getrandbits(32), random.getrandbits(32)
     p, s = a * b, a + b
-    assert stack(run('%s %s Nm %s %s Nc' % hx(a, b, a, b))) == [p & M32, p >> 32, s & M32, s >> 32]
+    assert stack(run('%s %s Nm %s %s Nc' % hx(a, b, a, b))) == [p >> 32, p & M32, s >> 32, s & M32]
 
 # ---- I/O ---------------------------------------------------------------
 assert ''.join(run('$00000048 Ie $00000069 Ie').out) == 'Hi'

@@ -215,10 +215,10 @@ $50000 CONSTANT tm-st     $51000 CONSTANT tm-in     $52000 CONSTANT tm-out
    ELSE IF tm-tj ELSE tm-call THEN THEN THEN ;
 
 ( ---- simple operations, by a category per opcode ---- )
-0 224 BUFFER: tm-cats
+0 240 BUFFER: tm-cats
 : tm-cat!  ([ c op -- ]) 4 * tm-cats + ! ;
 : tm-over  ([ -- ]) tm-pop tm-pop  dup tm-push  swap tm-push tm-push ;
-: tm-op    ([ op -- ]) dup 56 u< IF 4 * tm-cats + @ ELSE drop 19 THEN CASE
+: tm-op    ([ op -- ]) dup 59 u< IF 4 * tm-cats + @ ELSE drop 19 THEN CASE
      1 OF tm-pop dup tm-push tm-push ENDOF
      2 OF tm-pop drop ENDOF
      3 OF tm-pop tm-pop swap tm-push tm-push ENDOF
@@ -297,8 +297,8 @@ $50000 CONSTANT tm-st     $51000 CONSTANT tm-in     $52000 CONSTANT tm-out
   13 one in, one unknown out 14 two in 15 one in 16 one unknown out 17 X
   18 Sx 19 unknown )
 1 0 tm-cat!   2 1 tm-cat!   3 2 tm-cat!   4 3 tm-cat!   5 4 tm-cat!   6 5 tm-cat!
-7 6 tm-cat!   8 7 tm-cat!   9 8 tm-cat!   9 9 tm-cat!   9 10 tm-cat!  12 11 tm-cat!
-12 12 tm-cat!  12 13 tm-cat!  9 14 tm-cat!  9 15 tm-cat!  9 16 tm-cat!  10 17 tm-cat!
+7 6 tm-cat!   8 7 tm-cat!   9 8 tm-cat!   9 9 tm-cat!   9 10 tm-cat!  19 11 tm-cat!
+19 12 tm-cat!  12 13 tm-cat!  9 14 tm-cat!  9 15 tm-cat!  9 16 tm-cat!  10 17 tm-cat!
 9 18 tm-cat!   9 19 tm-cat!   9 20 tm-cat!   9 21 tm-cat!   9 22 tm-cat!   9 23 tm-cat!
 11 24 tm-cat!  13 25 tm-cat!  14 26 tm-cat!  13 27 tm-cat!  14 28 tm-cat!  15 29 tm-cat!
 16 30 tm-cat!  16 31 tm-cat!  15 32 tm-cat!  16 33 tm-cat!  15 34 tm-cat!  17 35 tm-cat!
@@ -306,3 +306,5 @@ $50000 CONSTANT tm-st     $51000 CONSTANT tm-in     $52000 CONSTANT tm-out
 14 42 tm-cat!  19 43 tm-cat!  19 44 tm-cat!  9 45 tm-cat!   9 46 tm-cat!   19 47 tm-cat!
 13 48 tm-cat!  14 49 tm-cat!  16 50 tm-cat!  15 51 tm-cat!  16 52 tm-cat!  15 53 tm-cat!
 15 54 tm-cat!  18 55 tm-cat!
+( 56 Sp unknown for now; 57 um* and 58 um+; 11 and 12 retired )
+19 56 tm-cat!  12 57 tm-cat!  12 58 tm-cat!

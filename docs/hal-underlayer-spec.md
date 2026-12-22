@@ -116,7 +116,7 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 - **`{ }` balance.** A word body has no internal branches, only exits, so the translator keeps a running count. `}` and `Sr` need the count to be at least 1. The count must be exactly 0 at every `J`, `U` and `;`. This guarantees that the top of the return stack is the caller's return address whenever control leaves the word.
 - **No nesting.** No definitions inside definitions.
 
-**Retired 2026-12-19:** `Sd` (depth), `Nd` (um/mod) and `Lz` (clz). Their opcodes (43, 44, 47) are never reused; `clz` and `um/mod` are Forthright words in `arith.fs`.
+**Retired 2026-12-19:** `Sd` (depth), `Nd` (um/mod) and `Lz` (clz). **Retired 2026-12-22:** the high-on-top `Nm` and `Nc` (opcodes 11, 12), replaced by low-on-top forms (57, 58). Retired opcodes are never reused; `clz` and `um/mod` are Forthright words in `arith.fs`.
 
 ## 5. Operations: 13 single characters and 8 prefix tables (33 kernel characters)
 
@@ -150,8 +150,8 @@ The spellings are provisional; the semantics and the fixed opcode numbers are wh
 | | Effect | Meaning | Precondition |
 |---|---|---|---|
 | `N*` | a b -- n | multiply, low 32 bits | |
-| `Nm` | a b -- lo hi | **um\***: full 64-bit unsigned product | |
-| `Nc` | a b -- sum carry | **um+**: add with carry-out (0/1) | |
+| `Nm` | a b -- hi lo | **um\***: full 64-bit unsigned product, **low cell on top** (opcode 57; the high-on-top form, opcode 11, retired 2026-12-22) | |
+| `Nc` | a b -- carry sum | **um+**: add with carry-out (0/1), **sum on top** (opcode 58; opcode 12 retired) | |
 | `N/` | a b -- rem quot | unsigned divide | b ≠ 0 |
 
 ### `L` logic and bits
@@ -297,8 +297,8 @@ Each definition has two entry points:
 | `C?` | `lw x10,0(x3) ; lw x11,4(x3) ; addi x3,x3,8 ; sub x4,x0,x4 ; xor x10,x11,x10 ; and x10,x10,x4 ; xor x4,x10,x11`. The result is b ^ ((a ^ b) & mask). There are no branches, so it runs in constant time. |
 | `"` | `addi x3,x3,-4 ; sw x4,0(x3)` |
 | `+` | `lw x10,0(x3) ; addi x3,x3,4 ; add x4,x4,x10` |
-| `Nm` | `lw x10,0(x3) ; mul x11,x10,x4 ; mulhu x4,x10,x4 ; sw x11,0(x3)` |
-| `Nc` | `lw x10,0(x3) ; add x11,x10,x4 ; sltu x4,x11,x10 ; sw x11,0(x3)` |
+| `Nm` | `lw x10,0(x3) ; mulhu x11,x10,x4 ; mul x4,x10,x4 ; sw x11,0(x3)` |
+| `Nc` | `lw x10,0(x3) ; add x4,x10,x4 ; sltu x11,x4,x10 ; sw x11,0(x3)` |
 | `Cs` | `lw x10,0(x3) ; addi x3,x3,4 ; slt x4,x10,x4` |
 | `Lr` | with the bit-manipulation extension (Zbb): `lw x10,0(x3) ; addi x3,x3,4 ; ror x4,x10,x4`. Without it: two shifts and an or, with the amount masked to 5 bits. |
 

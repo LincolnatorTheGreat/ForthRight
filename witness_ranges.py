@@ -423,16 +423,16 @@ class Checker:
                 f = pop(); b = pop(); a = pop()
                 need(f, f.hi <= 1, 'select flag must be 0 or 1')
                 st.append(a if f.lo == 1 else b if f.hi == 0 else join(a, b))
-            elif k == 'umstar':
+            elif k == 'umul':                    # low cell on top
                 b = pop(); a = pop()
                 lo_p, hi_p = a.lo * b.lo, a.hi * b.hi
-                st.append(V(lo_p, hi_p, a.tz + b.tz) if hi_p <= M32 else FULL(a.tz + b.tz))
                 st.append(V(lo_p >> 32, hi_p >> 32))
-            elif k == 'umplus':
+                st.append(V(lo_p, hi_p, a.tz + b.tz) if hi_p <= M32 else FULL(a.tz + b.tz))
+            elif k == 'uadd':                    # carry below, sum on top
                 b = pop(); a = pop()
                 s_hi, t = a.hi + b.hi, min(a.tz, b.tz)
-                st.append(V(a.lo + b.lo, s_hi, t) if s_hi <= M32 else FULL(t))
                 st.append(K(0) if s_hi <= M32 else K(1) if a.lo + b.lo > M32 else FLAG())
+                st.append(V(a.lo + b.lo, s_hi, t) if s_hi <= M32 else FULL(t))
             elif k == 'umod':
                 b = pop(); a = pop()
                 need(b, b.lo >= 1, 'divisor must not be 0')

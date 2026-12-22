@@ -23,7 +23,7 @@ from hal_model import run, TranslateError
 OP = {
     'lit': (0, 1), 'dup': (1, 2), 'drop': (1, 0), 'swap': (2, 2), 'over': (2, 3),
     'nip': (2, 1), 'tor': (1, 0), 'fromr': (0, 1), 'rfetch': (0, 1),
-    'inv': (1, 1), 'umstar': (2, 2), 'umplus': (2, 2), 'umod': (2, 2),
+    'inv': (1, 1), 'umul': (2, 2), 'uadd': (2, 2), 'umod': (2, 2),
     'select': (3, 1), 'fetch': (1, 1), 'store': (2, 0), 'cfetch': (1, 1),
     'cstore': (2, 0), 'toa': (1, 0), 'froma': (0, 1), 'fetcha': (0, 1),
     'storea': (1, 0), 'key': (0, 1), 'emitc': (1, 0), 'comma': (1, 0),

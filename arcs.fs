@@ -63,7 +63,7 @@
 : ar-flag  ([ -- ]) 0 1 0 z-set ;
 
 ( ---- exact mod 2**32 ---- )
-: ar-add   ([ -- ]) ax-hi @ ax-lo @ -  ay-hi @ ay-lo @ -  um+ nip
+: ar-add   ([ -- ]) ax-hi @ ax-lo @ -  ay-hi @ ay-lo @ -  um+ swap nip
    IF ax-tz @ ay-tz @ ar-min ar-any
    ELSE ax-lo @ ay-lo @ +  ax-hi @ ay-hi @ +  ax-tz @ ay-tz @ ar-min z-set THEN ;
 : ar-neg   ([ -- ]) 0 ax-hi @ -  0 ax-lo @ -  ax-tz @ z-set ;
@@ -75,7 +75,7 @@
 : xu       ([ -- lo hi ]) ax-lo @ ax-hi @ ar-uv ;
 : yu       ([ -- lo hi ]) ay-lo @ ay-hi @ ar-uv ;
 : ar-mul   ([ -- ]) x-k? y-k? and IF ax-lo @ ay-lo @ * ar-k ELSE
-   xu nip yu nip um* nip IF ax-tz @ ay-tz @ + ar-any
+   xu nip yu nip um* swap nip IF ax-tz @ ay-tz @ + ar-any
    ELSE xu drop yu drop *  xu nip yu nip *  ax-tz @ ay-tz @ + 32 ar-min z-set ar-round THEN THEN ;
 : ar-and   ([ -- ]) x-k? y-k? and IF ax-lo @ ay-lo @ and ar-k ELSE
    0  xu nip yu nip ar-min  ax-tz @ ay-tz @ ar-max z-set ar-round THEN ;
@@ -114,10 +114,10 @@
 : ar-rotr  ([ -- ]) x-k? y-k? and IF ax-lo @ ay-lo @ 31 and rotr ar-k ELSE 0 ar-any THEN ;
 
 ( ---- two results: Z the low or remainder, W the high, carry or quotient ---- )
-: ar-ump   ([ -- ]) xu nip yu nip um+ nip IF ax-tz @ ay-tz @ ar-min ar-any
-      xu drop yu drop um+ nip IF 1 1 0 ELSE 0 1 0 THEN w-set
+: ar-ump   ([ -- ]) xu nip yu nip um+ swap nip IF ax-tz @ ay-tz @ ar-min ar-any
+      xu drop yu drop um+ swap nip IF 1 1 0 ELSE 0 1 0 THEN w-set
    ELSE xu drop yu drop +  xu nip yu nip +  ax-tz @ ay-tz @ ar-min z-set  0 0 32 w-set THEN ;
-: ar-umm   ([ -- ]) xu drop yu drop um*  xu nip yu nip um*
+: ar-umm   ([ -- ]) xu drop yu drop um* swap  xu nip yu nip um* swap
    ( lo-low lo-high hi-low hi-high: W gets the two highs )  >r swap r> 0 w-set
    aw-hi @ 0 = IF ax-tz @ ay-tz @ + 32 ar-min z-set ar-round
    ELSE drop drop ax-tz @ ay-tz @ + ar-any THEN ;

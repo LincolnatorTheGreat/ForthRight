@@ -70,7 +70,7 @@ CTEXT range$ range   CTEXT cell$ cell
   the reference. Status: 0 fine, 1 cannot read it, 2 outside 32 bits )
 0 VARIABLE nv   0 VARIABLE nbad   0 VARIABLE nover   0 VARIABLE nbase
 : digit     ([ c -- d ]) dup 48 - dup 10 u< IF nip ELSE drop 97 - dup 6 u< IF 10 + ELSE drop 99 THEN THEN ;
-: acc-digit ([ d -- ]) dup nbase @ u< IF nv @ nbase @ um* IF 1 nover ! THEN um+ IF 1 nover ! THEN nv !
+: acc-digit ([ d -- ]) dup nbase @ u< IF nv @ nbase @ um* swap IF 1 nover ! THEN um+ swap IF 1 nover ! THEN nv !
    ELSE drop 1 nbad ! THEN ;
 : digits    ([ a n -- ]) FOR dup c@ digit acc-digit 1 + NEXT drop ;
 : skip1     ([ a n f -- a n ]) IF 1 - swap 1 + swap THEN ;
@@ -114,7 +114,7 @@ CTEXT range$ range   CTEXT cell$ cell
 : o-s       ([ -- o ]) ms @ @ mr @ @ - ;
 : o-r       ([ -- o ]) mr @ @ ms @ @ - ;
 : le        ([ a b -- f ]) swap u< 0 = ;
-: fits      ([ o l lim -- f ]) >r um+ 0 = swap r> le and ;
+: fits      ([ o l lim -- f ]) >r um+ swap 0 = swap r> le and ;
 : s-in-r?   ([ -- f ]) o-s lr le ;
 : r-in-s?   ([ -- f ]) o-r ls le ;
 : s-inside? ([ -- f ]) o-s ls lr fits ;

@@ -337,7 +337,7 @@ fe058ce3  # beq x11, x0, pr_wait
 
 # the character table: per character code, its entry, or its prefix's table + 1
 @801c8084
-000ca6e8  # !
+000ca6a8  # !
 @801c8088
 000ca400  # "
 @801c8094
@@ -347,11 +347,11 @@ fe058ce3  # beq x11, x0, pr_wait
 @801c80b4
 000ca4f8  # -
 @801c80f0
-000ca66c  # <
+000ca62c  # <
 @801c80f4
-000ca64c  # =
+000ca60c  # =
 @801c8100
-000ca6d0  # @
+000ca690  # @
 @801c8104
 000c8401  # A
 @801c810c
@@ -371,7 +371,7 @@ fe058ce3  # beq x11, x0, pr_wait
 @801c8150
 000ca001  # T
 @801c8160
-000ca7f0  # X
+000ca7b0  # X
 @801c817c
 000ca418  # _
 @801c81ec
@@ -381,87 +381,87 @@ fe058ce3  # beq x11, x0, pr_wait
 
 # per prefix, 256 cells: the entry of each two-character operation
 @801c8484
-000ca7a4  # A! storea
+000ca764  # A! storea
 @801c84ac
-000ca9c4  # A+ adda
+000ca984  # A+ adda
 @801c84f0
-000ca764  # A< froma
+000ca724  # A< froma
 @801c84f8
-000ca748  # A> toa
+000ca708  # A> toa
 @801c8500
-000ca780  # A@ fetcha
+000ca740  # A@ fetcha
 @801c8508
-000ca960  # AB cstorea
+000ca920  # AB cstorea
 @801c850c
-000ca9a4  # AC storeat
+000ca964  # AC storeat
 @801c8588
-000ca93c  # Ab cfetcha
+000ca8fc  # Ab cfetcha
 @801c858c
-000ca984  # Ac fetchat
+000ca944  # Ac fetchat
 @801c88fc
-000ca6a4  # C? select
+000ca664  # C? select
 @801c89cc
-000ca688  # Cs slt
+000ca648  # Cs slt
 @801c8d94
-000ca7dc  # Ie emitc
+000ca79c  # Ie emitc
 @801c8dac
-000ca7c8  # Ik key
+000ca788  # Ik key
 @801c9098
-000ca590  # L& and
+000ca550  # L& and
 @801c90f0
-000ca5f8  # L< lsh
+000ca5b8  # L< lsh
 @801c90f8
-000ca614  # L> rsh
+000ca5d4  # L> rsh
 @801c9178
-000ca5c8  # L^ xor
+000ca588  # L^ xor
 @801c91b0
-000ca8a0  # Ll rotl
+000ca860  # Ll rotl
 @801c91c8
-000ca8d0  # Lr rotr
+000ca890  # Lr rotr
 @801c91cc
-000ca630  # Ls ash
+000ca5f0  # Ls ash
 @801c91f0
-000ca5ac  # L| or
+000ca56c  # L| or
 @801c91f8
-000ca5e4  # L~ inv
+000ca5a4  # L~ inv
 @801c9508
-000ca724  # MB cstore
+000ca6e4  # MB cstore
 @801c955c
-000ca918  # MW wstore
+000ca8d8  # MW wstore
 @801c9588
-000ca70c  # Mb cfetch
+000ca6cc  # Mb cfetch
 @801c95dc
-000ca900  # Mw wfetch
+000ca8c0  # Mw wfetch
 @801c98a8
 000ca514  # N* mul
 @801c98bc
-000ca570  # N/ umod
+000ca530  # N/ umod
 @801c998c
-000ca550  # Nc umplus
+000caa1c  # Nc uadd
 @801c99b4
-000ca530  # Nm umstar
+000ca9fc  # Nm umul
 @801c9db8
 000ca46c  # Sn nip
 @801c9dc0
-000caa20  # Sp rpick
+000ca9e0  # Sp rpick
 @801c9dc8
 000ca4c0  # Sr rfetch
 @801c9de0
-000ca9e0  # Sx xchg
+000ca9a0  # Sx xchg
 @801ca090
-000ca828  # T$ sysvars
+000ca7e8  # T$ sysvars
 @801ca0b0
-000ca814  # T, comma
+000ca7d4  # T, comma
 @801ca190
-000ca83c  # Td defn
+000ca7fc  # Td defn
 @801ca1a0
-000ca878  # Th compchar
+000ca838  # Th compchar
 @801ca1b0
-000ca850  # Tl complit
+000ca810  # Tl complit
 @801ca1c8
-000ca864  # Tr compref
+000ca824  # Tr compref
 @801ca1dc
-000ca88c  # Tw note
+000ca84c  # Tw note
 
 # the port block
 @801cb800
@@ -567,25 +567,7 @@ ffc18193  # addi x3, x3, -4
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 02450233  # mul x4, x10, x4
-@801ca530  # umstar
-0000000b  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-0001a503  # lw x10, 0(x3)
-024505b3  # mul x11, x10, x4
-02453233  # mulhu x4, x10, x4
-00b1a023  # sw x11, 0(x3)
-@801ca550  # umplus
-0000000c  # opcode
-00000000  # kind
-00000000  # target
-00000004  # words
-0001a503  # lw x10, 0(x3)
-004505b3  # add x11, x10, x4
-00a5b233  # sltu x4, x11, x10
-00b1a023  # sw x11, 0(x3)
-@801ca570  # umod
+@801ca530  # umod
 0000000d  # opcode
 00000000  # kind
 00000000  # target
@@ -594,7 +576,7 @@ ffc18193  # addi x3, x3, -4
 024575b3  # remu x11, x10, x4
 02455233  # divu x4, x10, x4
 00b1a023  # sw x11, 0(x3)
-@801ca590  # and
+@801ca550  # and
 0000000e  # opcode
 00000000  # kind
 00000000  # target
@@ -602,7 +584,7 @@ ffc18193  # addi x3, x3, -4
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 00457233  # and x4, x10, x4
-@801ca5ac  # or
+@801ca56c  # or
 0000000f  # opcode
 00000000  # kind
 00000000  # target
@@ -610,7 +592,7 @@ ffc18193  # addi x3, x3, -4
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 00456233  # or x4, x10, x4
-@801ca5c8  # xor
+@801ca588  # xor
 00000010  # opcode
 00000000  # kind
 00000000  # target
@@ -618,13 +600,13 @@ ffc18193  # addi x3, x3, -4
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 00454233  # xor x4, x10, x4
-@801ca5e4  # inv
+@801ca5a4  # inv
 00000011  # opcode
 00000000  # kind
 00000000  # target
 00000001  # words
 fff24213  # xori x4, x4, -1
-@801ca5f8  # lsh
+@801ca5b8  # lsh
 00000012  # opcode
 00000000  # kind
 00000000  # target
@@ -632,7 +614,7 @@ fff24213  # xori x4, x4, -1
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 00451233  # sll x4, x10, x4
-@801ca614  # rsh
+@801ca5d4  # rsh
 00000013  # opcode
 00000000  # kind
 00000000  # target
@@ -640,7 +622,7 @@ fff24213  # xori x4, x4, -1
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 00455233  # srl x4, x10, x4
-@801ca630  # ash
+@801ca5f0  # ash
 00000014  # opcode
 00000000  # kind
 00000000  # target
@@ -648,7 +630,7 @@ fff24213  # xori x4, x4, -1
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 40455233  # sra x4, x10, x4
-@801ca64c  # eq
+@801ca60c  # eq
 00000015  # opcode
 00000000  # kind
 00000000  # target
@@ -657,7 +639,7 @@ fff24213  # xori x4, x4, -1
 00418193  # addi x3, x3, 4
 40450233  # sub x4, x10, x4
 00123213  # sltiu x4, x4, 1
-@801ca66c  # ult
+@801ca62c  # ult
 00000016  # opcode
 00000000  # kind
 00000000  # target
@@ -665,7 +647,7 @@ fff24213  # xori x4, x4, -1
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 00453233  # sltu x4, x10, x4
-@801ca688  # slt
+@801ca648  # slt
 00000017  # opcode
 00000000  # kind
 00000000  # target
@@ -673,7 +655,7 @@ fff24213  # xori x4, x4, -1
 0001a503  # lw x10, 0(x3)
 00418193  # addi x3, x3, 4
 00452233  # slt x4, x10, x4
-@801ca6a4  # select
+@801ca664  # select
 00000018  # opcode
 00000000  # kind
 00000000  # target
@@ -685,14 +667,14 @@ fff24213  # xori x4, x4, -1
 00a5c6b3  # xor x13, x11, x10
 00c6f6b3  # and x13, x13, x12
 00d54233  # xor x4, x10, x13
-@801ca6d0  # fetch
+@801ca690  # fetch
 00000019  # opcode
 00000000  # kind
 00000000  # target
 00000002  # words
 00920533  # add x10, x4, x9
 00052203  # lw x4, 0(x10)
-@801ca6e8  # store
+@801ca6a8  # store
 0000001a  # opcode
 00000000  # kind
 00000000  # target
@@ -702,14 +684,14 @@ fff24213  # xori x4, x4, -1
 00b52023  # sw x11, 0(x10)
 0041a203  # lw x4, 4(x3)
 00818193  # addi x3, x3, 8
-@801ca70c  # cfetch
+@801ca6cc  # cfetch
 0000001b  # opcode
 00000000  # kind
 00000000  # target
 00000002  # words
 00920533  # add x10, x4, x9
 00054203  # lbu x4, 0(x10)
-@801ca724  # cstore
+@801ca6e4  # cstore
 0000001c  # opcode
 00000000  # kind
 00000000  # target
@@ -719,7 +701,7 @@ fff24213  # xori x4, x4, -1
 00b50023  # sb x11, 0(x10)
 0041a203  # lw x4, 4(x3)
 00818193  # addi x3, x3, 8
-@801ca748  # toa
+@801ca708  # toa
 0000001d  # opcode
 00000000  # kind
 00000000  # target
@@ -727,7 +709,7 @@ fff24213  # xori x4, x4, -1
 00020293  # addi x5, x4, 0
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
-@801ca764  # froma
+@801ca724  # froma
 0000001e  # opcode
 00000000  # kind
 00000000  # target
@@ -735,7 +717,7 @@ fff24213  # xori x4, x4, -1
 ffc18193  # addi x3, x3, -4
 0041a023  # sw x4, 0(x3)
 00028213  # addi x4, x5, 0
-@801ca780  # fetcha
+@801ca740  # fetcha
 0000001f  # opcode
 00000000  # kind
 00000000  # target
@@ -745,7 +727,7 @@ ffc18193  # addi x3, x3, -4
 00928533  # add x10, x5, x9
 00052203  # lw x4, 0(x10)
 00428293  # addi x5, x5, 4
-@801ca7a4  # storea
+@801ca764  # storea
 00000020  # opcode
 00000000  # kind
 00000000  # target
@@ -755,19 +737,19 @@ ffc18193  # addi x3, x3, -4
 00428293  # addi x5, x5, 4
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
-@801ca7c8  # key
+@801ca788  # key
 00000021  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca7dc  # emitc
+@801ca79c  # emitc
 00000022  # opcode
 00000002  # kind
 800004a4  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca7f0  # exec
+@801ca7b0  # exec
 00000023  # opcode
 00000000  # kind
 00000000  # target
@@ -777,49 +759,49 @@ ffc18193  # addi x3, x3, -4
 00418193  # addi x3, x3, 4
 0000100f  # fence.i
 000500e7  # jalr x1, 0(x10)
-@801ca814  # comma
+@801ca7d4  # comma
 00000024  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca828  # sysvars
+@801ca7e8  # sysvars
 00000025  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca83c  # defn
+@801ca7fc  # defn
 00000026  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca850  # complit
+@801ca810  # complit
 00000027  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca864  # compref
+@801ca824  # compref
 00000028  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca878  # compchar
+@801ca838  # compchar
 00000029  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca88c  # note
+@801ca84c  # note
 0000002a  # opcode
 00000002  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
-@801ca8a0  # rotl
+@801ca860  # rotl
 0000002d  # opcode
 00000000  # kind
 00000000  # target
@@ -832,7 +814,7 @@ ffc18193  # addi x3, x3, -4
 01f5f593  # andi x11, x11, 31
 00b55533  # srl x10, x10, x11
 00a66233  # or x4, x12, x10
-@801ca8d0  # rotr
+@801ca890  # rotr
 0000002e  # opcode
 00000000  # kind
 00000000  # target
@@ -845,14 +827,14 @@ ffc18193  # addi x3, x3, -4
 01f5f593  # andi x11, x11, 31
 00b51533  # sll x10, x10, x11
 00a66233  # or x4, x12, x10
-@801ca900  # wfetch
+@801ca8c0  # wfetch
 00000030  # opcode
 00000000  # kind
 00000000  # target
 00000002  # words
 00920533  # add x10, x4, x9
 00055203  # lhu x4, 0(x10)
-@801ca918  # wstore
+@801ca8d8  # wstore
 00000031  # opcode
 00000000  # kind
 00000000  # target
@@ -862,7 +844,7 @@ ffc18193  # addi x3, x3, -4
 00b51023  # sh x11, 0(x10)
 0041a203  # lw x4, 4(x3)
 00818193  # addi x3, x3, 8
-@801ca93c  # cfetcha
+@801ca8fc  # cfetcha
 00000032  # opcode
 00000000  # kind
 00000000  # target
@@ -872,7 +854,7 @@ ffc18193  # addi x3, x3, -4
 00928533  # add x10, x5, x9
 00054203  # lbu x4, 0(x10)
 00128293  # addi x5, x5, 1
-@801ca960  # cstorea
+@801ca920  # cstorea
 00000033  # opcode
 00000000  # kind
 00000000  # target
@@ -882,7 +864,7 @@ ffc18193  # addi x3, x3, -4
 00128293  # addi x5, x5, 1
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
-@801ca984  # fetchat
+@801ca944  # fetchat
 00000034  # opcode
 00000000  # kind
 00000000  # target
@@ -891,7 +873,7 @@ ffc18193  # addi x3, x3, -4
 0041a023  # sw x4, 0(x3)
 00928533  # add x10, x5, x9
 00052203  # lw x4, 0(x10)
-@801ca9a4  # storeat
+@801ca964  # storeat
 00000035  # opcode
 00000000  # kind
 00000000  # target
@@ -900,7 +882,7 @@ ffc18193  # addi x3, x3, -4
 00452023  # sw x4, 0(x10)
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
-@801ca9c4  # adda
+@801ca984  # adda
 00000036  # opcode
 00000000  # kind
 00000000  # target
@@ -908,7 +890,7 @@ ffc18193  # addi x3, x3, -4
 004282b3  # add x5, x5, x4
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
-@801ca9e0  # xchg
+@801ca9a0  # xchg
 00000037  # opcode
 00000000  # kind
 00000000  # target
@@ -925,7 +907,7 @@ ffc18193  # addi x3, x3, -4
 009601b3  # add x3, x12, x9
 0001a203  # lw x4, 0(x3)
 00418193  # addi x3, x3, 4
-@801caa20  # rpick
+@801ca9e0  # rpick
 00000038  # opcode
 00000000  # kind
 00000000  # target
@@ -933,6 +915,24 @@ ffc18193  # addi x3, x3, -4
 00221513  # slli x10, x4, 2
 00250533  # add x10, x10, x2
 00052203  # lw x4, 0(x10)
+@801ca9fc  # umul
+00000039  # opcode
+00000000  # kind
+00000000  # target
+00000004  # words
+0001a503  # lw x10, 0(x3)
+024535b3  # mulhu x11, x10, x4
+02450233  # mul x4, x10, x4
+00b1a023  # sw x11, 0(x3)
+@801caa1c  # uadd
+0000003a  # opcode
+00000000  # kind
+00000000  # target
+00000004  # words
+0001a503  # lw x10, 0(x3)
+00450233  # add x4, x10, x4
+00a235b3  # sltu x11, x4, x10
+00b1a023  # sw x11, 0(x3)
 @801caa3c  # lit
 00000038  # opcode
 00000000  # kind
