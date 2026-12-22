@@ -778,3 +778,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: `#` is a one-byte literal in HAL
 
 - `#` plus two low-nybble digits gives 0..255, zero-extended; 97% of small literals in the walker build fit. HAL's decimal literal goes. Log and hashes unchanged. Built with the seed batch. checker-review.md P7.
+
+## 2026-12-21: Formulas are read by the interpreter, through a formula module
+
+- The interpreter loop (never the compiler) reads a formula with the search order set to a formula module whose words run the checker's step. One dictionary lookup serves code and formulas. Whole declarations through a declaration vocabulary noted for later. checker-review.md P1.

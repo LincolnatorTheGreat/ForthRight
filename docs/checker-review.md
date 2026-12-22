@@ -141,7 +141,7 @@ That's about 40% smaller, before Memory safety, tags, the dataflow balance check
 
 ## 6. Decisions
 
-1. **P1:** formulas compiled as code.
+1. **P1:** formulas compiled as code. **Decided 2026-12-21, in a better form:** not compiled by the untrusted compiler (a mistranslated specification would go unnoticed), but **read by the system's own interpreter loop with the search order set to a formula module** whose words run the checker's own step on the node stack, with operation names from the operation table (P3). Input names are temporary words; numbers use the interpreter's own conversion; other names fall through to program words and are applied through their summaries. decl.fs's formula parser, operator table and term store go. **Noted for the grammar work:** reading whole declarations through a declaration vocabulary in the same way.
 2. **P2:** plain intervals, once exact arithmetic and tags exist.
 3. **P3–P5:** the operation table, the bookkeeping cuts, and narrowing back-propagation moved to the producer.
 4. **P6:** a HAL operation to read the return stack at depth k, so helper parts can see their parent's saved values.
