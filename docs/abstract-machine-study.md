@@ -1,6 +1,6 @@
 # One Abstract HAL Machine: a Study (2026-12-20)
 
-**Status:** §1–10 (the one-run checker) are proposed, and their adoption is decision D1 of architecture-review.md. §11–17 were explored and mostly agreed on 2026-12-20, each marked in its heading. §18–24 record decisions made on 2026-12-20 and 2026-12-21, each marked where it is still only proposed. Written after step 3 of the walker (walker-design.md §12); step 4, memory rules, is paused until D1 is decided.
+**Status:** §1–10 (the one-run checker) were adopted on 2026-12-21 (architecture-review.md D1, option c): one run checks every law, and the earlier checkers remain only as test oracles until the run matches them. §11–17 were explored and mostly agreed on 2026-12-20, each marked in its heading. §18–24 record decisions made on 2026-12-20 and 2026-12-21, each marked where it is still only proposed. Written after step 3 of the walker (walker-design.md §12); step 4, memory rules, is paused until D1 is decided.
 
 **The proposal in one line:** every checker becomes one run of the program on the HAL abstract machine (hal-underlayer-spec §3), with nodes in place of numbers. Each law is a check on that one run, not a separate pass with its own picture of the machine.
 
@@ -595,7 +595,7 @@ Every word already has a declaration, so type checking is local: at each call, c
 
 ## 25. Open questions
 
-1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
+1. ~~The trust chain at the bottom~~ **decided 2026-12-21 (D1):** no separate root checker. law1.hal would only re-check Stack effects, the law least likely to be wrong in the run, and says nothing about whether the checker checks correctly. Assurance comes from keeping the run small enough to verify formally, from differential testing against untrusted oracles, and from the checker checking itself.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?
 3. **Fetches inside a stack's region** through a computed address: refuse them, or read the stack window when the offset is known?
 4. **How much of a callee's memory writes the summary records:** one bit first, then regions, then exact footprints with Memory safety?

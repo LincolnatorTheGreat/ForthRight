@@ -169,7 +169,7 @@ Law names are used throughout, not numbers: Stack effects, Max stack depth, Term
 
 | | Decision | Where |
 |---|---|---|
-| **D1** | Adopt the one-run checker (study §1–10) as the checker architecture | §1.2 |
+| **D1** | Adopt the one-run checker (study §1–10) as the checker architecture. **Decided 2026-12-21: option (c),** one run for every law; law1.hal, law2.fs, law3.fs and parts.fs stay only as test oracles until the run matches them, then retire | §1.2 |
 | **D2** | Two hashes per word: interface (summary) and code | §2.1 |
 | **D3** | Each module's log is a frozen arena; the checker pipeline is a non-wrapping chain of counters over it | §2.2 |
 | **D4** | Retire the pause-step law and cooperative `pause` | §2.4 |
