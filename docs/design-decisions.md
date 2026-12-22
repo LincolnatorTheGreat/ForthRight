@@ -706,3 +706,8 @@ Today the Python model plays the seed and the HAL translator.
 
 - Wide values are little-endian runs, low cell on top. 32-bit cells on every port, with 64-bit values native where available (option C).
 - A later 64-bit runtime may host 32-bit threads; width-specific checker parts are per-runtime libraries; hashes include cell width. Study §22.
+
+## 2026-12-21: Wide values by value up to two cells; Nh and UM* primitives; mod 2^64 in the checker
+
+- Up to two cells on the stack, larger by address; stack values never addressed.
+- `Nh` joins the HAL; `UM*` (exact widening multiply) is a primitive; the checker reasons mod 2⁶⁴ for wide values. Study §22.

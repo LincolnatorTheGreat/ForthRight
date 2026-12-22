@@ -573,7 +573,10 @@ This replaces the free-running Kahn level of items 1–4 above.
   - A module's hash includes its cell width: 32-bit modules run everywhere, 64-bit modules only on the 64-bit runtime.
   - Messages between 32-bit and 64-bit threads cross for free: a run of two 32-bit cells is one 64-bit word.
 
-**Proposed, to confirm:** small widths on the stack by value and large ones in regions by address, stack values never addressed; the checker treats declared wide values as single numbers (library summaries proved at cell level, 64-bit intervals in Value ranges); `Nh` (unsigned high multiply) added to the HAL, carry via `<`, wide division in the library.
+- **Small widths (up to two cells) travel on the stack by value; larger ones stay in regions and are passed by address.** Stack values are never addressed (the top is a register). Callers supply destinations; libraries declare whether a destination may alias an input.
+- **`Nh` (unsigned high multiply) is added to the HAL.** Carry is `sum a <` (as RISC-V does with `sltu`); wide division is library code.
+- **A widening multiply is a primitive:** `UM* ( a b -- d:2 )`, from `N*` and `Nh`. It is exact (32×32 always fits in 64 bits), so its formula is the true product and it is monotone.
+- **The checker treats declared wide values as single numbers** and understands arithmetic mod 2⁶⁴ as well as mod 2³². Formulas gain `pair`, `lo`, `hi`. Until the prover exists, wide library summaries are trusted statements. Interval multiply falls back to "any 64-bit value" when a product might exceed 2⁶⁴.
 
 ## 23. Open questions
 
