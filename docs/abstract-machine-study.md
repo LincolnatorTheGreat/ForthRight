@@ -558,6 +558,8 @@ This replaces the free-running Kahn level of items 1–4 above.
 3. **Float literals are converted by Forthright at compile time,** using the library, never by tr.hal.
 4. **NaR is the declared default** for floats in the failure model: a float operation is a total word (f), and `NaR =` is its flag (a).
 
+**Proposed: a symmetric signed integer library.** `1…0` (`$80000000`) is its failure value. Its range is −(2³¹−1)…2³¹−1, so negation and absolute value never overflow; overflow produces `1…0`, failure propagates, and integer and float code share one failure test (both sort lowest under `Cs`). It cannot be a property of cells in general: `$80000000` is a valid unsigned number, mask and address (RAM starts there on this port), and HAL arithmetic stays modular.
+
 ## 23. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
