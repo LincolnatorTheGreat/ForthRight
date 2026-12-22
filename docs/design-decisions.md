@@ -790,3 +790,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: Formula names: the formula module outranks program words; colliding input names refused
 
 - Program words can't shadow formula operations (reach them by prefix). Inputs named like operations are refused, since e.g. an input `dup` would make `[ x dup + ]` silently mean `x x +`. Formula words check their node stack.
+
+## 2026-12-21: Plain intervals replace wrapping arcs
+
+- Exact arithmetic makes wrapped results errors, and tags give each value one reading, so ranges are plain intervals. Deliberate wrapping gives "any value". Range checks use two compares (`within`); free-running counters use relational invariants. Less trusted code, fewer soundness corners, easier to verify. checker-review.md P2.
