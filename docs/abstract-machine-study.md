@@ -548,7 +548,17 @@ This replaces the free-running Kahn level of items 1–4 above.
   Going from free to paced requires the console's state to be frozen or dropped; a paced build never inherits unchecked state. Restart uses the same mechanism. **Locking out the console is a structural feature, useful for security.**
 - **Principle (proposed):** hardware protection is only for what proof does not cover. Code with a Memory safety proof may run anywhere, including machine mode; code without one runs in user mode under PMP.
 
-## 22. Open questions
+## 22. Numbers (2026-12-21)
+
+**Sane floats are the first-class real numbers.** A sane float is a b-posit whose regime is bounded to 2 bits, with enough exponent bits that regime + exponent matches its IEEE counterpart's exponent field: the 32-bit one has a sign bit, 2 regime bits, 6 exponent bits and 23 fraction bits. Every field is fixed in size, and the posit identities hold: one zero, one NaR, one rounding mode, saturation instead of overflow, and ordering equal to signed-integer ordering.
+
+**Decided:**
+1. **Order operations are native and cost nothing:** `Cs`, `=`, two's-complement negation, integer absolute value, the NaR test. An interval of sane floats is an interval of integers, so Value ranges works unchanged for comparisons, signs and bounds.
+2. **Arithmetic is a checked, portable library** in HAL integer operations, proved once to compute round(exact). It is first-class through its exported summaries (monotone in each argument, NaR-propagating, identities), which Value ranges uses: for x in [a, b] and y in [c, d], x ⊕ y lies in [a ⊕ c, b ⊕ d], as long as NaR is excluded. **Libraries may substitute port-specific assembly or extra HAL operations** for speed, accepted under rule 2 when their summaries match. The quire (exact accumulator) is part of the library.
+3. **Float literals are converted by Forthright at compile time,** using the library, never by tr.hal.
+4. **NaR is the declared default** for floats in the failure model: a float operation is a total word (f), and `NaR =` is its flag (a).
+
+## 23. Open questions
 
 1. **The trust chain at the bottom:** what checks the walker's own build before the walker exists? Python is ruled out (2026-12-20: Python stays an untrusted test oracle only, never a link in the chain). Options: keep law1.hal as the root check, or a small Stack effects check in HALforth.
 2. **The operation table's form:** data in HAL source, a Forthright table, or both generated from one file?

@@ -692,3 +692,8 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-21: main may stay free, become paced, or boot paced
 
 - A thread's kind belongs to its build; changing it is a hot swap. A production image may boot `main` paced with no console, which locks console access out structurally. Study §21.
+
+## 2026-12-21: Sane floats as the first-class reals
+
+- Sane floats: b-posits with a 2-bit regime, fixed fields, posit identities. Ordering is integer ordering, native and free.
+- Arithmetic is a checked portable library, replaceable by port-specific versions under rule 2. Literals are converted by Forthright. NaR is the failure default. Study §22.
