@@ -60,7 +60,7 @@ def _compile_on(base, src):
     import copy
     h = copy.deepcopy(_snap[base])
     h.st32(0x70014, 0)
-    h.inp += ' aa ' + src
+    h.inp += ' halforth ' + src
     h.translate_all()
     return h
 

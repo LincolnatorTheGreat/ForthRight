@@ -20,6 +20,7 @@
       50 scratch base   58 5c note source and length   60 at top level
       68 6c target and [ ] saved by Th   74 the input stream has ended   78 where main code started
       7c this definition is inline, set by ^
+
     $000L0400  names: one cell per name, the entry address or 0. A one-character
             name c at c; a two-character name, lowercase c then d, at
             256 + 256 times c - 'a', + d
@@ -136,6 +137,11 @@
 :ni ([ c -- idx ]) " $00000061 - $0000001J < Uqq Jn2 ;
 :nt ([ idx -- a ]) $00000002 L< $000L0400 + ;
 :bs ([ a idx -- ]) nt ! ;
+( look up or bind a name from its first character: through SYSVARS +10 and
+  +14 if a program put routines there, called with X as [ c -- a ] and
+  [ c a -- ], each reading the rest of the name itself; else the table )
+:n0 ([ c x -- a ]) _ ni nt @ ;
+:nf ([ c -- a ]) $00000110 @ " Un0 X ;
 
 
 ( -- definitions: a header word, the definition's number, then the entry -- )
@@ -172,7 +178,9 @@
 ( -- :c -- )
 :cb ([ c -- f ]) " ws O dd L| O $00000028 = L| O $00000029 = L| % $0000003J = L| ;
 ( the log has numbers only, so the name goes no further than the table )
-:co ([ -- ]) gi " $OOOOOOOO = O cb L| $00000011 ee ni " $00000034 vv ! bo % bs Jpd ;
+:nd ([ c x -- ]) _ ni " $00000034 vv ! bo % bs ;
+:nb ([ c -- ]) $00000114 @ " Und { bo } X ;
+:co ([ -- ]) gi " $OOOOOOOO = O cb L| $00000011 ee nb Jpd ;
 
 ( -- literals -- )
 :h9 ([ c -- d ]) $0000004J - " $00000006 < $00000000 = $0000000N ee $0000000J + ;
@@ -182,7 +190,7 @@
 
 ( -- the translation characters: $ # ; ' J U [ ] -- )
 :bv ([ -- a ]) $00000028 vv @ $00000004 N* $0000001L + vv ;
-:tg ([ -- a ]) gi " $OOOOOOOO = O ws L| $00000014 ee ni nt @ " $00000000 = $00000014 ee ;
+:tg ([ -- a ]) gi " $OOOOOOOO = O ws L| $00000014 ee nf " $00000000 = $00000014 ee ;
 ( ; J U: not at top level, not inside [ ] )
 :jc ([ -- ]) $00000024 vv @ $00000006 ee $00000060 vv @ $00000004 ee ;
 :h0 ([ -- ]) $00000000 $00000008 hl Jel ;
@@ -204,7 +212,7 @@
 ( { } and Sr: not at top level or in [ ], and } Sr need something stashed )
 :oo ([ e -- ]) " @ $00000005 - $00000003 < Ueo $00000060 vv @ $00000004 ee $00000024 vv @ $00000006 ee
    " @ $00000005 = $00000000 = bv @ $00000001 < L& $0000000J ee " @ $00000005 = O @ $00000006 = - bv @ + bv ! Jeo ;
-:o4 ([ c cell -- ]) _ ni nt @ " $00000000 = $0000000K ee $00000000 Jef ;
+:o4 ([ c cell -- ]) _ nf " $00000000 = $0000000K ee $00000000 Jef ;
 :o3 ([ c cell -- ]) % _ $00000003 L~ L& X ;
 :o2 ([ c cell -- ]) " $00000003 L& $00000001 = Uo3 % _ pp Joo ;
 :o5 ([ c cell -- ]) % _ Joo ;
@@ -240,8 +248,10 @@
 :rv ([ -- ]) $00000068 vv @ $00000010 vv ! $0000006L vv @ $00000024 vv ! $00000000 $00000028 vv ! ;
 :r4 ([ c -- ]) $00000000 to Jrv ;
 :r3 ([ c -- ]) sv " $0000003K = Ur4 _ ht Jrv ;
-:fc ([ c -- f ]) " dd $00000003 L& $00000002 = O $0000003K = $00000000 = L& O $0000003J = L| % $00000028 = L| ;
-:r1 ([ c -- ]) " fc $00000023 ee " dd $00000003 L& $00000001 = O $00000061 - $0000001J < L| Ur3 $00000044 vv ! ;
+( Th compiles characters only, decided 2026-12-23: no translation character
+  but ;, and no name, whose end it couldn't know; names go through Tr )
+:fc ([ c -- f ]) " dd $00000003 L& $00000002 = O $0000003K = $00000000 = L& O $0000003J = L| O $00000028 = L| % dd $00000000 = L| ;
+:r1 ([ c -- ]) " fc $00000023 ee " dd $00000003 L& $00000001 = Ur3 $00000044 vv ! ;
 :r2 ([ c -- ]) $00000048 vv ! $00000044 vv @ $00000000 $00000044 vv ! sv $00000000 to Jrv ;
 :rh ([ c -- ]) $0000007O L& dc $00000044 vv @ Ur1 Jr2 ;
 ( Tw: a declaration, the definition's own right after Td, else program-wide )
@@ -261,6 +271,7 @@
 :nz ([ a n -- ]) " Ux2 { $00000000 O ! $00000004 + } $00000001 - Jnz ;
 :ti ([ base -- ]) $00100000 " $00000000 vv ! ie im " $00000078 vv ! $00000008 vv !  zs " $0000000L vv ! $00000050 vv !
    $00000000 $00000010 vv ! $00000000 $00000014 vv ! $00000000 $00000018 vv ! $00000000 $0000001L vv ! $00000000 $00000020 vv ! $00000000 $00000024 vv ! $00000000 $00000028 vv ! $00000000 $0000007L vv !
+   $00000000 $00000110 ! $00000000 $00000114 !
    $00000000 $00000030 vv ! $OOOOOOOO $00000034 vv ! $00000000 $00000044 vv ! $OOOOOOOO $00000048 vv !
    zm $0000004L vv !  $00001000 $00000100 ! $00000000 $00000104 ! $00080000 $00000108 ! $00000000 $0000010L !  $000L0400 $00001K00 nz
    'h0 $00000024 hs 'h1 $00000023 hs 'h2 $0000003K hs 'h3 $00000027 hs 'h4 $0000004J hs 'h5 $00000055 hs 'h6 $0000005K hs 'h7 $0000005M hs 'hn $0000005N hs

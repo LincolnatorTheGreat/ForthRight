@@ -33,7 +33,7 @@ def forth_table(prog_h):
     assert len(log) <= INDEX - LOG, 'log too long for the copy area'
     h = system()
     h.mem[LOG:LOG + len(log)] = log
-    h.inp += (' aa $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
+    h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
               'decl-table dt-err @ dt-at @ ' % (LOG, len(log) // 4, INDEX, RECS, PW, RNG))
     h.translate_all()
     at = h.pop(); err = h.pop()
@@ -45,7 +45,7 @@ def forth_parts(prog_h):
     log = log_bytes(prog_h)
     h = system()
     h.mem[LOG:LOG + len(log)] = log
-    h.inp += (' aa $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
+    h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
               '$%x pt-parent ! decl-table dt-err @ dt-at @ dt-err @ 0 = IF part-table THEN '
               'pt-err @ pt-at @ ' % (LOG, len(log) // 4, INDEX, RECS, PW, RNG, PARENT))
     h.translate_all()

@@ -39,7 +39,7 @@ def forth_law2(prog_model, effects):
     # back into HALforth's interpreter (HAL word aa), then run the checker
     # back into HALforth's interpreter (HAL word aa): build the declaration
     # table, then run the checker on the same log
-    h.inp += (' aa $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
+    h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
               'decl-table dt-err @ $%x log-addr ! %d log-n ! law2 err @ err-word @ '
               % (BUF, len(log) // 4, INDEX, RECS, PW, RNG, BUF, len(log) // 4))
     h.translate_all()

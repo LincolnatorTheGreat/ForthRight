@@ -9,7 +9,7 @@ parts = [HALFORTH + PRIMS, W.B, W.A]
 one = HAL(''.join(parts)); one.translate_all()
 lay = HAL(parts[0]); lay.translate_all()
 for t in parts[1:]:
-    lay.st32(0x70014, 0); lay.inp += ' aa ' + t; lay.translate_all()
+    lay.st32(0x70014, 0); lay.inp += ' halforth ' + t; lay.translate_all()
 skip = {'inp', 'ip', 'steps', 'peak', 'rpeak'}
 diff = [k for k in vars(one) if k not in skip and getattr(one, k) != getattr(lay, k)]
 assert not diff, ('a layered build differs from one stream in', diff)

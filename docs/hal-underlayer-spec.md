@@ -70,7 +70,7 @@ This is the bottom layer of the verified Forth. It's a tiny per-CPU translator t
 
 | Region | Model address | Notes |
 |---|---|---|
-| SYSVARS | `0x100` | `+0` = DHERE, `+4` = CHERE, `+8` = LOGHERE, `+c` = definition count (read-only copies) |
+| SYSVARS | `0x100` | `+0` = DHERE, `+4` = CHERE, `+8` = LOGHERE, `+c` = definition count (read-only copies); `+10`, `+14` = where names are looked up and bound (writable, 2026-12-23): 0 means the translator's own table; otherwise a routine called with `X` as `( c -- a )` or `( c a -- )` with the name's first character, which reads the rest of the name itself. HALforth puts its dictionary there when it takes over the input |
 | Emission log | `0x80000`–`0xC0000` | readable; written only by the translator (see `emission-log.md`) |
 | Data space | `0x1000`–`0x80000` | the only memory `!` `MB` `MW` `A!` `AB` `T,` may write. **Starts as zero**, except for the starting values declared in the log (`@A+N:=v`). On hardware this is a per-port boot duty: start-up code, or the image loader. |
 | Stacks | 64 KiB each | |
@@ -218,7 +218,7 @@ A is the address register: a pointer kept out of the data stack, for walking a b
 | `Td` | -- addr | start an unnamed definition at CHERE |
 | `Tl` | n -- | compile literal n |
 | `Tr` | addr k -- | compile a reference to addr: k=0 call, k=1 tail-jump, k=2 conditional tail-jump, k=3 push its address (the run-time form of `'c`, logged as a reference, since the address is port-specific) |
-| `Th` | c -- | compile one HAL character through the translator, exactly as if it came from source text. A prefix character waits for the next `Th` to complete it. Not allowed for `: ' $ # ( [ ] B E J U`; use `Tl` for literals and `Tr` for jumps. |
+| `Th` | c -- | compile one HAL character through the translator, exactly as if it came from source text. A prefix character waits for the next `Th` to complete it. Not allowed for `: ' $ # ( [ ] B E J U ^`, and **not for a name** (2026-12-23): a name's end can't be known one character at a time, so calls, jumps and addresses go through `Tr`, and literals through `Tl`. |
 | `Tw` | addr len -- | **declaration**, the run-time form of `([ … ])`. Right after `Td`, before any code, it's that definition's declaration. With no definition open, it's a program-wide declaration. |
 | `T,` | n -- | data comma |
 | `T$` | -- addr | SYSVARS address |

@@ -22,7 +22,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 def entry_of(h, name):
     """The code address of a Forthright word, asked of HALforth's own `'`."""
     g = copy.deepcopy(h)
-    g.inp += " aa ' %s " % name
+    g.inp += " halforth ' %s " % name
     g.translate_all()
     return g.pop()
 

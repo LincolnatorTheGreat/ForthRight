@@ -53,7 +53,7 @@ def layered(*parts):
             g = _load(paths[j]) if os.path.exists(paths[j]) else None
             if g is None:
                 if h is None: g = HAL(parts[j])
-                else: g = h; g.st32(0x70014, 0); g.inp += ' aa ' + parts[j]   # clear end-of-input, as forth_harness does
+                else: g = h; g.st32(0x70014, 0); g.inp += ' halforth ' + parts[j]   # clear end-of-input, as forth_harness does
                 g.translate_all()
                 _save(g, paths[j])
             h = g

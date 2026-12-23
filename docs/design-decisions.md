@@ -877,3 +877,9 @@ Today the Python model plays the seed and the HAL translator.
 - After the switch, tr.hal's 1-2-character table is replaced by HALforth's list: one dictionary for both levels. Raw HAL after the switch reads a name up to the next blank; names bound before the switch stay private unless published.
 - `Th` compiles characters only; names compiled at run time go through `Tr` with an address.
 - The log carries no names. A definition is identified by its module and its definition number in that module, which references already use; module 0's numbers are one byte. Names live only in the dictionary, with any name-for-number table for display kept outside the log and the hashes.
+
+## 2026-12-23: Step 2 of the merge built: the lookup and bind cells, the Th rule
+
+- tr.hal looks names up and binds them through SYSVARS +10 and +14, the two SYSVARS cells a program may write (in the model too). 0 means its own table. HALforth puts its lookup and bind there at its last line, after taking every name it still needs, and publishes its outer interpreter as `halforth`; the test harnesses restart it by that name.
+- `Th` refuses names in tr.hal and the model (error 35); names go through `Tr`.
+- The log carries no names (step 1). Step 3, splitting halforth.hal into a raw-HAL prelude and the rest in its own word syntax, is next.

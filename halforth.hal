@@ -100,6 +100,12 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
    $00000000 $0000000L vv @ $00000010 + !  $00000008 vv @ $0000000L vv @ $00000014 + !  $00070100 $0000000L vv @ $00000018 + $00000008 vv @ yy
    $0000000L vv @ $00000004 vv !  $0000000L vv @ $00000018 + $00000008 vv @ + $00000003 + $00000003 L~ L& $0000000L vv !  $0000004L vv @ X ;
 
+( for tr.hal, once HALforth has the input: look up and bind a name from its
+  first character, reading the rest up to a blank, in this dictionary. Raw HAL
+  read after that sees only these names: the two-letter names here stay private )
+:tq ([ c -- a ]) $00000000 $00000008 vv ! tt ff " Uqq $00000004 + @ ;
+:tb ([ c a -- ]) { $00000000 $00000008 vv ! tt $00000000 kk } $00000004 vv @ $00000004 + ! ;
+
 ( unlink and relink, for ForthRight: take the newest entry off the list, or
   put an entry back on top of it )
 :qu ([ -- ]) $00000004 vv @ @ $00000004 vv ! ;
@@ -196,4 +202,8 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
 'pp $00000000 rr skip-comment
 'qk $00000000 rr unlink
 'ql $00000000 rr relink
-aa
+'aa $00000000 rr halforth
+( hand tr.hal this dictionary, then the input: every name here is taken
+  first, since from the first store on, names are looked up in the list. To
+  start the outer interpreter again, raw HAL now says halforth )
+'aa 'tb 'tq $00000110 ! $00000114 ! X

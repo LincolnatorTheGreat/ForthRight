@@ -66,7 +66,7 @@ def walk(prog_model, effects):
     """-> ((err, err_word or None), {def number: summary})."""
     h = system()
     n = load(h, prog_model, effects)
-    h.inp += ' aa %d wk-native ' % n
+    h.inp += ' halforth %d wk-native ' % n
     h.translate_all()
     ew = h.pop(); err = h.pop(); derr = h.pop()
     assert derr == 0, ('the declaration table refused this program', derr)

@@ -60,7 +60,7 @@ def forth_law3(prog_model, effects):
     number: (class, measure, rule, c, rec, needs slot + 1, needs limit)."""
     h = system()
     n = load(h, prog_model, effects)
-    h.inp += (' aa %d l3-native ' % n)
+    h.inp += (' halforth %d l3-native ' % n)
     h.translate_all()
     err_word = h.pop(); err = h.pop(); derr = h.pop()
     assert derr == 0, ('the declaration table refused this program', derr)

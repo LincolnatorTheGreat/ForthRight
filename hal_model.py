@@ -28,7 +28,8 @@ class TranslateError(Exception):
 
 
 # ---- memory map (abstract; each port picks real addresses) -------------
-SYSVARS = 0x0100          # +0 DHERE, +4 CHERE, +8 LOGHERE, +c definition count (read-only copies)
+SYSVARS = 0x0100          # +0 DHERE, +4 CHERE, +8 LOGHERE, +c definition count (read-only copies);
+                          # +10 +14 where names are looked up and bound, writable (2026-12-23)
 DATA_LO, DATA_HI = 0x1000, 0x80000
 PS_LO, PS0 = 0xE0000, 0xF0000      # parameter stack grows down from PS0
 RS_LO, RS0 = 0xF0000, 0x100000     # return stack grows down from RS0
@@ -117,6 +118,7 @@ class HAL:
     def chk(self, a, n, write=False):
         lo = DATA_LO if write else SYSVARS
         if lo <= a and a + n <= DATA_HI: return
+        if write and SYSVARS + 16 <= a and a + n <= SYSVARS + 24: return   # the lookup and bind cells
         if not write and LOG_LO <= a and a + n <= LOG_HI: return     # the log is readable
         raise SpecViolation('memory access out of data space: %#x' % a)
 
@@ -261,9 +263,26 @@ class HAL:
             return self.emit((op,))
         h = TRANSLATION.get(c)
         if h: return h(self)
+        a = self.lookup(c, nxt)
+        if a: return self.emit(('call', a))
+        raise TranslateError('undefined HAL word %r' % c)
+
+    # Where names are looked up and bound (2026-12-23): SYSVARS +10 and +14,
+    # the two SYSVARS cells a program may write. 0 means the table here;
+    # otherwise a routine, called with the name's first character, that reads
+    # the rest itself.
+    LOOKUP_CELL, BIND_CELL = SYSVARS + 16, SYSVARS + 20
+
+    def call_cell(self, cell, *args):
+        for x in args: self.push(x)
+        self.run(cell)
+
+    def lookup(self, c, nxt=None):
+        cell = self.ld32(self.LOOKUP_CELL)
+        if cell:
+            self.call_cell(cell, ord(c)); return self.pop()
         name = self.read_name(c, nxt)
-        if name in self.table: return self.emit(('call', self.table[name]))
-        raise TranslateError('undefined HAL word %r' % name)
+        return self.table.get(name, 0)
 
     def read_name(self, c, nxt=None):
         """A user word's name: one character, or a lowercase letter and any one
@@ -315,10 +334,15 @@ class HAL:
         if c is None or c in WS or c in SIMPLE or c in op_prefixes() or c in TRANSLATION \
                 or c in '():':
             raise TranslateError('cannot bind %r' % c)
-        c = self.read_name(c)
-        a = self.begin_def()
-        self.table[c] = a                     # bound now, so Jc / Uc can loop
-        self.defs[-1]['name'] = c             # names stay in the dictionary: the log has numbers only
+        cell = self.ld32(self.BIND_CELL)
+        if cell:
+            a = self.begin_def()
+            self.call_cell(cell, ord(c), a)   # the program's own binding reads the name
+        else:
+            c = self.read_name(c)
+            a = self.begin_def()
+            self.table[c] = a                 # bound now, so Jc / Uc can loop
+            self.defs[-1]['name'] = c         # names stay in the dictionary: the log has numbers only
         j = self.ip                                  # peek: a declaration right after :c
         while j < len(self.inp) and self.inp[j] in WS: j += 1
         if self.inp.startswith('([', j):
@@ -353,10 +377,10 @@ class HAL:
 
     def target_char(self, what):
         c = self.getc()
-        if c is not None and c not in WS: c = self.read_name(c)
-        if c not in self.table:
+        a = self.lookup(c) if c is not None and c not in WS else 0
+        if not a:
             raise TranslateError('%s needs an existing word, got %r' % (what, c))
-        return self.table[c]
+        return a
 
     def t_jump(self):
         a = self.target_char('J'); self.check_rbal('J'); self.emit(('tj', a))
@@ -580,7 +604,10 @@ class HAL:
         first = self.cc_pending
         if first is None:
             if c in ":'$#([]BEJU^": raise SpecViolation('` cannot compile %r' % c)
-            if c in op_prefixes() or c in NAME_PREFIXES:
+            # characters only (2026-12-23): a name's end can't be known here; use Tr
+            if c not in SIMPLE and c not in op_prefixes() and c != ';':
+                raise SpecViolation('` cannot compile %r: a name goes through Tr' % c)
+            if c in op_prefixes():
                 self.cc_pending = c; return
         self.cc_pending = None
         saved, br = self.target, self.bracket

@@ -119,7 +119,7 @@ def run(cases):
     for i, (op, x, y) in enumerate(cases):
         cells = [OPS[op], *x, *y, 0]
         for j, v in enumerate(cells): h.st32(CASES + 32 * i + 4 * j, v & M)
-    h.inp += ' aa %d ar-run ' % len(cases)
+    h.inp += ' halforth %d ar-run ' % len(cases)
     h.translate_all()
     out = []
     for i in range(len(cases)):

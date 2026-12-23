@@ -143,7 +143,8 @@ h = run(':a( $00000005 ; :zz a( Ja( ;')
 assert [w['name'] for w in from_log(h)] == ['a(', 'zz']
 assert seeHAL(from_log(h)) == ':a( #05 ;\n:zz a( Ja( ;', seeHAL(from_log(h))
 # Th feeds characters one at a time, so a prefix waits for its second character
-ok(':sq " N* ; Td $00000022 Th $0000004N Th $0000002J Th $00000073 Th $00000071 Th $0000003K Th $00000003 % X', [81])  # dup N* then sq: a prefix waits for its second character
+ok('Td $00000022 Th $0000004N Th $0000002J Th $0000003K Th $00000003 % X', [9])  # dup N*: a prefix waits for its second character
+bad(':sq " N* ; Td $00000073 Th', SpecViolation)                   # a name: Th compiles characters only, names go through Tr
 bad('Td $00000024 Th', SpecViolation)                                # a literal needs its digits: use Tl
 
 # ---- the new operations -------------------------------------------------------------

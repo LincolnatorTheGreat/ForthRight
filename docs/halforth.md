@@ -96,3 +96,7 @@ Exactly one existing link changes.
 **Tested by `test_dictionary.py`:** the tree in memory must equal a Python reference crit-bit tree of the names on the list, node for node, and every leaf must be the newest entry of its name. It's checked for ForthRight, with decl.fs, after helpers are unlinked, after a failed definition, and with shadowing.
 
 A name defined twice is still reported (`? name`), and the new entry shadows the old. decl.fs once redefined ForthRight's `rt` and `rb`, and law2.fs decl.fs's `sr`; all three were renamed (2026-12-19), so the system loads with no errors.
+
+## 2026-12-23: HALforth hands tr.hal its dictionary
+
+At its last line, HALforth stores its own lookup and bind routines (`tq`, `tb`) in SYSVARS `+10` and `+14`, then starts its outer interpreter. From then on, any raw HAL that tr.hal reads finds names in HALforth's dictionary, read up to a blank, and HALforth's two-letter HAL names stay private. The outer interpreter is published as `halforth`, so a harness restarts it by sending ` halforth ` rather than the private ` aa `.
