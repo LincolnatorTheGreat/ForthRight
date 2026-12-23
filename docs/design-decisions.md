@@ -947,3 +947,4 @@ Today the Python model plays the seed and the HAL translator.
 - RANGE names and input names stay linear tables: they're filled while reading a program, not fixed vocabularies.
 - test_reader.py checks a vocabulary: rows are found and read back, a row's entry won't run, and the log is unchanged.
 - Next: stage D, exact arithmetic and tags.
+- Fix (2026-12-23): test_decl_forth refused `kw-find`, since Value ranges couldn't see that an entry from `rd-look` is a whole cell. `>row` now masks the entry first (no change for a real entry); the finders return the entry or 0, and the callers apply `>row` once they know it isn't 0, passing the row straight to the reader. decl.fs + parts.fs: 454 words pass Laws 1-4.

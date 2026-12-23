@@ -138,7 +138,7 @@ ROW: part 5 , 0 ,   ROW: may-end 8 , 0 ,   ROW: where 10 , 1 ,
 ROW: module 11 , 0 ,   ROW: end-module 12 , 0 ,   ROW: export 13 , 0 ,   ROW: unload 14 , 0 ,
 END-MODULE
 tag-words 4 + @ CONSTANT tag-root
-: kw-find   ([ a n -- e ]) tag-root rd-look dup IF >row THEN ;
+: kw-find   ([ a n -- en ]) tag-root rd-look ;
 
 ( ---- one rule, and one stack item ---- )
 0 VARIABLE sr ([ cell ])   0 VARIABLE ir ([ cell ])
@@ -160,7 +160,7 @@ tag-words 4 + @ CONSTANT tag-root
 : seen-check ([ key -- ]) 31 and 1 swap lshift dup seen @ and IF 9 fail THEN seen @ or seen ! ;
 0 VARIABLE kat ([ cell ])
 : kw-hit    ([ e:cell -- ]) dup @ dup pkey ! dup seen-check  dt-here @ kat !  r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
-: kw-tag    ([ a n -- ]) kw-find dup IF kw-hit ELSE drop 7 fail THEN ;
+: kw-tag    ([ a n -- ]) kw-find dup IF >row kw-hit ELSE drop 7 fail THEN ;
 ( the inputs' names, deepest first, 2 cells each, so  dec n  can name one;
   the top-most input of that name is meant. A bare rule has no name )
 0 VARIABLE nin   0 512 BUFFER: in-names   0 VARIABLE nhit   0 VARIABLE nm-ta   0 VARIABLE nm-tn
@@ -198,7 +198,7 @@ ROW: xor 16 , 2 ,   ROW: invert 17 , 1 ,   ROW: lshift 18 , 2 ,   ROW: rshift 19
 ROW: arshift 20 , 2 ,   ROW: = 21 , 2 ,   ROW: u< 22 , 2 ,   ROW: < 23 , 2 ,   ROW: select 24 , 3 ,
 END-MODULE
 formula-words 4 + @ CONSTANT fop-root
-: fop-find  ([ a n -- e ]) fop-root rd-look dup IF >row THEN ;
+: fop-find  ([ a n -- en ]) fop-root rd-look ;
 
 ( the formula being read: its stack of nodes, what it is for -- 0 nothing,
   after an error or where none may go, 1 an output item, 2 dec, 3 where --
@@ -221,7 +221,7 @@ formula-words 4 + @ CONSTANT fop-root
 : fm-a?     ([ a n -- f ]) 1 = IF c@ 65 = ELSE drop 0 THEN ;
 : fm-word   ([ a n -- ]) over over nm-find IF nip nip fm-in ELSE drop
    over over fm-a? IF drop drop fm-reg ELSE
-   over over fop-find dup IF nip nip fm-op ELSE drop fm-num THEN THEN THEN ;
+   over over fop-find dup IF nip nip >row fm-op ELSE drop fm-num THEN THEN THEN ;
 : is-close? ([ a n -- f ]) 1 = IF c@ 93 = ELSE drop 0 THEN ;
 : opens?    ([ a n -- f ]) dup IF + 1 - c@ 91 = ELSE drop drop 0 THEN ;
 : fm-open   ([ kind at:cell -- ]) fm-at ! fm-kind ! 0 fm-sp ! 1 fm-on ! ;

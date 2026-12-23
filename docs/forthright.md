@@ -247,11 +247,12 @@ MODULE tag-words
 ROW: rec 1 , 1 ,   ROW: dec 2 , 1 ,   ROW: forever 3 , 0 ,
 END-MODULE
 tag-words 4 + @ CONSTANT tag-root
-: kw-find ([ a n -- e ]) tag-root rd-look dup IF >row THEN ;
+: kw-tag ([ a n -- ]) tag-root rd-look dup IF >row kw-hit ELSE drop 7 fail THEN ;
 ```
-- **A vocabulary is a module of named rows.** `ROW: name` makes an entry with no code and exports it; the cells laid down after it with `,` are its row. In memory, the row starts at the first whole cell after the entry's name, so `>row ( en -- a )` is one line of arithmetic: `dup 20 + @ + 27 + -4 and`.
+- **A vocabulary is a module of named rows.** `ROW: name` makes an entry with no code and exports it; the cells laid down after it with `,` are its row. In memory, the row starts at the first whole cell after the entry's name, so `>row ( en -- a )` is one line of arithmetic: `-4 and dup 20 + @ + 27 + -4 and` (the first mask changes nothing for a real entry, and lets Value ranges see the read is aligned).
 - **A reader finds a token in the vocabulary's tree** (the module descriptor's +4) with `rd-look`, and reads the row with `>row`. That's the classic `CREATE … ,` shape. The difference: the action isn't stored in the entry (no `DOES>`); it belongs to the reader, so one reader serves the whole vocabulary.
 - **A row's entry can't be run.** Its code address is 0, so the interpreter reports `? name`. Nothing about a vocabulary goes in the log except the module notes: it's data, read by its reader.
+- **Apply `>row` where the entry is known not to be 0,** as above, and pass the row straight on: Value ranges then knows it's a whole cell. A `cell` result can't be 0, so a finder that returned "a row or 0" couldn't declare one.
 - **A vocabulary is never imported.** Its names would shadow ordinary words, such as `+` in the formula vocabulary.
 - `,` is `4 allot !`. `allot` now declares that its result is a whole cell, which it always was.
 

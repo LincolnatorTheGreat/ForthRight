@@ -680,7 +680,7 @@ md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
   the log: a vocabulary is data, read by the one action of its reader. )
 : ,      ([ v -- ]) 4 allot ! ;
 : ROW:   ([ -- ]) 0 header export ;
-: >row   ([ en:cell -- a:cell ]) dup 20 + @ + 27 + -4 and ;
+: >row   ([ en -- a:cell ]) -4 and dup 20 + @ + 27 + -4 and ;
 
 ( ---- module 0: HAL, the primitives by their own spellings, decided 2026-12-23 ----
   Visible only where imported, like any module: IMPORT HAL. Each is inline
