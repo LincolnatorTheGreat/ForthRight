@@ -1,0 +1,40 @@
+# The one-run checker: build plan (2026-12-23)
+
+Status: plan, for approval. It puts the decided pieces in order: D1 option c (one run), §10a (producer and verifier, law modules over a shared run), P1–P5 (checker-review.md), the name-plus-row vocabulary entries, module 0, and per-module numbering (modules step 5, folded in here so the old checkers aren't rewritten twice).
+
+## What it replaces
+
+| Today | Size | Replaced by |
+|---|---|---|
+| law1.hal (Stack effects, in HAL) | | the run's stack step, from the operation table |
+| law2.fs (Max stack depth) | | a law module over the run |
+| law3.fs (Termination) | | a law module over the run |
+| walker.fs (Value ranges, nodes) | about 23 KB | the run itself |
+| decl.fs (declaration reader, formula parser, term store) | about 18 KB | the reader kit, a declaration vocabulary, a formula vocabulary |
+| arcs.fs (wrapping ranges) | about 8 KB | plain intervals |
+
+The Python checkers (stack_check, depth_check, term_check, range_check) and witness.py stay, as oracles and as the untrusted producer. They follow every format change.
+
+## Stages
+
+Each stage is tested on its own, and the old checkers keep running until the last stage.
+
+**A. The log, version 2.** References become (import slot, number), 12 and 20 bits: a definition inside its own module is slot 0x000 plus its number in that module, and module 0's operations keep their opcodes. New items mark a module's start and end and its import slots, so a reader can resolve every reference from the log alone. For the transition, a Python converter turns a version 2 log back into version 1, so the old Forth checkers keep running in the tests unchanged; the Python oracles move to version 2 directly.
+
+**B. The operation table, as module 0's rows.** One row per opcode, in Forthright, by a defining word: stack effect on both stacks, precondition, memory and A effect, range function, identities, formula operator, cost. Cross-checked against hal_model.py, exhaustively for small cases. The same rows are what each port's emitter proof reads.
+
+**C. The reader kit, and the declaration and formula vocabularies.** The tokenizer over a span, number conversion and lookup in a given tree, each taking a context block. The declaration vocabulary is name-plus-row entries read by one action; the formula reader is a second small loop over the same words (P1). Cross-checked against decl_table.py, as decl.fs is now.
+
+**D. Exact arithmetic and tags (§23, §24).** `+ − *` must be proved not to wrap, or the word is refused; `+% −% *%` wrap explicitly; a tag gives a value's reading (signed or unsigned). This changes the language, so the compiler, the model, the Python range oracle and the existing tests move together. It comes before E because plain intervals rely on it.
+
+**E. Plain intervals (P2),** replacing arcs: lo..hi in the tag's reading, plus alignment bits. Tested against brute force at small widths, as arcs are.
+
+**F. The run.** One generic step per operation, driven by the table, over nodes kept in arenas released at each word's end (P4); interning sized per word; narrowing direct and back through ±c, c−x and invert, with a bounded worklist (P5). Law modules read what the run recorded: Stack effects, Max stack depth, Termination, Value ranges. Cross-checked against the Python oracles and against the old checkers on the same programs, until they agree everywhere.
+
+**G. Retirement.** law1.hal, law2.fs, law3.fs, walker.fs, decl.fs's parser and arcs.fs leave the build, with their harnesses and the version 1 converter.
+
+## Questions
+
+1. **The producer.** Inference lives in witness.py, in Python. It is untrusted, so it isn't in the trust chain, but a controller rebuilding and checking without Python would need a producer in Forth. Is a Forth producer part of this plan, or a later step once the verifier works?
+2. **Order of D.** Exact arithmetic and tags change the language. Doing them before the run means the run is written once, for plain intervals. The alternative, the run first with today's ranges, gets the old checkers replaced sooner but writes the range functions twice.
+3. **The converter.** It keeps the old checkers alive through the transition at the cost of a little throwaway code. The alternative is switching everything at once, with no Forth checker in between.
