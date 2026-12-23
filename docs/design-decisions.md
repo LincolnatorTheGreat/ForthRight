@@ -913,3 +913,9 @@ Today the Python model plays the seed and the HAL translator.
 - Shadowing (option i): a name may be defined again unless the current module already has it. Search order: the module's own words, its imports in slot order, then outwards. So ForthRight keeps standard Forth: its `<` is signed and `u<` unsigned, and a module that imports HAL sees HAL's unsigned `<`. HALforth's redefinition check goes through a cell (vv 88), which ForthRight sets to a find of the current module's own tree.
 - In `hal0:` bodies a literal starts only at the start of a token, so `T$` is spelled as HAL; before, the `$` began a number.
 - Fixes after the full suite (2026-12-23): the module layer's `rot` is private (`md-rot`), since a user may define `rot`; test_dictionary checks the system's tree and module HAL's tree separately, a module's own entries running from its list end down to its name's entry; the decl/parts harness's log copy area grew to 128 KB (ForthRight + decl.fs + law2.fs is about 100 KB) and both entry points now refuse a log that doesn't fit, where parts used to overwrite its index silently.
+
+## 2026-12-23: One-run checker plan approved (one-run-checker-plan.md)
+
+- Stages A-G as planned. Exact arithmetic and tags (D) come before the run (F), so range functions are written once, for plain intervals.
+- A Python converter turns version 2 logs into version 1 during the transition, so the old Forth checkers keep running until the run replaces them.
+- A producer in Forth is a later step, but soon: it would speed up testing a great deal.
