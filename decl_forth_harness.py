@@ -9,7 +9,9 @@ from forth_harness import HALFORTH, PRIMS
 B = open(_HERE + '/forthright.fs').read()
 D = open(_HERE + '/decl.fs').read()
 P = open(_HERE + '/parts.fs').read()
-LOG, INDEX, RECS, PW, RNG, PARENT = 0x40000, 0x50000, 0x52000, 0x5e000, 0x5f000, 0x60000
+# the copy area: a 128 KB log copy (ForthRight + decl.fs + law2.fs is about 100 KB), an
+# index of 2048 definitions, then the tables
+LOG, INDEX, RECS, PW, RNG, PARENT = 0x20000, 0x40000, 0x42000, 0x4e000, 0x4f000, 0x50000
 _sys = None
 
 
@@ -43,6 +45,7 @@ def forth_table(prog_h):
 def forth_parts(prog_h):
     """decl-table, then part-table -> ((decl error, at), (parts error, at)), the system."""
     log = log_bytes(prog_h)
+    assert len(log) <= INDEX - LOG, 'log too long for the copy area'
     h = system()
     h.mem[LOG:LOG + len(log)] = log
     h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '

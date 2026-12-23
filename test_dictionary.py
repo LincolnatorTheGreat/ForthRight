@@ -54,8 +54,38 @@ def leaf_entries(h, link):
     return leaf_entries(h, h.ld32(link + 4)) | leaf_entries(h, h.ld32(link + 8))
 
 
+def desc_of(h, name):
+    """A module's descriptor: its name's value, asked of ForthRight."""
+    import copy
+    g = copy.deepcopy(h); g.st32(0x70014, 0); g.inp += ' halforth %s ' % name; g.translate_all()
+    return g.pop()
+
+
+def segment(h, d):
+    """A module's own entries: from where its list ended down to its name's entry,
+    which belongs to the module it was made in."""
+    out, en, mark = set(), h.ld32(d + 28), h.ld32(d + 40)
+    while en != mark: out.add(en); en = h.ld32(en)
+    return out
+
+
+def check_tree(h, root, lst, what):
+    newest = {}
+    for name, en in lst: newest.setdefault(name, en)          # newest first: shadowing
+    names = list(newest)
+    tree = from_memory(h, root)
+    assert sorted(leaves(tree)) == sorted(names), (what, 'tree and list hold different names')
+    assert tree == reference(names), (what, 'the tree is not the crit-bit tree of its names')
+    assert leaf_entries(h, root) == set(newest.values()), (what, 'a leaf is not the newest entry of its name')
+
+
 def check(h, what):
+    """The system's tree holds the list's entries but module 0's, which are in
+    HAL's own tree (2026-12-23)."""
+    hal = desc_of(h, 'HAL'); own = segment(h, hal)
     lst = listed(h)
+    check_tree(h, h.ld32(hal + 4), [(n, en) for n, en in lst if en in own], what + ', module HAL')
+    lst = [(n, en) for n, en in lst if en not in own]
     newest = {}
     for name, en in lst: newest.setdefault(name, en)          # newest first: shadowing
     names = list(newest)

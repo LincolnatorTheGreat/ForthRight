@@ -597,7 +597,7 @@ HAL: 1- ([ n -- n ]) 1 - ;HAL
   UNLOAD name takes back the newest module: its name, code and data, only if
   nothing was made after it. The log keeps it all: it is the record. )
 hal0: rewind   ([ a -- ]) Tu ;hal0
-:0 rot     ([ a b c -- b c a ]) >r swap r> swap ;0
+:0 md-rot  ([ a b c -- b c a ]) >r swap r> swap ;0
 :0 md-cur  ([ -- a ]) $70078 ;0
 :0 md-chere ([ -- a ]) sysvars 4 + @ ;0
 ( stop a search: the entry found, or 0 at the end )
@@ -612,7 +612,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
    drop dup @ swap 4 + @ md-dl J0 md-il ;0
 :0 md-imps ([ rec -- en ]) 0 md-il ;0
 :0 md-pl   ([ rec en -- en ]) over 0 = over 0 = 0 = or 0 = U0 md-ret
-   drop dup @ swap dup 4 + @ $70080 @ rot 8 + @ select md-dl J0 md-pl ;0
+   drop dup @ swap dup 4 + @ $70080 @ md-rot 8 + @ select md-dl J0 md-pl ;0
 :0 md-pass ([ rec -- en ]) 0 md-pl ;0
 ( a suspended or ended module: its tree, then its imports )
 :0 md-mi   ([ m en -- en ]) drop 24 + @ md-imps ;0
@@ -631,7 +631,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-xi   ([ en -- ]) dup 8 + @ 16 and U0 cb-z cb-ins ;0
 :0 md-ex   ([ en mark -- ]) over over = 0 = U0 md-x0 over >r >r @ r> md-ex r> md-xi ;0
 :0 MODULE  ([ -- ]) md-chere latest @ dp @ md-new
-   dup 12 + rot swap !  dup 16 + rot swap !  dup 8 + rot swap !
+   dup 12 + md-rot swap !  dup 16 + md-rot swap !  dup 8 + md-rot swap !
    dup const,  latest @ over 40 + !
    md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur ! ;0
 :0 END-MODULE ([ -- ]) 0 $70058 !  latest @ md-cur @ 16 + @ md-ex
