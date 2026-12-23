@@ -1,5 +1,7 @@
 # Merging HALforth into tr.hal (study, 2026-12-22)
 
+> **Revised 2026-12-23: the staged reader.** The merge is not a fixed word-based reader inside tr.hal. tr.hal stays a minimal character reader with cells it calls through for looking up and binding names. halforth.hal's raw-HAL prelude installs a word tokenizer and the list there and takes over the input, so the rest of the file is read word by word, as sectorforth builds its own parser. After the switch, tr.hal's table is replaced by the list; names end at a blank; `Th` compiles characters only; the log carries no names, only module and definition numbers. §2's "names first" rule is superseded. See design-decisions 2026-12-23.
+
 Status: study. Decided 2026-12-22: numbers in the merged translator follow Forthright's rules only (§4.1, 4.2); vocabulary entries are a name plus a row (see design-decisions). Also decided: HALforth's dictionary becomes a plain linked list (the slower first compile of Forthright is accepted); after Forthright is compiled, dictionaries are crit-bit trees, one per module. Modules use import-local slots and export numbers, 12 bits of slot and 20 of number.
 
 ## 1. What each layer does today

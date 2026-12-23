@@ -870,3 +870,10 @@ Today the Python model plays the seed and the HAL translator.
 - ForthRight's first section (cb-* in forthright.fs) is the crit-bit tree in Forth. `cb-build` inserts every entry already listed, oldest first, using the 3 cells before each entry as its node, then stores the tree's words in the four cells. Root at $70058.
 - Only the words before it (prims and ForthRight's first lines) are found by walking the list. Measured in the model: ForthRight plus decl.fs takes 13.0 million steps, against 11.2 million with the old tree in HAL and 57.2 million with the list alone.
 - test_dictionary.py again checks that the tree is exactly the crit-bit tree of the listed names, after unlinking, after a failed definition and with shadowing.
+
+## 2026-12-23: The staged reader; tr.hal's dictionary replaced after the switch
+
+- The merge is staged, as Forth is: tr.hal stays a minimal character reader with cells it calls through for looking up and binding names. halforth.hal's raw-HAL prelude installs a word tokenizer and the list in them and hands the input to its loop; the rest of the file is read word by word. Each stage's syntax is defined by the source above it. Supersedes the "whole names first" rule of translator-merge-study.md §2.
+- After the switch, tr.hal's 1-2-character table is replaced by HALforth's list: one dictionary for both levels. Raw HAL after the switch reads a name up to the next blank; names bound before the switch stay private unless published.
+- `Th` compiles characters only; names compiled at run time go through `Tr` with an address.
+- The log carries no names. A definition is identified by its module and its definition number in that module, which references already use; module 0's numbers are one byte. Names live only in the dictionary, with any name-for-number table for display kept outside the log and the hashes.
