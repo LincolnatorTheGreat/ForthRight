@@ -53,5 +53,10 @@ assert (h2.ld32(0x7000c), len(h2.code)) == (data, len(h.code)), 'the same module
 # UNLOAD refuses anything but the newest: something made after it, or a module still open
 refused('MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE : yy ([ -- ]) ; UNLOAD m1', 'm1')
 refused('MODULE m1 UNLOAD m1', 'm1')
+# REEXPORT: m2 passes m1's exports on, so importing m2 gives both, and passing on chains
+R2 = 'MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE MODULE m2 REEXPORT m1 : uu ([ -- n ]) ex1 10 + ; export END-MODULE '
+ok(R2 + 'IMPORT m2 uu ex1', [13, 3])
+ok(R2 + 'MODULE m3 REEXPORT m2 END-MODULE IMPORT m3 ex1 uu', [3, 13])
+refused(R2 + 'MODULE m3 IMPORT m2 END-MODULE IMPORT m3 ex1', 'ex1')      # m3 imports m2 without passing it on
 print('modules: exports through imports only, internals released, imports not passed on, nesting, '
-      'helpers inside modules, UNLOAD of the newest only, its space used again')
+      'helpers inside modules, REEXPORT, UNLOAD of the newest only, its space used again')

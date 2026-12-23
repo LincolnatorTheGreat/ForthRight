@@ -583,7 +583,8 @@ HAL: 1- ([ n -- n ]) 1 - ;HAL
     +0 the module it was started in, 0 for the system   +4 its tree's root,
     kept here while another module is current   +8 +12 +16 where code, data
     and the list were before its name was made   +20 1 once ended
-    +24 its imports, a list of two-cell records: next, descriptor, in slot order
+    +24 its imports, a list of three-cell records: next, descriptor, 1 if
+    passed on to its own importers by REEXPORT, in slot order
     +28 +32 +36 where the list, code and data ended   +40 its name's entry
   The current module's root is the live one at $70058; the descriptor of the
   current module is at $70078. Finding a word: the current tree, then the
@@ -592,6 +593,7 @@ HAL: 1- ([ n -- n ]) 1 - ;HAL
   with step 4 of the modules order.
   END-MODULE rebuilds the tree from the exported entries only, oldest first:
   everything else is released. export marks the newest definition, flag 16.
+  REEXPORT name imports a module and passes its exports on.
   UNLOAD name takes back the newest module: its name, code and data, only if
   nothing was made after it. The log keeps it all: it is the record. )
 hal0: rewind   ([ a -- ]) Tu ;hal0
@@ -601,9 +603,17 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 ( stop a search: the entry found, or 0 at the end )
 :0 md-ret  ([ x en -- en ]) swap drop ;0
 ( through a list of import records until one has the key )
+( an imported module: its tree, then what it passes on, by REEXPORT. The
+  search of passed-on imports goes through a cell, $7007c, set once it exists;
+  a record that isn't passed on is searched as an empty module, at $70080 )
+:0 md-dp   ([ d en -- en ]) drop 24 + @ $7007c @ execute ;0
+:0 md-dl   ([ d -- en ]) dup 4 + @ cb-look dup U0 md-dp swap drop ;0
 :0 md-il   ([ rec en -- en ]) over 0 = over 0 = 0 = or 0 = U0 md-ret
-   drop dup @ swap 4 + @ 4 + @ cb-look J0 md-il ;0
+   drop dup @ swap 4 + @ md-dl J0 md-il ;0
 :0 md-imps ([ rec -- en ]) 0 md-il ;0
+:0 md-pl   ([ rec en -- en ]) over 0 = over 0 = 0 = or 0 = U0 md-ret
+   drop dup @ swap dup 4 + @ $70080 @ rot 8 + @ select md-dl J0 md-pl ;0
+:0 md-pass ([ rec -- en ]) 0 md-pl ;0
 ( a suspended or ended module: its tree, then its imports )
 :0 md-mi   ([ m en -- en ]) drop 24 + @ md-imps ;0
 :0 md-mod  ([ m -- en ]) dup 4 + @ cb-look dup U0 md-mi swap drop ;0
@@ -628,14 +638,18 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
    md-cur @ >r  $70058 @ r@ 4 + !  1 r@ 20 + !
    latest @ r@ 28 + !  md-chere r@ 32 + !  dp @ r@ 36 + !
    r> @ dup md-cur !  4 + @ $70058 ! ;0
-( IMPORT name: its descriptor, as the next slot of the current module )
+( IMPORT name: its descriptor, as the next slot of the current module.
+  REEXPORT name: the same, and its exports are passed on to whoever imports
+  this module, as if they were this module's own )
 :0 md-last ([ a -- a ]) dup @ U0 noop @ J0 md-last ;0
-:0 IMPORT  ([ -- ]) ' execute 8 allot dup >r 4 + !  0 r@ !  md-cur @ 24 + md-last r> swap ! ;0
+:0 md-imp  ([ f -- ]) ' execute 12 allot dup >r 4 + !  r@ 8 + !  0 r@ !  md-cur @ 24 + md-last r> swap ! ;0
+:0 IMPORT  ([ -- ]) 0 md-imp ;0
+:0 REEXPORT ([ -- ]) 1 md-imp ;0
 ( UNLOAD name: only the newest thing, and only an ended module started here )
 :0 md-ok   ([ d -- f ]) dup 20 + @  over @ md-cur @ = and  over 28 + @ latest @ = and
    over 32 + @ md-chere = and  swap 36 + @ dp @ = and ;0
 :0 UNLOAD  ([ -- ]) ' execute dup md-ok U0 h-bad
    dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp ! ;0
 ( the system is the first module; from here on, finding a word searches the modules )
-md-new md-cur !
+md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
 ' md-find $70048 !

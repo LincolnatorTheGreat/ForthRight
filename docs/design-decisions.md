@@ -905,3 +905,4 @@ Today the Python model plays the seed and the HAL translator.
 - A name already visible can't be defined again inside a module, as everywhere in ForthRight; whether a module may shadow an outer name is left open.
 - `sysvars` is published by HALforth (a `hal0:` body can't spell `T$`: `$` starts a number there). `rot` is now in ForthRight.
 - Not yet: module 0 (step 4) and per-module numbers in the log (step 5). The system itself is the first module, with no parent.
+- `REEXPORT name` (2026-12-23): imports a module and passes its exports on to whoever imports this one, as if they were this module's own; it chains. Import records are now three cells: next, descriptor, passed-on flag.
