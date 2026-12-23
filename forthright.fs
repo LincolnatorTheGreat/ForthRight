@@ -586,6 +586,8 @@ HAL: 1- ([ n -- n ]) 1 - ;HAL
     +24 its imports, a list of three-cell records: next, descriptor, 1 if
     passed on to its own importers by REEXPORT, in slot order
     +28 +32 +36 where the list, code and data ended   +40 its name's entry
+    +44 the module made before it: every module is on this list, newest
+    first, from $7008c, for tools that need them all
   The current module's root is the live one at $70058; the descriptor of the
   current module is at $70078. Finding a word: the current tree, then the
   current module's imports, then the module it was started in, with its
@@ -632,7 +634,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-f2   ([ en -- en ]) drop md-cur @ 24 + @ md-imps md-cur @ @ swap md-up ;0
 :0 md-find ([ -- en ]) cb-tok $70058 @ cb-look dup U0 md-f2 ;0
 ( a new descriptor's cells )
-:0 md-new  ([ -- d ]) 44 allot dup 44 0 fill-cells ;0
+:0 md-new  ([ -- d ]) 48 allot dup 48 0 fill-cells ;0
 :0 export  ([ -- ]) latest @ 8 + dup @ 16 or swap !  latest @ 4 + @ U0 noop  $70660 8 decl, ;0
 ( the module's entries, oldest first, the exported ones into the tree: from
   the newest entry down to, not including, the list's mark )
@@ -641,7 +643,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-ex   ([ en mark -- ]) over over = 0 = U0 md-x0 over >r >r @ r> md-ex r> md-xi ;0
 :0 MODULE  ([ -- ]) md-chere latest @ dp @ md-new
    dup 12 + md-rot swap !  dup 16 + md-rot swap !  dup 8 + md-rot swap !
-   dup const,  latest @ over 40 + !
+   dup const,  latest @ over 40 + !  $7008c @ over 44 + !  dup $7008c !
    md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur !  $70640 8 decl, ;0
 :0 END-MODULE ([ -- ]) 0 $70058 !  latest @ md-cur @ 16 + @ md-ex
    md-cur @ >r  $70058 @ r@ 4 + !  1 r@ 20 + !
@@ -658,7 +660,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-ok   ([ d -- f ]) dup 20 + @  over @ md-cur @ = and  over 28 + @ latest @ = and
    over 32 + @ md-chere = and  swap 36 + @ dp @ = and ;0
 :0 UNLOAD  ([ -- ]) ' execute dup md-ok U0 h-bad
-   dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp !  $70670 8 decl, ;0
+   dup 44 + @ $7008c !  dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp !  $70670 8 decl, ;0
 ( the system is the first module; from here on, finding a word searches the modules )
 md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
 ' md-find $70048 !

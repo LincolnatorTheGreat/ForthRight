@@ -937,3 +937,4 @@ Today the Python model plays the seed and the HAL translator.
 - rd-find uses the crit-bit key cells as scratch, so one reader runs at a time for now.
 - test_reader.py: 407 tokens on random texts and 324 numbers agree with decl_table.py, including the error kinds; lookups search exactly the tree given; the kit's words pass Laws 1-4, except rd-find, which waits on a termination witness for cb-look's loop.
 - Next in C: the declaration vocabulary (name-plus-row keywords) and moving decl.fs onto the kit, cross-checked against decl_table.py as now. The formula reader moves to stage F, since it builds the run's nodes.
+- Fix (2026-12-23): descriptors grew to 48 bytes; +44 links every module, newest first, from $7008c (UNLOAD unlinks it), so tools can find them all. test_dictionary now checks each module's tree against its exported entries, and the system's tree against every entry in no module; it had assumed HAL was the only module.

@@ -80,12 +80,16 @@ def check_tree(h, root, lst, what):
 
 
 def check(h, what):
-    """The system's tree holds the list's entries but module 0's, which are in
-    HAL's own tree (2026-12-23)."""
-    hal = desc_of(h, 'HAL'); own = segment(h, hal)
-    lst = listed(h)
-    check_tree(h, h.ld32(hal + 4), [(n, en) for n, en in lst if en in own], what + ', module HAL')
-    lst = [(n, en) for n, en in lst if en not in own]
+    """Each module's tree holds exactly its exported entries; the system's tree
+    holds every entry that belongs to no module (2026-12-23). Modules are on
+    the list from $7008c, newest first, linked at +44."""
+    lst, inmods, d = listed(h), set(), h.ld32(0x7008c)
+    while d:
+        own = segment(h, d); inmods |= own
+        exported = [(n, en) for n, en in lst if en in own and h.ld32(en + 8) & 16]
+        check_tree(h, h.ld32(d + 4), exported, what + ', a module')
+        d = h.ld32(d + 44)
+    lst = [(n, en) for n, en in lst if en not in inmods]
     newest = {}
     for name, en in lst: newest.setdefault(name, en)          # newest first: shadowing
     names = list(newest)
