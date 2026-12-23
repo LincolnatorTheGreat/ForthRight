@@ -69,7 +69,23 @@ def find(name, root_words):
 sys_root, hal_root = '$70058 @', 'HAL 4 + @'
 assert find('dup', sys_root) != 0 and find('nosuchword', sys_root) == 0
 assert find('L&', hal_root) != 0 and find('dup', hal_root) == 0 and find('L&', sys_root) == 0
-# the kit is trusted code: its words must pass Laws 1-4 (rd-find waits on cb-look, whose loop has no witness yet)
+# vocabularies: ROW: entries are found with rd-look and read with >row; the
+# interpreter refuses to run one, and none of it reaches the log but the module notes
+from hal_model import SYSVARS
+VOC = 'MODULE vv ROW: alpha 11 , 22 , ROW: + 33 , 44 , ROW: longer-name 55 , END-MODULE vv 4 + @ CONSTANT vroot'
+def voc(name):
+    g = call('', lambda g: None); b = name.encode(); g.mem[TEXT:TEXT + len(b)] = b
+    g.inp += ' halforth $30000 %d vroot rd-look ' % len(b); g.translate_all(); en = g.pop()
+    if not en: return None
+    g.inp += ' halforth %d >row dup @ swap 4 + @ ' % en; g.translate_all(); return g.pop(), g.pop()
+base = forth_on(B, DRIVER + VOC)
+assert voc('alpha') == (22, 11) and voc('+') == (44, 33) and voc('longer-name')[1] == 55, (voc('alpha'), voc('+'))
+assert voc('alph') is None and voc('dup') is None
+assert call('7', lambda g: None).ld32(0x70010) == 0          # HALforth's error flag
+g = call('7 alpha', lambda g: None); assert g.pop() == 7 and g.ld32(0x70010), 'a row ran'
+assert base.ld32(SYSVARS + 8) - forth_on(B, DRIVER + 'MODULE vv END-MODULE vv 4 + @ CONSTANT vroot').ld32(SYSVARS + 8) == 0, \
+    'rows reached the log'
+# the kit is trusted code: its words must pass Laws 1-4, lookups included (cb-look's loop has fuel as its witness)
 from program import from_log
 from merkle import check_incremental, Store
 from forth_harness import dictionary_names
@@ -86,7 +102,7 @@ def laws(names):
         return 'ok' if not obl else str(obl)
     except Exception as e:
         return str(e)
-KIT = ('rd-blank?', 'rd-span', 'rd-token', 'rd-tok', 'rd-number')
+KIT = ('rd-blank?', 'rd-span', 'rd-token', 'rd-tok', 'rd-number', 'rd-look', 'rd-find')
 assert laws(KIT) == 'ok', laws(KIT)
 print('reader: %d tokens in 60 random texts match the reference; %d numbers agree on value, sign and error; '
-      'rd-find searches the tree it is given; the kit passes Laws 1-4' % (ntok, len(toks)))
+      'rd-find searches the tree it is given; ROW: vocabularies read back with >row; every word of the kit passes Laws 1-4' % (ntok, len(toks)))

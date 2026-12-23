@@ -67,7 +67,7 @@ The library takes the log's address and a free region of data memory, and return
 
 - **6 cells is the size of the largest tag,** the memory rule. A fixed size means every checker walks the tags with one add.
 - **An unknown keyword is an error,** not skipped. A tag nobody checks is a promise nobody keeps.
-- **New tags are added by extending the library, not by editing it** (the base-plus-comfort rule): the keyword list is a Forthright table, and `KEYWORD` adds an entry: its key (1–31), whether it takes a number, and its text. `1 1 KEYWORD rec`. Constant time's secrecy tag would be one line.
+- **New tags are added by extending the library, not by editing it** (the base-plus-comfort rule): the keyword list is a vocabulary, the module `tag-words`, and each keyword is one row: `ROW: rec 1 , 1 ,`, its key (1–31) and whether it takes a number (since 2026-12-23; before, `1 1 KEYWORD rec` filled a table). Constant time's secrecy tag would be one line.
   - **The entry says what kind of argument the tag takes, not which word reads it.** Calling a reader through a stored address needs `X`, which Value ranges can't check until Typed execution tokens. A new kind of argument is a new arm in the library.
 
 ## 5. Order of work
@@ -123,7 +123,7 @@ The parser becomes part of every law's trusted base, so:
 
 **How it's written:**
 - **Every loop counts a stack value down to zero,** tested with `dup WHILE`, because that's the shape Termination can prove finishes. Searches look at every entry and keep the first hit, instead of stopping early.
-- **Text is read one byte at a time.** Each finished token goes to the handler for the current mode, as law2.fs reads its tags. A declaration is read in three passes: check `--` spelling and find the bar, then items and tags.
+- **Text is read with the reader kit** (module `reader`; since 2026-12-23, before that one byte at a time). Each token goes to the handler for the current mode. Numbers are `rd-number`; keywords and formula operations are looked up with `rd-look` in the vocabularies `tag-words` and `formula-words`. A declaration is read in three passes: check `--` spelling and find the bar, then items and tags.
 - **The log is read one cell at a time,** with a count of text cells still to skip.
 - **A value saved with `>r` can't be read inside an `IF`,** because ForthRight makes each branch its own word (forthright.md §2a). Variables hold such values.
 - **The overlap of two rules** uses the arc form directly: a value v is in a rule when `v - lo <= hi - lo`, unsigned. The reference's version is checked against brute-force sets on every pair of arcs of a 16-value circle.

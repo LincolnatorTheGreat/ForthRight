@@ -76,20 +76,23 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 :0 cb-byte  ([ i -- c ]) dup $7006c @ + c@ swap $70070 @ u< 0 swap select ;0
 :0 cb-bit   ([ p -- d ]) dup 3 rshift cb-byte swap 7 and 7 swap - rshift 1 and ;0
 ( the child link a node's bit selects for the key, from the node's address )
-:0 cb-kid   ([ node -- a ]) dup @ cb-bit 4 * + 4 + ;0
-( from a link, follow the key's bits down to a leaf )
-:0 cb-down  ([ r -- r ]) dup 1 and 1 xor U0 noop  cb-kid @ J0 cb-down ;0
+:0 cb-kid   ([ node -- a ]) -4 and dup @ cb-bit 4 * + 4 + ;0
+( from a link, follow the key's bits down to a leaf. k is fuel, so the
+  loop has a witness: each node tests a later bit than the one above it, and
+  a name is at most 256 bytes, 2048 bits, so 4096 is never used up )
+:0 cb-dn0   ([ r k -- r ]) drop ;0
+:0 cb-down  ([ r k -- r | dec 1 ]) dup U0 cb-dn0  over 1 and 1 xor U0 cb-dn0  1 - swap cb-kid @ swap J0 cb-down ;0
 ( n bytes at two addresses equal )
 :0 cb-t3    ([ a b n -- f ]) drop drop drop 1 ;0
 :0 cb-f3    ([ a b n -- f ]) drop drop drop 0 ;0
-:0 cb-mem=  ([ a b n -- f ]) dup U0 cb-t3 >r over c@ over c@ = r> swap U0 cb-f3
+:0 cb-mem=  ([ a b n -- f | dec 1 ]) dup U0 cb-t3 >r over c@ over c@ = r> swap U0 cb-f3
    1 - >r 1 + swap 1 + swap r> J0 cb-mem= ;0
 ( does the key equal this entry's name )
 :0 cb-no    ([ en -- f ]) drop 0 ;0
-:0 cb-same  ([ en -- f ]) dup 20 + @ $70070 @ = U0 cb-no 24 + $7006c @ $70070 @ cb-mem= ;0
+:0 cb-same  ([ en:cell -- f ]) dup 20 + @ $70070 @ = U0 cb-no 24 + $7006c @ $70070 @ cb-mem= ;0
 ( find the key in the tree with this root: the entry, or 0. One walk down,
   one comparison at the leaf. cb-find looks the token up in the current tree )
-:0 cb-look  ([ root -- en ]) dup U0 noop cb-down 1 invert and dup cb-same 0 swap select ;0
+:0 cb-look  ([ root -- en ]) dup U0 noop 4096 cb-down -4 and dup cb-same 0 swap select ;0
 :0 cb-find  ([ -- en ]) cb-tok $70058 @ cb-look ;0
 ( the leading zero bits of a byte that isn't 0 )
 :0 cb-clz   ([ x -- z ]) 0 swap dup 16 u< 4 * dup >r lshift swap r> + swap
@@ -111,7 +114,7 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 :0 cb-shad  ([ en -- ]) >r $70058 cb-lslot dup @ 1 invert and r@ 12 - !  0 r@ 8 - !  r> 1 or swap ! ;0
 :0 cb-sh2   ([ en i x -- ]) drop drop cb-shad ;0
 :0 cb-ins   ([ en -- ]) dup cb-key! $70058 @ U0 cb-first
-   $70058 @ cb-down 1 invert and $70068 !
+   $70058 @ 4096 cb-down 1 invert and $70068 !
    0 cb-diff dup cb-byte over cb-nb xor dup U0 cb-sh2
    cb-clz swap 3 lshift + $70060 !
    $70060 @ over 12 - !
@@ -446,7 +449,7 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 : const,  ([ n -- ]) 2 header  note-n  begin-def latest @ 4 + !  note decl,
    dp @ latest @ 12 + !  num,  dp @ latest @ 12 + @ - latest @ 16 + !
    dp @ 3 + 3 invert and dp !  latest @ compile,  ret, ;
-: allot     ([ n -- a ]) 3 + 3 invert and  dp @ 3 + 3 invert and  dup >r + dp !  r> ;
+: allot     ([ n -- a:cell ]) 3 + 3 invert and  dp @ 3 + 3 invert and  dup >r + dp !  r> ;
 : CONSTANT  ([ n -- ]) const, ;
 : var,      ([ n -- a ]) allot dup const, ;
 
@@ -668,6 +671,17 @@ md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
   module may shadow a name it imports, or one from a module it is inside )
 ' cb-find $70088 !
 
+( ---- rows: vocabularies, decided 2026-12-23 ----
+  A vocabulary is a module of named rows: ROW: name makes an entry with no
+  code, exported, and the cells laid down after it with , are its row. A
+  reader looks a token up in the vocabulary's tree, the module's +4, and
+  reads the row with >row: it starts at the first cell after the entry's
+  name. The interpreter refuses to run a row's entry, and none of it goes in
+  the log: a vocabulary is data, read by the one action of its reader. )
+: ,      ([ v -- ]) 4 allot ! ;
+: ROW:   ([ -- ]) 0 header export ;
+: >row   ([ en:cell -- a:cell ]) dup 20 + @ + 27 + -4 and ;
+
 ( ---- module 0: HAL, the primitives by their own spellings, decided 2026-12-23 ----
   Visible only where imported, like any module: IMPORT HAL. Each is inline
   only, with no definition of its own, so it costs nothing until used, and
@@ -787,5 +801,7 @@ MODULE reader
    rn-sign? rn-base?  dup 0 = IF 1 rn-bad ! THEN
    FOR ([ a -- a ]) dup c@ rd-digit rn-acc 1 + NEXT drop
    rn-v @ rn-sign @  rn-bad @ IF 1 ELSE rn-over @ IF 2 ELSE 0 THEN THEN ; export
-: rd-find   ([ ctx:cell root -- en ]) >r dup 8 + @ $7006c ! 12 + @ $70070 ! r> cb-look ; export
+( look a name up in the tree with this root: its entry, or 0 )
+: rd-look   ([ a n root -- en ]) >r $70070 ! $7006c ! r> cb-look ; export
+: rd-find   ([ ctx:cell root -- en ]) >r rd-tok r> rd-look ; export
 END-MODULE

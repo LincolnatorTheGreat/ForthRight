@@ -18,8 +18,11 @@
   key and 5 arguments.
 
   Every loop counts a value on the stack down to zero, so Law 3 can see it
-  end. Text is read one byte at a time: each finished token goes to the
-  handler for the current mode, as law2.fs reads its tags.                 )
+  end. Text is read with the reader kit [module reader, forthright.fs]: each
+  token goes to the handler for the current mode. Tag keywords and formula
+  operations are vocabularies, modules of rows found with rd-look.        )
+
+IMPORT reader
 
 ( ---- inputs and outputs ---- )
 0 VARIABLE dt-log ([ cell ])   0 VARIABLE dt-n   0 VARIABLE dt-index ([ cell ])
@@ -65,20 +68,11 @@ CTEXT range$ range   CTEXT cell$ cell
 : is-dd?   ([ a n -- f ]) 2 = IF dup c@ 45 = swap 1 + c@ 45 = and ELSE drop 0 THEN ;
 : is-bar?  ([ a n -- f ]) 1 = IF c@ 124 = ELSE drop 0 THEN ;
 
-( ---- numbers: $hex, #decimal or decimal, after an optional + or - ----
-  Every digit is read, so a bad digit is reported before an overflow, as in
-  the reference. Status: 0 fine, 1 cannot read it, 2 outside 32 bits )
-0 VARIABLE nv   0 VARIABLE nbad   0 VARIABLE nover   0 VARIABLE nbase
-: digit     ([ c -- d ]) dup 48 - dup 10 u< IF nip ELSE drop 97 - dup 6 u< IF 10 + ELSE drop 99 THEN THEN ;
-: acc-digit ([ d -- ]) dup nbase @ u< IF nv @ nbase @ um* swap IF 1 nover ! THEN um+ swap IF 1 nover ! THEN nv !
-   ELSE drop 1 nbad ! THEN ;
-: digits    ([ a n -- ]) FOR dup c@ digit acc-digit 1 + NEXT drop ;
-: skip1     ([ a n f -- a n ]) IF 1 - swap 1 + swap THEN ;
-: sign-of   ([ a n -- a n s ]) dup IF over c@ dup 43 = swap 45 = 2 * + ELSE 0 THEN ;
-: base-of   ([ a n -- a n ]) dup IF over c@ dup 36 = IF drop 1 skip1 16 ELSE 35 = skip1 10 THEN
-   ELSE 10 THEN nbase ! ;
-: num       ([ a n -- v s st ]) 0 nv ! 0 nbad ! 0 nover ! sign-of dup >r skip1 base-of
-   dup 0 = IF 1 nbad ! THEN digits  nv @ r> nbad @ IF 1 ELSE nover @ 2 * THEN ;
+( ---- numbers: the kit's rd-number: $hex, #decimal or decimal, after an
+  optional + or -. Every digit is read, so a bad digit is reported before an
+  overflow, as in the reference. Status: 0 fine, 1 cannot read it, 2 outside
+  32 bits ---- )
+: num       ([ a n -- v s st ]) rd-number ;
 : read-number   ([ a n -- v s ]) num dup IF fail ELSE drop THEN ;
 : read-unsigned ([ a n -- v ]) num dup IF fail ELSE drop THEN IF 1 fail THEN ;
 0 VARIABLE ucode
@@ -97,7 +91,7 @@ CTEXT range$ range   CTEXT cell$ cell
 
 ( lo..hi, either end left out; a bound written with + or - makes it signed )
 0 VARIABLE ar ([ cell ])   0 VARIABLE ra   0 VARIABLE ran   0 VARIABLE r-bound   0 VARIABLE rbn   0 VARIABLE rsg
-: signed?  ([ a n -- f ]) sign-of nip nip 0 = 0 = ;
+: signed?  ([ a n -- f ]) IF c@ dup 43 = swap 45 = or ELSE drop 0 THEN ;
 : lo-of    ([ -- lo ]) ran @ IF ra @ ran @ rsg @ bound ELSE rsg @ IF $80000000 ELSE 0 THEN THEN ;
 : hi-of    ([ -- hi ]) rbn @ IF r-bound @ rbn @ rsg @ bound ELSE rsg @ IF $7fffffff ELSE -1 THEN THEN ;
 : below?   ([ hi lo -- f ]) rsg @ IF < ELSE u< THEN ;
@@ -128,26 +122,23 @@ CTEXT range$ range   CTEXT cell$ cell
 : m-tz      ([ -- ]) mr @ 8 + @ ms @ 8 + @ umax mr @ 8 + ! ;
 : meet      ([ r:cell s:cell -- ]) ms ! mr ! m-tz lr -1 = IF m-s ELSE ls -1 = 0 = IF m-arcs THEN THEN ;
 
-( ---- RANGE names, and tag keywords: look-ups that see every entry ---- )
+( ---- RANGE names: a look-up that sees every entry, the first match kept ---- )
 0 VARIABLE fa   0 VARIABLE fn   0 VARIABLE fe ([ cell ])
 : e-match?  ([ e:cell -- f ]) dup @ swap 4 + @ fa @ fn @ str= ;
 : rf-step   ([ e:cell -- ]) dup e-match? fe @ 0 = and IF fe ! ELSE drop THEN ;
 : rf-loop   ([ e:cell k -- ]) FOR ([ x1:cell -- y1 ]) dup rf-step 20 + NEXT drop ;
 : rng-find  ([ a n -- e ]) fn ! fa ! 0 fe ! dt-rng @ dup 4 + swap @ rf-loop fe @ ;
 
-( keywords: 44 bytes each: key, takes a number, length, 32 bytes of text.
-  KEYWORD adds one, so a new law's tag is one line. Keys are 1..31. Room for 12 )
-0 532 BUFFER: kw-tab
-: kw-match? ([ e:cell -- f ]) dup 12 + swap 8 + @ fa @ fn @ str= ;
-: kf-step   ([ e:cell -- ]) dup kw-match? fe @ 0 = and IF fe ! ELSE drop THEN ;
-: kf-loop   ([ e:cell k -- ]) FOR ([ x1:cell -- y1 ]) dup kf-step 44 + NEXT drop ;
-: kw-find   ([ a n -- e ]) fn ! fa ! 0 fe ! kw-tab 4 + kw-tab @ kf-loop fe @ ;
-: KEYWORD   ([ key takes -- ]) kw-tab @ 44 * kw-tab + 4 + dup >r 4 + ! r@ !
-   word tok dup 32 u< 0 = IF drop 32 THEN dup r@ 8 + ! r> 12 + swap cmove  1 kw-tab +! ;
-1 1 KEYWORD rec   2 1 KEYWORD dec   3 0 KEYWORD forever   4 0 KEYWORD a:keep   5 0 KEYWORD part
-8 0 KEYWORD may-end   10 1 KEYWORD where
+( keywords: the tag vocabulary. A row: the key, and 1 if a number follows.
+  A new law's tag is one line. Keys are 1..31 )
+MODULE tag-words
+ROW: rec 1 , 1 ,   ROW: dec 2 , 1 ,   ROW: forever 3 , 0 ,   ROW: a:keep 4 , 0 ,
+ROW: part 5 , 0 ,   ROW: may-end 8 , 0 ,   ROW: where 10 , 1 ,
 ( what the log records about modules: program-wide, no effect on the laws yet )
-11 0 KEYWORD module   12 0 KEYWORD end-module   13 0 KEYWORD export   14 0 KEYWORD unload
+ROW: module 11 , 0 ,   ROW: end-module 12 , 0 ,   ROW: export 13 , 0 ,   ROW: unload 14 , 0 ,
+END-MODULE
+tag-words 4 + @ CONSTANT tag-root
+: kw-find   ([ a n -- e ]) tag-root rd-look dup IF >row THEN ;
 
 ( ---- one rule, and one stack item ---- )
 0 VARIABLE sr ([ cell ])   0 VARIABLE ir ([ cell ])
@@ -200,16 +191,14 @@ $6e000 VARIABLE dt-terms ([ cell ])
    ELSE drop 25 fail 0 THEN ;
 : ft-intern ([ t a b -- i ]) ft-b ! ft-a ! ft-t !  ft-look  ft-hit @ -1 = IF ft-add ELSE ft-hit @ THEN ;
 
-( the operations: 24 bytes each: opcode, operands, length, 12 bytes of text )
-0 400 BUFFER: fop-tab
-: FOP       ([ op k -- ]) fop-tab @ 24 * fop-tab + 4 + dup >r 4 + ! r@ !
-   word tok dup 12 u< 0 = IF drop 12 THEN dup r@ 8 + ! r> 12 + swap cmove  1 fop-tab +! ;
-8 2 FOP +   9 2 FOP -   10 2 FOP *   14 2 FOP and   15 2 FOP or   16 2 FOP xor   17 1 FOP invert
-18 2 FOP lshift   19 2 FOP rshift   20 2 FOP arshift   21 2 FOP =   22 2 FOP u<   23 2 FOP <   24 3 FOP select
-: fo-match? ([ e:cell -- f ]) dup 12 + swap 8 + @ fa @ fn @ str= ;
-: fo-step   ([ e:cell -- ]) dup fo-match? fe @ 0 = and IF fe ! ELSE drop THEN ;
-: fo-loop   ([ e:cell k -- ]) FOR ([ x1:cell -- y1 ]) dup fo-step 24 + NEXT drop ;
-: fop-find  ([ a n -- e ]) fn ! fa ! 0 fe ! fop-tab 4 + fop-tab @ fo-loop fe @ ;
+( the operations: a vocabulary. A row: the opcode, and how many operands )
+MODULE formula-words
+ROW: + 8 , 2 ,   ROW: - 9 , 2 ,   ROW: * 10 , 2 ,   ROW: and 14 , 2 ,   ROW: or 15 , 2 ,
+ROW: xor 16 , 2 ,   ROW: invert 17 , 1 ,   ROW: lshift 18 , 2 ,   ROW: rshift 19 , 2 ,
+ROW: arshift 20 , 2 ,   ROW: = 21 , 2 ,   ROW: u< 22 , 2 ,   ROW: < 23 , 2 ,   ROW: select 24 , 3 ,
+END-MODULE
+formula-words 4 + @ CONSTANT fop-root
+: fop-find  ([ a n -- e ]) fop-root rd-look dup IF >row THEN ;
 
 ( the formula being read: its stack of nodes, what it is for -- 0 nothing,
   after an error or where none may go, 1 an output item, 2 dec, 3 where --
@@ -272,7 +261,7 @@ $6e000 VARIABLE dt-terms ([ cell ])
 
 ( ---- the token handlers, one per mode. A value kept with >r can't be read
   inside IF: ForthRight makes each branch its own word, so variables hold it ---- )
-0 VARIABLE tk-mode   0 VARIABLE tk-i   0 VARIABLE tk-open   0 VARIABLE tk-start
+0 VARIABLE tk-mode   0 VARIABLE tk-i
 0 VARIABLE ts   0 VARIABLE te   0 VARIABLE is-r   0 VARIABLE nm-a   0 VARIABLE nm-n
 0 VARIABLE ndash   0 VARIABLE dash-at   0 VARIABLE bar-at   0 VARIABLE bar-end
 0 VARIABLE nout   0 VARIABLE tk-a
@@ -305,12 +294,11 @@ $6e000 VARIABLE dt-terms ([ cell ])
 : on-token  ([ a n -- ]) tk-mode @ CASE 1 OF t-first ENDOF 2 OF drop drop ENDOF 3 OF pre-tok ENDOF
    4 OF t-range ENDOF 5 OF t-decl ENDOF >r drop drop r> ENDCASE  1 tk-i +! ;
 
-( ---- reading the text ts..te one byte at a time ---- )
-: blank?    ([ c -- f ]) dup 32 = over 9 = or over 10 = or swap 13 = or ;
-: tk-end    ([ a -- ]) tk-open @ IF tk-start @ swap over - on-token 0 tk-open ! ELSE drop THEN ;
-: tk-byte   ([ a -- ]) dup c@ blank? IF tk-end ELSE tk-open @ IF drop ELSE tk-start ! 1 tk-open ! THEN THEN ;
-: scan      ([ mode -- ]) tk-mode ! 0 tk-open ! 0 tk-i !  ts @ te @ over -
-   FOR dup tk-byte 1 + NEXT tk-end ;
+( ---- reading the text ts..te: each token of the kit's to on-token. There
+  are fewer tokens than bytes, so the pass count is a bound ---- )
+0 16 BUFFER: dt-cx
+: scan      ([ mode -- ]) tk-mode ! 0 tk-i !  ts @ te @ over - dt-cx rd-span
+   te @ ts @ - FOR dt-cx rd-token WHILE dt-cx rd-tok on-token NEXT ;
 
 ( ---- one declaration ---- )
 0 VARIABLE cur   0 VARIABLE hd ([ cell ])

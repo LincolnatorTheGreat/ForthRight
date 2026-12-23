@@ -240,6 +240,21 @@ HLPR: sq ([ n:..$ffff -- n ]) dup * ;HLPR
 - **Checked like ForthRight's own helpers:** a helper that loops is checked once from its declaration; one that doesn't is checked inline in its parent. `sq`'s rule is checked where `f` calls it.
 
 
+## 6g. Vocabularies: `ROW:`, `,` and `>row` (2026-12-23)
+
+```
+MODULE tag-words
+ROW: rec 1 , 1 ,   ROW: dec 2 , 1 ,   ROW: forever 3 , 0 ,
+END-MODULE
+tag-words 4 + @ CONSTANT tag-root
+: kw-find ([ a n -- e ]) tag-root rd-look dup IF >row THEN ;
+```
+- **A vocabulary is a module of named rows.** `ROW: name` makes an entry with no code and exports it; the cells laid down after it with `,` are its row. In memory, the row starts at the first whole cell after the entry's name, so `>row ( en -- a )` is one line of arithmetic: `dup 20 + @ + 27 + -4 and`.
+- **A reader finds a token in the vocabulary's tree** (the module descriptor's +4) with `rd-look`, and reads the row with `>row`. That's the classic `CREATE … ,` shape. The difference: the action isn't stored in the entry (no `DOES>`); it belongs to the reader, so one reader serves the whole vocabulary.
+- **A row's entry can't be run.** Its code address is 0, so the interpreter reports `? name`. Nothing about a vocabulary goes in the log except the module notes: it's data, read by its reader.
+- **A vocabulary is never imported.** Its names would shadow ordinary words, such as `+` in the formula vocabulary.
+- `,` is `4 allot !`. `allot` now declares that its result is a whole cell, which it always was.
+
 ## 7. `CASE … OF … ENDOF … ENDCASE`
 
 ```
