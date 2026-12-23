@@ -906,3 +906,9 @@ Today the Python model plays the seed and the HAL translator.
 - `sysvars` is published by HALforth (a `hal0:` body can't spell `T$`: `$` starts a number there). `rot` is now in ForthRight.
 - Not yet: module 0 (step 4) and per-module numbers in the log (step 5). The system itself is the first module, with no parent.
 - `REEXPORT name` (2026-12-23): imports a module and passes its exports on to whoever imports this one, as if they were this module's own; it chains. Import records are now three cells: next, descriptor, passed-on flag.
+
+## 2026-12-23: Module 0 built; shadowing; T$ in raw bodies
+
+- Module 0 is `HAL`, an ordinary module, visible only where imported: no man behind the curtain. Its 55 entries are the live spellings, each inline only (no definition, nothing logged until used), exported, written out in forthright.fs with its opcode beside it. They are the root words that `see` and the checker trace down to; the opcode becomes the module 0 definition number at step 5. Most HAL a programmer writes will use ForthRight's readable names for the same primitives.
+- Shadowing (option i): a name may be defined again unless the current module already has it. Search order: the module's own words, its imports in slot order, then outwards. So ForthRight keeps standard Forth: its `<` is signed and `u<` unsigned, and a module that imports HAL sees HAL's unsigned `<`. HALforth's redefinition check goes through a cell (vv 88), which ForthRight sets to a find of the current module's own tree.
+- In `hal0:` bodies a literal starts only at the start of a token, so `T$` is spelled as HAL; before, the `$` began a number.

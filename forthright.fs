@@ -653,3 +653,75 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 ( the system is the first module; from here on, finding a word searches the modules )
 md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
 ' md-find $70048 !
+( a name may be defined again unless the current module already has it: so a
+  module may shadow a name it imports, or one from a module it is inside )
+' cb-find $70088 !
+
+( ---- module 0: HAL, the primitives by their own spellings, decided 2026-12-23 ----
+  Visible only where imported, like any module: IMPORT HAL. Each is inline
+  only, with no definition of its own, so it costs nothing until used, and
+  using it compiles the operation itself. Its opcode, the number shown after
+  each, becomes its definition number in module 0 when the log switches to
+  per-module numbers. These are the root words that see and the checker trace
+  everything down to. Some mean something else in ForthRight: HAL's < is
+  unsigned, where ForthRight's < is signed and u< is unsigned. A module that
+  imports HAL sees HAL's meanings first, since imports are searched before the
+  module it was started in. )
+MODULE HAL
+hal0-inline: "   ([ a -- a a ]) " ;hal0 export   ( 0 )
+hal0-inline: _   ([ a -- ]) _ ;hal0 export   ( 1 )
+hal0-inline: %   ([ a b -- b a ]) % ;hal0 export   ( 2 )
+hal0-inline: O   ([ a b -- a b a ]) O ;hal0 export   ( 3 )
+hal0-inline: Sn  ([ a b -- b ]) Sn ;hal0 export   ( 4 )
+hal0-inline: {   ([ x -- ]) { ;hal0 export   ( 5 )
+hal0-inline: }   ([ -- x ]) } ;hal0 export   ( 6 )
+hal0-inline: Sr  ([ -- x ]) Sr ;hal0 export   ( 7 )
+hal0-inline: +   ([ a b -- c ]) + ;hal0 export   ( 8 )
+hal0-inline: -   ([ a b -- c ]) - ;hal0 export   ( 9 )
+hal0-inline: N*  ([ a b -- c ]) N* ;hal0 export   ( 10 )
+hal0-inline: N/  ([ a b -- r q ]) N/ ;hal0 export   ( 13 )
+hal0-inline: L&  ([ a b -- c ]) L& ;hal0 export   ( 14 )
+hal0-inline: L|  ([ a b -- c ]) L| ;hal0 export   ( 15 )
+hal0-inline: L^  ([ a b -- c ]) L^ ;hal0 export   ( 16 )
+hal0-inline: L~  ([ a -- b ]) L~ ;hal0 export   ( 17 )
+hal0-inline: L<  ([ a b -- c ]) L< ;hal0 export   ( 18 )
+hal0-inline: L>  ([ a b -- c ]) L> ;hal0 export   ( 19 )
+hal0-inline: Ls  ([ a b -- c ]) Ls ;hal0 export   ( 20 )
+hal0-inline: =   ([ a b -- c ]) = ;hal0 export   ( 21 )
+hal0-inline: <   ([ a b -- c ]) < ;hal0 export   ( 22 )
+hal0-inline: Cs  ([ a b -- c ]) Cs ;hal0 export   ( 23 )
+hal0-inline: C?  ([ a b f -- x ]) C? ;hal0 export   ( 24 )
+hal0-inline: @   ([ a -- x ]) @ ;hal0 export   ( 25 )
+hal0-inline: !   ([ x a -- ]) ! ;hal0 export   ( 26 )
+hal0-inline: Mb  ([ a -- c ]) Mb ;hal0 export   ( 27 )
+hal0-inline: MB  ([ c a -- ]) MB ;hal0 export   ( 28 )
+hal0-inline: A>  ([ a -- ]) A> ;hal0 export   ( 29 )
+hal0-inline: A<  ([ -- a ]) A< ;hal0 export   ( 30 )
+hal0-inline: A@  ([ -- x ]) A@ ;hal0 export   ( 31 )
+hal0-inline: A!  ([ x -- ]) A! ;hal0 export   ( 32 )
+hal0-inline: Ik  ([ -- c ]) Ik ;hal0 export   ( 33 )
+hal0-inline: Ie  ([ c -- ]) Ie ;hal0 export   ( 34 )
+hal0-inline: X   ([ xt -- ]) X ;hal0 export   ( 35 )
+hal0-inline: T,  ([ x -- ]) T, ;hal0 export   ( 36 )
+hal0-inline: T$  ([ -- a ]) T$ ;hal0 export   ( 37 )
+hal0-inline: Td  ([ -- xt ]) Td ;hal0 export   ( 38 )
+hal0-inline: Tl  ([ n -- ]) Tl ;hal0 export   ( 39 )
+hal0-inline: Tr  ([ xt k -- ]) Tr ;hal0 export   ( 40 )
+hal0-inline: Th  ([ c -- ]) Th ;hal0 export   ( 41 )
+hal0-inline: Tw  ([ a n -- ]) Tw ;hal0 export   ( 42 )
+hal0-inline: Ll  ([ a b -- c ]) Ll ;hal0 export   ( 45 )
+hal0-inline: Lr  ([ a b -- c ]) Lr ;hal0 export   ( 46 )
+hal0-inline: Mw  ([ a -- w ]) Mw ;hal0 export   ( 48 )
+hal0-inline: MW  ([ w a -- ]) MW ;hal0 export   ( 49 )
+hal0-inline: Ab  ([ -- c ]) Ab ;hal0 export   ( 50 )
+hal0-inline: AB  ([ c -- ]) AB ;hal0 export   ( 51 )
+hal0-inline: Ac  ([ -- x ]) Ac ;hal0 export   ( 52 )
+hal0-inline: AC  ([ x -- ]) AC ;hal0 export   ( 53 )
+hal0-inline: A+  ([ n -- ]) A+ ;hal0 export   ( 54 )
+hal0-inline: Sx  ([ -- ]) Sx ;hal0 export   ( 55 )
+hal0-inline: Sp  ([ k -- x ]) Sp ;hal0 export   ( 56 )
+hal0-inline: Nm  ([ a b -- hi lo ]) Nm ;hal0 export   ( 57 )
+hal0-inline: Nc  ([ a b -- carry sum ]) Nc ;hal0 export   ( 58 )
+hal0-inline: Tu  ([ a -- ]) Tu ;hal0 export   ( 59 )
+END-MODULE
+

@@ -58,5 +58,15 @@ R2 = 'MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE MODULE m2 REEXPORT m1 : u
 ok(R2 + 'IMPORT m2 uu ex1', [13, 3])
 ok(R2 + 'MODULE m3 REEXPORT m2 END-MODULE IMPORT m3 ex1 uu', [3, 13])
 refused(R2 + 'MODULE m3 IMPORT m2 END-MODULE IMPORT m3 ex1', 'ex1')      # m3 imports m2 without passing it on
+# a module may shadow a name it doesn't own; never one it already has
+ok('MODULE m1 : dup ([ a -- a a ]) 99 ; export END-MODULE 5 dup '
+   'MODULE m2 IMPORT m1 : t ([ a -- a b ]) dup ; export END-MODULE IMPORT m2 6 t', [5, 5, 6, 99])   # imports before the enclosing module
+ok('MODULE m1 : dup ([ a -- a a ]) 99 ; export END-MODULE IMPORT m1 6 dup', [6, 6])        # a module's own words before its imports
+refused('MODULE m1 : zz ([ -- ]) ; : zz ([ -- ]) ; END-MODULE', 'zz')
+# module 0: HAL's spellings, only where imported; its < is unsigned, ForthRight's signed
+refused('5 6 L&', 'L&')
+ok('MODULE m1 IMPORT HAL : an ([ a b -- c ]) L& ; export : lt ([ a b -- f ]) < ; export END-MODULE '
+   'IMPORT m1 12 10 an -1 1 lt -1 1 <', [8, 0, 1])
+ok('MODULE m1 IMPORT HAL : sv ([ -- a ]) T$ ; export END-MODULE IMPORT m1 sv', [0x100])     # T$ in a raw body
 print('modules: exports through imports only, internals released, imports not passed on, nesting, '
-      'helpers inside modules, REEXPORT, UNLOAD of the newest only, its space used again')
+      'helpers inside modules, REEXPORT, shadowing, module 0 (HAL), UNLOAD of the newest only, its space used again')

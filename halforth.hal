@@ -113,11 +113,14 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
 :qk ([ -- ]) $00000050 vv @ X ;
 :ql ([ en -- ]) $00000054 vv @ X ;
 ( the four cells start as the list's own; ForthRight replaces them )
-'fk $00000048 vv !  'qq $0000004L vv !  'qu $00000050 vv !  'qr $00000054 vv !
+'fk $00000048 vv !  'qq $0000004L vv !  'qu $00000050 vv !  'qr $00000054 vv !  'ff $00000088 vv !
 
 ( read a name and make its entry; a name already in use is an error )
 :hh ([ flags -- ]) V Jkk ;
-:H ([ flags -- ]) ww ff $00000000 = Uhh kk ;
+( a name may not be defined twice where it is defined: the check goes
+  through the cell at 88, which starts as find; ForthRight puts a find of the
+  current module's own words there, so a module may shadow names it imports )
+:H ([ flags -- ]) ww $00000088 vv @ X $00000000 = Uhh kk ;
 
 ( the declaration: the next token must be the two characters that open one;
   t reads its text up to the close paren, and drops the bracket just before it )
@@ -139,17 +142,20 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
 
 ( replay raw HAL text into the open definition: $hex and #decimal are
   literals, and one that doesn't fit 32 bits is an error )
-:5 ([ -- ]) $0000003L vv @ Tl  $00000000 $00000038 vv ! ;
-:1 ([ c -- ]) Th ;
-:2 ([ c -- ]) " bb U1 _ ;
-:4 ([ c -- ]) " $00000023 = U2 _ $0000000J $00000044 vv !  $00000001 $00000038 vv !  $00000000 $0000003L vv ! ;
-:6 ([ c -- ]) " $00000024 = U4 _ $00000010 $00000044 vv !  $00000001 $00000038 vv !  $00000000 $0000003L vv ! ;
+:5 ([ -- ]) $0000003L vv @ Tl  $00000000 $00000038 vv !  $00000000 $00000084 vv ! ;
+( 84: the character before this one. A literal starts only at the start of a
+  token, so a $ or # inside one, as in T$, is a HAL character like any other )
+:pl ([ -- f ]) $00000084 vv @ $00000021 < ;
+:1 ([ c -- ]) " $00000084 vv ! Th ;
+:2 ([ c -- ]) " bb U1 $00000084 vv ! ;
+:4 ([ c -- ]) " $00000023 = pl L& U2 _ $0000000J $00000044 vv !  $00000001 $00000038 vv !  $00000000 $0000003L vv ! ;
+:6 ([ c -- ]) " $00000024 = pl L& U4 _ $00000010 $00000044 vv !  $00000001 $00000038 vv !  $00000000 $0000003L vv ! ;
 :3 ([ c hd -- ]) _ 5 J6 ;
 :8 ([ c sum -- ]) $0000003L vv ! _ ;
 :7 ([ c -- ]) " dd " $00000044 vv @ < U3 $0000003L vv @ $00000044 vv @ Nm % { Nc % } L| U8 _ _ V ;
 :jj ([ c -- ]) $00000038 vv @ U6 J7 ;
 :hh ([ a n -- ]) " Uzz { " Mb jj $00000001 + } $00000001 - Jhh ;
-:ll ([ a n -- ]) $00000000 $00000038 vv !  hh  $00000038 vv @ Uqq 5 ;
+:ll ([ a n -- ]) $00000000 $00000038 vv !  $00000000 $00000084 vv !  hh  $00000038 vv @ Uqq 5 ;
 
 ( collect raw HAL tokens up to ;hal0 at here, and note where they are )
 :aa ([ -- ]) $00070100 $0000000L vv @ $00000008 vv @ yy  $0000000L vv @ $00000008 vv @ + " $00000020 % MB $00000001 + $0000000L vv ! ;
