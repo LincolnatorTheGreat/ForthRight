@@ -848,3 +848,10 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-22: Rings and stack arenas built as a library (ring.fs)
 
 - Ring counters count modulo 2N. `RING:` and `ARENA:` write descriptors under memory rules; the operations are inline only, so every use is checked with literal ring and stage. Ownership rules wait for Memory safety. Study §20, "Built".
+
+## 2026-12-22: Modules: import-local slots, export numbers, 12/20; HALforth's dictionary a linked list
+
+- A reference across modules is (import slot, export number): the slot indexes the referencing module's own import table, slot 0 is always module 0. No system-wide module limit; only a module's direct imports are limited. Inside a module, references are definition numbers. 12 bits of slot and 20 of number: 4,096 direct imports, about a million definitions per module. Swapping a library with the same interface rebinds one import cell.
+- HALforth's dictionary becomes a plain linked list; the slower first compile of Forthright is accepted. After Forthright is compiled, dictionaries are crit-bit trees, one per module.
+- To study: merging HALforth into tr.hal, and what the translator does with declarations before the full checker (translator-merge-study.md).
+- Leaning: a vocabulary entry is a name plus a row, read by one generic step per reader (declaration keywords, formula words, module 0's checker rows). To be explained further before deciding.
