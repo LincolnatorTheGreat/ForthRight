@@ -203,6 +203,9 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
 'qk $00000000 rr unlink
 'ql $00000000 rr relink
 'aa $00000000 rr halforth
+( SYSVARS, for ForthRight: here, code here, log here, definitions )
+:yx ([ -- a ]) T$ ;
+'yx $00000000 rr sysvars
 ( hand tr.hal this dictionary, then the input: every name here is taken
   first, since from the first store on, names are looked up in the list. To
   start the outer interpreter again, raw HAL now says halforth )

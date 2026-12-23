@@ -1,0 +1,57 @@
+"""Modules (forthright.fs, last section; decided 2026-12-22 and 2026-12-23).
+
+MODULE name ... END-MODULE: a module's own tree, explicit exports, explicit
+imports that aren't passed on, the enclosing module's words visible inside,
+and UNLOAD of the newest module only, giving back its name, code and data."""
+import os as _os, sys as _sys
+_HERE = _os.path.dirname(_os.path.abspath(__file__)); _sys.path.insert(0, _HERE)
+from forth_harness import forth_on, signed
+
+B = open(_HERE + '/forthright.fs').read()
+
+
+def run(src):
+    h = forth_on(B, src)
+    return signed(h), ''.join(h.out)
+
+
+def ok(src, want):
+    got, out = run(src)
+    assert (got, out) == (want, ''), (src, got, out)
+
+
+def refused(src, name, want=None):
+    got, out = run(src)
+    assert out == '? %s\n' % name, (src, out)
+    if want is not None: assert got == want, (src, got)
+
+
+M1 = 'MODULE m1 : in1 ([ -- n ]) 1 ; : ex1 ([ -- n ]) in1 2 + ; export END-MODULE '
+ok(M1 + 'IMPORT m1 ex1', [3])                                     # an export, through an import
+refused(M1 + 'IMPORT m1 in1', 'in1')                              # an internal is released at the end
+refused(M1 + 'ex1', 'ex1')                                        # not imported: not visible
+# an import is not passed on: m2 imports m1, but importing m2 gives only m2's exports
+M2 = 'MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE MODULE m2 IMPORT m1 : uu ([ -- n ]) ex1 10 + ; export END-MODULE '
+ok(M2 + 'IMPORT m2 uu', [13])
+refused(M2 + 'IMPORT m2 ex1', 'ex1')
+# the enclosing module's words are visible inside, and modules nest
+ok(': sq ([ a -- b ]) dup * ; MODULE m1 : ex1 ([ -- n ]) 7 sq ; export END-MODULE IMPORT m1 ex1', [49])
+ok('MODULE m1 : ex1 ([ -- n ]) 3 ; export MODULE m3 : ww ([ -- n ]) ex1 1 + ; export END-MODULE '
+   'IMPORT m3 ww END-MODULE IMPORT m1 ex1', [4, 3])
+# control structures inside a module: their helper parts are unlinked from the module's tree
+ok('MODULE m1 : ab ([ x -- y ]) dup 0 < IF 0 swap - THEN ; export '
+   ': sum ([ n -- s ]) 0 swap FOR ([ s -- s ]) 1 + NEXT ; export END-MODULE IMPORT m1 -5 ab 4 sum', [5, 4])
+# UNLOAD: the newest module goes, with its name, and its space is used again
+ok('MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE UNLOAD m1 : zz ([ -- n ]) 9 ; zz', [9])
+refused('MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE UNLOAD m1 ex1', 'ex1')
+ok('MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE UNLOAD m1 '
+   'MODULE m1 : ex1 ([ -- n ]) 4 ; export END-MODULE IMPORT m1 ex1', [4])
+h = forth_on(B, 'MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE')
+code, data = h.ld32(0x104), h.ld32(0x7000c)
+h2 = forth_on(B, 'MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE UNLOAD m1 MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE')
+assert (h2.ld32(0x7000c), len(h2.code)) == (data, len(h.code)), 'the same module again takes exactly the same space'
+# UNLOAD refuses anything but the newest: something made after it, or a module still open
+refused('MODULE m1 : ex1 ([ -- n ]) 3 ; export END-MODULE : yy ([ -- ]) ; UNLOAD m1', 'm1')
+refused('MODULE m1 UNLOAD m1', 'm1')
+print('modules: exports through imports only, internals released, imports not passed on, nesting, '
+      'helpers inside modules, UNLOAD of the newest only, its space used again')

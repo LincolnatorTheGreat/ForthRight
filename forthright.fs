@@ -87,8 +87,10 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 ( does the key equal this entry's name )
 :0 cb-no    ([ en -- f ]) drop 0 ;0
 :0 cb-same  ([ en -- f ]) dup 20 + @ $70070 @ = U0 cb-no 24 + $7006c @ $70070 @ cb-mem= ;0
-( find the token: the entry, or 0. One walk down, one comparison at the leaf )
-:0 cb-find  ([ -- en ]) cb-tok $70058 @ dup U0 noop cb-down 1 invert and dup cb-same 0 swap select ;0
+( find the key in the tree with this root: the entry, or 0. One walk down,
+  one comparison at the leaf. cb-find looks the token up in the current tree )
+:0 cb-look  ([ root -- en ]) dup U0 noop cb-down 1 invert and dup cb-same 0 swap select ;0
+:0 cb-find  ([ -- en ]) cb-tok $70058 @ cb-look ;0
 ( the leading zero bits of a byte that isn't 0 )
 :0 cb-clz   ([ x -- z ]) 0 swap dup 16 u< 4 * dup >r lshift swap r> + swap
    dup 64 u< 2 * dup >r lshift swap r> + swap 128 u< + ;0
@@ -572,3 +574,68 @@ HAL: 1- ([ n -- n ]) 1 - ;HAL
    0 $71000 !  $74000 $71090 !  parse  rstack-ok IF emit-word ELSE rs-err THEN ;
 : JUMP     ([ -- ]) word find dup IF 17 add ELSE drop error THEN ; immediate
 : 0JUMP    ([ -- ]) word find dup IF 18 add ELSE drop error THEN ; immediate
+
+
+( ---- modules, decided 2026-12-22 and 2026-12-23 ----
+  MODULE name ... END-MODULE. A module is an arena of definitions: its code,
+  its data, its stretch of the list, and its own crit-bit tree. Its name is a
+  word in the module it was started in, giving its descriptor:
+    +0 the module it was started in, 0 for the system   +4 its tree's root,
+    kept here while another module is current   +8 +12 +16 where code, data
+    and the list were before its name was made   +20 1 once ended
+    +24 its imports, a list of two-cell records: next, descriptor, in slot order
+    +28 +32 +36 where the list, code and data ended   +40 its name's entry
+  The current module's root is the live one at $70058; the descriptor of the
+  current module is at $70078. Finding a word: the current tree, then the
+  current module's imports, then the module it was started in, with its
+  imports, and so on out to the system. Module 0, the HAL spellings, comes
+  with step 4 of the modules order.
+  END-MODULE rebuilds the tree from the exported entries only, oldest first:
+  everything else is released. export marks the newest definition, flag 16.
+  UNLOAD name takes back the newest module: its name, code and data, only if
+  nothing was made after it. The log keeps it all: it is the record. )
+hal0: rewind   ([ a -- ]) Tu ;hal0
+:0 rot     ([ a b c -- b c a ]) >r swap r> swap ;0
+:0 md-cur  ([ -- a ]) $70078 ;0
+:0 md-chere ([ -- a ]) sysvars 4 + @ ;0
+( stop a search: the entry found, or 0 at the end )
+:0 md-ret  ([ x en -- en ]) swap drop ;0
+( through a list of import records until one has the key )
+:0 md-il   ([ rec en -- en ]) over 0 = over 0 = 0 = or 0 = U0 md-ret
+   drop dup @ swap 4 + @ 4 + @ cb-look J0 md-il ;0
+:0 md-imps ([ rec -- en ]) 0 md-il ;0
+( a suspended or ended module: its tree, then its imports )
+:0 md-mi   ([ m en -- en ]) drop 24 + @ md-imps ;0
+:0 md-mod  ([ m -- en ]) dup 4 + @ cb-look dup U0 md-mi swap drop ;0
+( outwards through the modules each was started in )
+:0 md-up   ([ m en -- en ]) over 0 = over 0 = 0 = or 0 = U0 md-ret
+   drop dup @ swap md-mod J0 md-up ;0
+:0 md-f2   ([ en -- en ]) drop md-cur @ 24 + @ md-imps md-cur @ @ swap md-up ;0
+:0 md-find ([ -- en ]) cb-tok $70058 @ cb-look dup U0 md-f2 ;0
+( a new descriptor's cells )
+:0 md-new  ([ -- d ]) 44 allot dup 44 0 fill-cells ;0
+:0 export  ([ -- ]) latest @ 8 + dup @ 16 or swap ! ;0
+( the module's entries, oldest first, the exported ones into the tree: from
+  the newest entry down to, not including, the list's mark )
+:0 md-x0   ([ en mark -- ]) drop drop ;0
+:0 md-xi   ([ en -- ]) dup 8 + @ 16 and U0 cb-z cb-ins ;0
+:0 md-ex   ([ en mark -- ]) over over = 0 = U0 md-x0 over >r >r @ r> md-ex r> md-xi ;0
+:0 MODULE  ([ -- ]) md-chere latest @ dp @ md-new
+   dup 12 + rot swap !  dup 16 + rot swap !  dup 8 + rot swap !
+   dup const,  latest @ over 40 + !
+   md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur ! ;0
+:0 END-MODULE ([ -- ]) 0 $70058 !  latest @ md-cur @ 16 + @ md-ex
+   md-cur @ >r  $70058 @ r@ 4 + !  1 r@ 20 + !
+   latest @ r@ 28 + !  md-chere r@ 32 + !  dp @ r@ 36 + !
+   r> @ dup md-cur !  4 + @ $70058 ! ;0
+( IMPORT name: its descriptor, as the next slot of the current module )
+:0 md-last ([ a -- a ]) dup @ U0 noop @ J0 md-last ;0
+:0 IMPORT  ([ -- ]) ' execute 8 allot dup >r 4 + !  0 r@ !  md-cur @ 24 + md-last r> swap ! ;0
+( UNLOAD name: only the newest thing, and only an ended module started here )
+:0 md-ok   ([ d -- f ]) dup 20 + @  over @ md-cur @ = and  over 28 + @ latest @ = and
+   over 32 + @ md-chere = and  swap 36 + @ dp @ = and ;0
+:0 UNLOAD  ([ -- ]) ' execute dup md-ok U0 h-bad
+   dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp ! ;0
+( the system is the first module; from here on, finding a word searches the modules )
+md-new md-cur !
+' md-find $70048 !
