@@ -65,3 +65,7 @@ It never parses ranges, numbers, tags or rule kinds. That is the checker's job, 
 2. Word tokens and long names in tr.hal and the model, with HAL source unchanged.
 3. Module 0 names and aliases; prims.fs as aliases.
 4. Declarations and span replay; forthright.fs rewritten from `:0` to `:`; halforth.hal removed. Logs compared at each step.
+
+## 6. Step 3 deferred (2026-12-23)
+
+Splitting halforth.hal into a raw-HAL prelude and a rest written in its own word syntax turns out to move almost nothing. To read `:0` words at all, the prelude already needs the tokenizer, the list, entries, numbers, declarations, the `:0` compiler and the `hal0:` replay (the operations only become words through prims.fs, which is itself `hal0:`). That is nearly all of HALforth. What's left after the switch is the publishing lines. The split becomes worthwhile once module 0's names exist: with the HAL spellings in the dictionary as words, the prelude no longer needs `hal0:` or prims.fs to have operations, and everything past the tokenizer, list and `:0` could move after the switch. So step 3 goes with the module 0 names step.
