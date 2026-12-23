@@ -1,6 +1,6 @@
 # Merging HALforth into tr.hal (study, 2026-12-22)
 
-Status: study. Decided so far: HALforth's dictionary becomes a plain linked list (the slower first compile of Forthright is accepted); after Forthright is compiled, dictionaries are crit-bit trees, one per module. Modules use import-local slots and export numbers, 12 bits of slot and 20 of number.
+Status: study. Decided 2026-12-22: numbers in the merged translator follow Forthright's rules only (§4.1, 4.2); vocabulary entries are a name plus a row (see design-decisions). Also decided: HALforth's dictionary becomes a plain linked list (the slower first compile of Forthright is accepted); after Forthright is compiled, dictionaries are crit-bit trees, one per module. Modules use import-local slots and export numbers, 12 bits of slot and 20 of number.
 
 ## 1. What each layer does today
 
