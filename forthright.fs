@@ -751,3 +751,39 @@ hal0-inline: Nc  ([ a b -- carry sum ]) Nc ;hal0 export  58 2 2 0 0 0 row
 hal0-inline: Tu  ([ a -- ]) Tu ;hal0 export  59 1 0 0 0 64 row
 END-MODULE
 
+
+( ---- the reader kit, stage C of the one-run checker, 2026-12-23 ----
+  The pieces every reader shares, each taking what it reads explicitly: a
+  context block, a span of text, a tree to search. The interpreter, the
+  declaration reader and the formula reader become loops over these.
+  A context block, 4 cells:  +0 where reading is  +4 the end of the span
+  +8 the current token  +12 its length. Blanks are space, tab, newline and
+  return, as everywhere. Numbers: a sign, then $ for hex or # for decimal,
+  else decimal; hex digits are 0-9 a-f. rd-number gives the value, the sign
+  0 none 1 + 2 -, and a status 0 good, 1 not a number, 2 more than 32 bits,
+  the same as the declaration table's. rd-find looks the token up in the tree
+  with the given root, through the crit-bit key cells $7006c and $70070,
+  which are scratch: one reader at a time for now. )
+MODULE reader
+: rd-blank? ([ c -- f ]) dup 32 = over 9 = or over 10 = or swap 13 = or ; export
+: rd-span   ([ a n ctx:cell -- ]) >r over + r@ 4 + ! r> ! ; export
+: rd-left   ([ ctx:cell -- n ]) dup 4 + @ swap @ - ;
+: rd-skip   ([ ctx:cell -- ]) dup rd-left FOR ([ ctx:cell -- ctx ]) dup @ c@ rd-blank? WHILE dup @ 1 + over ! NEXT drop ;
+: rd-word   ([ ctx:cell -- ]) dup rd-left FOR ([ ctx:cell -- ctx ]) dup @ c@ rd-blank? 0 = WHILE dup @ 1 + over ! NEXT drop ;
+( the next token: 1 with its place and length in the block, 0 at the end )
+: rd-token  ([ ctx:cell -- f ]) dup rd-skip  dup @ over 8 + !  dup rd-word  dup @ over 8 + @ - over 12 + !
+   12 + @ 0 = 0 = ; export
+: rd-tok    ([ ctx:cell -- a n ]) dup 8 + @ swap 12 + @ ; export
+: rd-digit  ([ c -- d ]) dup 48 - dup 10 u< IF swap drop ELSE drop 97 - dup 6 u< IF 10 + ELSE drop 99 THEN THEN ;
+0 VARIABLE rn-v   0 VARIABLE rn-base   0 VARIABLE rn-bad   0 VARIABLE rn-over   0 VARIABLE rn-sign
+: rn-acc    ([ d -- ]) dup rn-base @ u< IF rn-v @ rn-base @ um* swap IF 1 rn-over ! THEN
+   um+ swap IF 1 rn-over ! THEN rn-v ! ELSE drop 1 rn-bad ! THEN ;
+: rn-skip   ([ a n -- a n ]) 1 - swap 1 + swap ;
+: rn-sign?  ([ a n -- a n ]) dup IF over c@ 43 = IF rn-skip 1 rn-sign ! ELSE over c@ 45 = IF rn-skip 2 rn-sign ! THEN THEN THEN ;
+: rn-base?  ([ a n -- a n ]) dup IF over c@ 36 = IF rn-skip 16 rn-base ! ELSE over c@ 35 = IF rn-skip THEN THEN THEN ;
+: rd-number ([ a n -- v sign st ]) 0 rn-v !  0 rn-bad !  0 rn-over !  10 rn-base !  0 rn-sign !
+   rn-sign? rn-base?  dup 0 = IF 1 rn-bad ! THEN
+   FOR ([ a -- a ]) dup c@ rd-digit rn-acc 1 + NEXT drop
+   rn-v @ rn-sign @  rn-bad @ IF 1 ELSE rn-over @ IF 2 ELSE 0 THEN THEN ; export
+: rd-find   ([ ctx:cell root -- en ]) >r dup 8 + @ $7006c ! 12 + @ $70070 ! r> cb-look ; export
+END-MODULE

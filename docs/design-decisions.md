@@ -930,3 +930,10 @@ Today the Python model plays the seed and the HAL translator.
 
 - `op-rows`, 64 rows of 32 bytes indexed by opcode; `row` after each HAL entry fills one: the naming entry, data taken and given, return taken and given, effect bits 1 reads memory, 2 writes memory, 4 reads A, 8 writes A, 16 input, 32 output, 64 translator, 128 control transfer (X), 256 stack switch (Sx), 512 reads the return stack in place (Sr, Sp). Cells +24 and +28 wait for the range function (stage E) and the formula operator (stage F).
 - test_ops.py: each row names its primitive; on 1,800 model runs the data and return counts, the cells left untouched below, and the memory, A, input and output effects all match what the model actually did; every operation with inputs underflows with one fewer. A deliberately corrupted row is caught.
+
+## 2026-12-23: Stage C, first part: the reader kit
+
+- Module `reader`, the first library written as a module: a context block (+0 position, +4 end, +8 token, +12 length); `rd-span ( a n ctx -- )`, `rd-token ( ctx -- f )`, `rd-tok ( ctx -- a n )`, `rd-number ( a n -- v sign st )` with the declaration table's rules and status codes, `rd-find ( ctx root -- en )` in a given tree, `rd-blank?`. Loops are FOR loops bounded by what's left of the span, so they end by construction.
+- rd-find uses the crit-bit key cells as scratch, so one reader runs at a time for now.
+- test_reader.py: 407 tokens on random texts and 324 numbers agree with decl_table.py, including the error kinds; lookups search exactly the tree given; the kit's words pass Laws 1-4, except rd-find, which waits on a termination witness for cb-look's loop.
+- Next in C: the declaration vocabulary (name-plus-row keywords) and moving decl.fs onto the kit, cross-checked against decl_table.py as now. The formula reader moves to stage F, since it builds the run's nodes.
