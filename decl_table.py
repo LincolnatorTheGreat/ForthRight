@@ -65,7 +65,9 @@ MAY_END = 8
 A_RULE = 9      # A:rule  -- the rule on the A register; its argument is a rule
 # tags: keyword -> (key, takes a number)
 TAGS = {'where': (10, True), 'rec': (1, True), 'dec': (2, True), 'forever': (3, False), 'a:keep': (4, False),
-        'part': (5, False), 'may-end': (8, False)}
+        'part': (5, False), 'may-end': (8, False),
+        # what the log records about modules (2026-12-23); program-wide, no effect on the laws yet
+        'module': (11, False), 'end-module': (12, False), 'export': (13, False), 'unload': (14, False)}
 
 
 class DeclError(Exception):

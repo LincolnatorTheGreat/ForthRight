@@ -136,8 +136,8 @@ CTEXT range$ range   CTEXT cell$ cell
 : rng-find  ([ a n -- e ]) fn ! fa ! 0 fe ! dt-rng @ dup 4 + swap @ rf-loop fe @ ;
 
 ( keywords: 44 bytes each: key, takes a number, length, 32 bytes of text.
-  KEYWORD adds one, so a new law's tag is one line. Keys are 1..31 )
-0 444 BUFFER: kw-tab
+  KEYWORD adds one, so a new law's tag is one line. Keys are 1..31. Room for 12 )
+0 532 BUFFER: kw-tab
 : kw-match? ([ e:cell -- f ]) dup 12 + swap 8 + @ fa @ fn @ str= ;
 : kf-step   ([ e:cell -- ]) dup kw-match? fe @ 0 = and IF fe ! ELSE drop THEN ;
 : kf-loop   ([ e:cell k -- ]) FOR ([ x1:cell -- y1 ]) dup kf-step 44 + NEXT drop ;
@@ -146,6 +146,8 @@ CTEXT range$ range   CTEXT cell$ cell
    word tok dup 32 u< 0 = IF drop 32 THEN dup r@ 8 + ! r> 12 + swap cmove  1 kw-tab +! ;
 1 1 KEYWORD rec   2 1 KEYWORD dec   3 0 KEYWORD forever   4 0 KEYWORD a:keep   5 0 KEYWORD part
 8 0 KEYWORD may-end   10 1 KEYWORD where
+( what the log records about modules: program-wide, no effect on the laws yet )
+11 0 KEYWORD module   12 0 KEYWORD end-module   13 0 KEYWORD export   14 0 KEYWORD unload
 
 ( ---- one rule, and one stack item ---- )
 0 VARIABLE sr ([ cell ])   0 VARIABLE ir ([ cell ])

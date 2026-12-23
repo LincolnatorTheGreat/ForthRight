@@ -919,3 +919,9 @@ Today the Python model plays the seed and the HAL translator.
 - Stages A-G as planned. Exact arithmetic and tags (D) come before the run (F), so range functions are written once, for plain intervals.
 - A Python converter turns version 2 logs into version 1 during the transition, so the old Forth checkers keep running until the run replaces them.
 - A producer in Forth is a later step, but soon: it would speed up testing a great deal.
+
+## 2026-12-23: Modules in the log as declarations (supersedes per-module numbering in the log)
+
+- Log definition numbers stay global and append-only. Identity across runs is the content hash (references hashed as callees' hashes), so per-module numbers and (slot, number) references in the log are not needed; the import slots stay as a dictionary matter. The 12/20 split no longer applies to the log.
+- MODULE, END-MODULE, export and UNLOAD write program-wide declarations through `Tw`: `module`, `end-module`, `export` (right after the definition it marks; none for an inline-only word, which has no definition), `unload`. decl.fs and decl_table.py accept the four keywords (keys 11-14), with no effect on the laws yet. The converter is not needed.
+- Later, the run can compute module interface hashes from the marks and check that references crossing a module boundary go to exports or out to an enclosing module, which makes ForthRight's visibility rules a checked property.

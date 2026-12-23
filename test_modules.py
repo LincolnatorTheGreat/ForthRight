@@ -68,5 +68,11 @@ refused('5 6 L&', 'L&')
 ok('MODULE m1 IMPORT HAL : an ([ a b -- c ]) L& ; export : lt ([ a b -- f ]) < ; export END-MODULE '
    'IMPORT m1 12 10 an -1 1 lt -1 1 <', [8, 0, 1])
 ok('MODULE m1 IMPORT HAL : sv ([ -- a ]) T$ ; export END-MODULE IMPORT m1 sv', [0x100])     # T$ in a raw body
+# the log records modules as program-wide declarations, which the reference declaration table reads
+import decl_table as _dt
+h = forth_on(B, 'MODULE m1 : ex1 ([ -- n ]) 3 ; export : in1 ([ -- ]) ; END-MODULE UNLOAD m1')
+pw = [text.split() for at, owner, off, text in _dt.notes(_dt.log_cells(h)) if owner is None]
+assert pw[-4:] == [['module'], ['export'], ['end-module'], ['unload']], pw[-4:]
+_dt.Table(_dt.log_cells(h))
 print('modules: exports through imports only, internals released, imports not passed on, nesting, '
-      'helpers inside modules, REEXPORT, shadowing, module 0 (HAL), UNLOAD of the newest only, its space used again')
+      'helpers inside modules, REEXPORT, shadowing, module 0 (HAL), UNLOAD of the newest only, its space used again; the log records them')

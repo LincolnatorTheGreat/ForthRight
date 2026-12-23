@@ -19,7 +19,7 @@ The Python checkers (stack_check, depth_check, term_check, range_check) and witn
 
 Each stage is tested on its own, and the old checkers keep running until the last stage.
 
-**A. The log, version 2.** References become (import slot, number), 12 and 20 bits: a definition inside its own module is slot 0x000 plus its number in that module, and module 0's operations keep their opcodes. New items mark a module's start and end and its import slots, so a reader can resolve every reference from the log alone. For the transition, a Python converter turns a version 2 log back into version 1, so the old Forth checkers keep running in the tests unchanged; the Python oracles move to version 2 directly.
+**A. Modules in the log (revised and built 2026-12-23).** Definition numbers stay global and append-only: inside a run a number is only an address, and identity across runs is the content hash, where a reference is hashed as the callee's hash. What the log lacked was module structure, and that goes in as program-wide declarations through the existing `Tw`: `module` at MODULE, `end-module` at END-MODULE, `export` right after the definition it marks, `unload` at UNLOAD. Both declaration readers know the four keywords. No new opcode, no slots in the log, no converter. Later, the run can use the marks to compute module interface hashes, and to check that every reference crossing a module boundary goes to an export or out to an enclosing module.
 
 **B. The operation table, as module 0's rows.** One row per opcode, in Forthright, by a defining word: stack effect on both stacks, precondition, memory and A effect, range function, identities, formula operator, cost. Cross-checked against hal_model.py, exhaustively for small cases. The same rows are what each port's emitter proof reads.
 
@@ -37,4 +37,4 @@ Each stage is tested on its own, and the old checkers keep running until the las
 
 1. **The producer.** Inference lives in witness.py, in Python. It is untrusted, so it isn't in the trust chain, but a controller rebuilding and checking without Python would need a producer in Forth. Is a Forth producer part of this plan, or a later step once the verifier works?
 2. **Order of D.** Exact arithmetic and tags change the language. Doing them before the run means the run is written once, for plain intervals. The alternative, the run first with today's ranges, gets the old checkers replaced sooner but writes the range functions twice.
-3. **The converter.** It keeps the old checkers alive through the transition at the cost of a little throwaway code. The alternative is switching everything at once, with no Forth checker in between.
+3. **The converter.** No longer needed: stage A changed no log format.

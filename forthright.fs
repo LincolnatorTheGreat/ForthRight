@@ -597,6 +597,15 @@ HAL: 1- ([ n -- n ]) 1 - ;HAL
   UNLOAD name takes back the newest module: its name, code and data, only if
   nothing was made after it. The log keeps it all: it is the record. )
 hal0: rewind   ([ a -- ]) Tu ;hal0
+( what the log records about modules, as program-wide declarations written
+  with Tw, decided 2026-12-23: module at MODULE, end-module at END-MODULE,
+  export right after the definition it marks, unload at UNLOAD. The log's
+  definition numbers stay global; a module is the stretch between its marks.
+  Texts at $70640 $70650 $70660 $70670 )
+32 $70640 c!  109 $70641 c!  111 $70642 c!  100 $70643 c!  117 $70644 c!  108 $70645 c!  101 $70646 c!  32 $70647 c!
+32 $70650 c!  101 $70651 c!  110 $70652 c!  100 $70653 c!  45 $70654 c!  109 $70655 c!  111 $70656 c!  100 $70657 c!  117 $70658 c!  108 $70659 c!  101 $7065a c!  32 $7065b c!
+32 $70660 c!  101 $70661 c!  120 $70662 c!  112 $70663 c!  111 $70664 c!  114 $70665 c!  116 $70666 c!  32 $70667 c!
+32 $70670 c!  117 $70671 c!  110 $70672 c!  108 $70673 c!  111 $70674 c!  97 $70675 c!  100 $70676 c!  32 $70677 c!
 :0 md-rot  ([ a b c -- b c a ]) >r swap r> swap ;0
 :0 md-cur  ([ -- a ]) $70078 ;0
 :0 md-chere ([ -- a ]) sysvars 4 + @ ;0
@@ -624,7 +633,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-find ([ -- en ]) cb-tok $70058 @ cb-look dup U0 md-f2 ;0
 ( a new descriptor's cells )
 :0 md-new  ([ -- d ]) 44 allot dup 44 0 fill-cells ;0
-:0 export  ([ -- ]) latest @ 8 + dup @ 16 or swap ! ;0
+:0 export  ([ -- ]) latest @ 8 + dup @ 16 or swap !  latest @ 4 + @ U0 noop  $70660 8 decl, ;0
 ( the module's entries, oldest first, the exported ones into the tree: from
   the newest entry down to, not including, the list's mark )
 :0 md-x0   ([ en mark -- ]) drop drop ;0
@@ -633,11 +642,11 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 MODULE  ([ -- ]) md-chere latest @ dp @ md-new
    dup 12 + md-rot swap !  dup 16 + md-rot swap !  dup 8 + md-rot swap !
    dup const,  latest @ over 40 + !
-   md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur ! ;0
+   md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur !  $70640 8 decl, ;0
 :0 END-MODULE ([ -- ]) 0 $70058 !  latest @ md-cur @ 16 + @ md-ex
    md-cur @ >r  $70058 @ r@ 4 + !  1 r@ 20 + !
    latest @ r@ 28 + !  md-chere r@ 32 + !  dp @ r@ 36 + !
-   r> @ dup md-cur !  4 + @ $70058 ! ;0
+   r> @ dup md-cur !  4 + @ $70058 !  $70650 12 decl, ;0
 ( IMPORT name: its descriptor, as the next slot of the current module.
   REEXPORT name: the same, and its exports are passed on to whoever imports
   this module, as if they were this module's own )
@@ -649,7 +658,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-ok   ([ d -- f ]) dup 20 + @  over @ md-cur @ = and  over 28 + @ latest @ = and
    over 32 + @ md-chere = and  swap 36 + @ dp @ = and ;0
 :0 UNLOAD  ([ -- ]) ' execute dup md-ok U0 h-bad
-   dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp ! ;0
+   dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp !  $70670 8 decl, ;0
 ( the system is the first module; from here on, finding a word searches the modules )
 md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
 ' md-find $70048 !
