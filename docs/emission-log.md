@@ -24,7 +24,7 @@ Every cell is 32 bits. The top 4 bits are the kind, and the low 28 bits are the 
 
 | Kind | Payload | Meaning |
 |---|---|---|
-| `1` DEF | def number (bits 0–19) and the name's first character (bits 20–27; 0 = unnamed `Td` word) | starts a definition record |
+| `1` DEF | def number (bits 0–27) | starts a definition record. Since 2026-12-23 the log carries no names: a definition is its number, and names live only in the dictionary |
 | `2` NOTE | byte count n, followed by ⌈n/4⌉ cells of text | a declaration, copied verbatim and not parsed. Right after a DEF, it belongs to that word: `([ … ])` after `:c`, or `W` after `D`. **Outside any definition** (after an END, before the next DEF), it's **program-wide**: a top-level `([ … ])`, or `W` with no definition open. Plain `( … )` comments are never logged. |
 | `3` OP | **opcode number** (`OPCODES` in `hal_model.py`) | one simple operation. It's the opcode, not the character, so characters can be reassigned freely. |
 | `4` LIT | (unused); the **next cell** is the full 32-bit value | a literal |
@@ -33,7 +33,7 @@ Every cell is 32 bits. The top 4 bits are the kind, and the low 28 bits are the 
 | `7` TJZ | target def number | conditional tail-jump (`U`) |
 | `8` END | | `;` |
 | `9` ADDR | target def number | `'c`: the *address* of a word, recorded by def number |
-| `A` NAME2 | a character | the **second character of a two-character name**, right after its DEF. Names are display-only: hashes leave them out, and checkers can skip this cell. |
+| `A` | — | retired 2026-12-23 (was NAME2, a name's second character) |
 
 **References are recorded by definition number, never by name or address.** That one choice is what makes the log easy for checkers:
 - **Scopes (`B … E`) and shadowed names disappear.** A checker never needs the name table.

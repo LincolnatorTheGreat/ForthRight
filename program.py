@@ -19,7 +19,7 @@ def decls_of(prog):
     own declarations and the program-wide ones."""
     return [w['comment'] for w in prog if w.get('comment')] + list(getattr(prog, 'decls', ()))
 from hal_model import (hx, lit, SIMPLE, OPCODES, LOG_LO, SYSVARS, LOG_DEF, LOG_NOTE, LOG_OP, LOG_LIT,
-                       LOG_CALL, LOG_TJ, LOG_TJZ, LOG_END, LOG_ADDR, LOG_NAME2, CODEBASE)
+                       LOG_CALL, LOG_TJ, LOG_TJZ, LOG_END, LOG_ADDR, CODEBASE)
 
 
 def label(w):
@@ -43,7 +43,10 @@ def rd(h, a): return int.from_bytes(h.mem[a:a + 4], 'little')
 
 
 def from_log(h):
-    """Words read back from the emission log in data memory (keys = def numbers)."""
+    """Words read back from the emission log in data memory (keys = def numbers).
+    The log has no names (2026-12-23); a word's name, if any, comes from the
+    translator's dictionary, which the model keeps as h.defs."""
+    names = [d['name'] for d in getattr(h, 'defs', ())]
     end = rd(h, SYSVARS + 8)
     prog, a, w = Program(), LOG_LO, None
     prog.decls = []
@@ -51,8 +54,8 @@ def from_log(h):
         c = rd(h, a); a += 4
         kind, pay = c & 0xF0000000, c & 0x0FFFFFFF
         if kind == LOG_DEF:
-            n, ch = pay & 0xFFFFF, pay >> 20
-            w = {'key': n, 'num': n, 'name': chr(ch) if ch else None, 'comment': None, 'ops': []}
+            n = pay
+            w = {'key': n, 'num': n, 'name': names[n] if n < len(names) else None, 'comment': None, 'ops': []}
             prog.append(w)
         elif kind == LOG_NOTE:
             b = b''.join(rd(h, a + 4 * i).to_bytes(4, 'little') for i in range((pay + 3) // 4))
@@ -66,7 +69,6 @@ def from_log(h):
         elif kind == LOG_TJ: w['ops'].append(('tj', pay))
         elif kind == LOG_TJZ: w['ops'].append(('tjz', pay))
         elif kind == LOG_END: w['ops'].append(('ret',)); w = None
-        elif kind == LOG_NAME2: w['name'] += chr(pay & 0xFF)
         else: raise ValueError('bad log cell %#x at %#x' % (c, a - 4))
     return prog
 

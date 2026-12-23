@@ -318,9 +318,7 @@ class HAL:
         c = self.read_name(c)
         a = self.begin_def()
         self.table[c] = a                     # bound now, so Jc / Uc can loop
-        self.defs[-1]['name'] = c
-        self.st32(self.loghere - 4, LOG_DEF | ord(c[0]) << 20 | (len(self.defs) - 1))
-        if len(c) > 1: self.log_cell(LOG_NAME2 | ord(c[1]))   # a two-character name
+        self.defs[-1]['name'] = c             # names stay in the dictionary: the log has numbers only
         j = self.ip                                  # peek: a declaration right after :c
         while j < len(self.inp) and self.inp[j] in WS: j += 1
         if self.inp.startswith('([', j):
@@ -664,7 +662,6 @@ assert set(OPCODES) - RETIRED == set(SIMPLE.values())
 LOG_DEF, LOG_NOTE, LOG_OP, LOG_LIT = 0x10000000, 0x20000000, 0x30000000, 0x40000000
 LOG_CALL, LOG_TJ, LOG_TJZ, LOG_END, LOG_ADDR = 0x50000000, 0x60000000, 0x70000000, 0x80000000, 0x90000000
 LOG_REF = {'call': LOG_CALL, 'tj': LOG_TJ, 'tjz': LOG_TJZ}
-LOG_NAME2 = 0xA0000000            # the second character of a two-character name
 
 KERNEL_CHARS = {k for k in SIMPLE if len(k) == 1} | op_prefixes() | set(TRANSLATION) | set(':(')
 
