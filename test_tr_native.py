@@ -12,13 +12,18 @@ OK = ['', '$00000005 $00000007 +', ':aa ([ a -- b ]) $00000001 + ; $00000002 aa'
       '#0L #1N N*', ':aa ([ n -- n ]) " Uaa $00000001 - Jaa ;', ':aa $00000001 ; :bb aa ; :aa $00000002 ; bb aa', ':B $00000003 ; :E B B + ; E', ':aa { " } _ ;', '([ range xx 0..5 ]) :aa ;', ':ab [ $00000001 Tl ] ;',
       'Td $00000005 Tl $0000003K Th X', '$0000000J $00000001 L<',
       ":aa ; :bb [ 'aa $00000003 Tr ] ;", ':aa Sn Sx Lr C? ;', ':bb #01 Sp ; :cc #09 { bb } _ ; cc',
-      '^:aa ([ a -- b ]) $00000001 + #05 % _ ; $00000002 aa', '^ ^ :aa ; :bb ; aa bb', "^:aa ; :bb [ 'aa $00000000 Tr $00000003 Tl ] ; bb"]
+      '^:aa ([ a -- b ]) $00000001 + #05 % _ ; $00000002 aa', '^ ^ :aa ; :bb ; aa bb', "^:aa ; :bb [ 'aa $00000000 Tr $00000003 Tl ] ; bb",
+      # the lookup cell: a program's own routine, given the name's first character
+      ":aa #07 ; :lk ([ c -- a ]) _ 'aa ; 'lk $00000110 ! bb",
+      # Tu: code given back and reused
+      ':aa #05 ; T$ #04 + @ :bb #06 ; Tu :cc #07 ; cc aa']
 ERR = [':aa', ':aa ; :bb [ Td _ ] ;', 'B :aa ;', ':aa ( x ) ([ a ]) ;', ';', ':aa : ;', ':aa [ ; ] ;', 'Sq', '}', ':aa } ;', 'zz', 'a',
        '$0000001', '$0000001x', '#9x', '#9', ':aa :bb', ':( ;', ':aa ([ x ) ;', ':aa { ;', ':aa Jzq ;', '[', ']',
        'E', ':aa { Jaa ;', ':aa ^ ;', ':^ ;', ':aa [ $0000005N Th ] ;', '$00000001 Tl', ':aa [ $0000003J Th ] ;', ':aa [ Sr ] ;', 'Sr', ':a', 'aa ;',
        ':aa ; :bb [ $00000061 Th $00000061 Th ] ;', ':aa ; :bb [ $00000042 Th ] ;',
        # a bind routine that reads none of the name leaves its second character behind: error 13 both ways
-       ":bd ([ c a -- ]) _ _ ; 'bd $00000114 ! :qq #05 ;"]   # Th names: refused, they go through Tr
+       ":bd ([ c a -- ]) _ _ ; 'bd $00000114 ! :qq #05 ;",
+       ':aa [ T$ #04 + @ Tu ] ;', '$OOOOOOOO Tu']                  # Tu: error 40 both ways
 
 for t in OK + ERR:
     r = T.compare(t)

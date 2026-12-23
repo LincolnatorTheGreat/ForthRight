@@ -169,3 +169,5 @@ $00000009 $0000J0ML !
 $00000009 $0000J0N0 !
 ( opcodes 57 and 58: um* and um+ with the low cell on top; 11 and 12 above are retired: 9 )
 $00001022 $0000J0N4 !  $00001022 $0000J0N8 !
+( opcode 59: Tu, giving back code space, is refused here for now: 9 )
+$00000009 $0000J0NL !

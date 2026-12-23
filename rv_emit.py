@@ -104,7 +104,7 @@ EMIT = {
 
 # Not on a target in step 1: X is refused by the laws; the translator operations
 # (T prefix) and code addresses belong to the on-target translator (step 3).
-UNSUPPORTED = {'defn', 'complit', 'compref', 'compchar', 'note', 'comma'}
+UNSUPPORTED = {'defn', 'complit', 'compref', 'compchar', 'note', 'comma', 'rewind'}
 
 RUNTIME = '''
 rt_emit:                    # ( c -- )

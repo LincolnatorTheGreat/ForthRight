@@ -889,3 +889,9 @@ Today the Python model plays the seed and the HAL translator.
 - A module is written `MODULE name … END-MODULE`; a file is just text containing one.
 - Exports are explicit: a name is visible outside its module only if marked `export`. Core libraries export generously, so other modules reuse their words instead of duplicating code.
 - Order: (1) a module is an arena with a descriptor (starts and tops, its own crit-bit root, definition counter, import table, export list), and unloading the newest is stores; (2) the search order from the import list, slot 0 always module 0; (3) freeze keeps exports and releases internals; (4) module 0 is the HAL spellings as entries, opcode = number, prims.fs as aliases, then merge step 3; (5) last, the log switches to per-module numbering, since every checker keys on global numbers.
+
+## 2026-12-23: Tu built; what a module sees
+
+- `Tu ( a -- )`, opcode 59, gives back main code space from `a` (option a of the three). Only outside every definition, `a` between the start of main code and CHERE, error 40. The log and the definition counter are never rewound. In the model, tr.hal and the seed; the checkers refuse it for now, like `Sp`.
+- The structural entries' opcode cells moved to 240-245, apart from the operations' numbers they used to overlap.
+- A new module imports module 0 and the module it was started inside automatically, plus anything named with `IMPORT name`; libraries can depend on libraries. A module's name is a word in the module that defines it, giving its descriptor.

@@ -31,7 +31,7 @@ from hal_model import NAME2CHAR
 # the return stack, X and the compiler's translator access, which are generated apart
 SIMPLE = [NAME2CHAR[o] for o in NAME2CHAR
           if o not in ('tor', 'fromr', 'rfetch', 'exec', 'defn', 'complit', 'compref', 'compchar', 'note',
-                       'xchg', 'rpick')]
+                       'xchg', 'rpick', 'rewind')]
 # names: a lowercase prefix with any printable second character, or one character
 NAMES = ['gg', 'h!', 'i2', 'j#', 'k(', 'l)', 'm;', 'n:', 'o<', 'p@', 'qq', 'rZ', 's-', 't.',
          'u%', 'v"', 'w~', 'xx', 'y?', 'z/', '2', 'H', 'K', '&']

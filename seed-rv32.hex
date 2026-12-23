@@ -699,6 +699,8 @@ ffc18193  # addi x3, x3, -4
 000ca920  # Tl complit
 @801ca1c8
 000ca938  # Tr compref
+@801ca1d4
+000cabc4  # Tu rewind
 @801ca1dc
 000ca968  # Tw note
 
@@ -711,12 +713,12 @@ ffc18193  # addi x3, x3, -4
 80000484  # routine: fill a branch ( t a -- f )
 800004f0  # routine: stop ( code -- )
 8000052c  # routine: read a character ( -- c )
-000cabc4  # the entry for lit
-000cabf0  # the entry for call
-000cac08  # the entry for tj
-000cac28  # the entry for tjz
-000cac58  # the entry for ret
-000cac7c  # the entry for entry
+000cabdc  # the entry for lit
+000cac08  # the entry for call
+000cac20  # the entry for tj
+000cac40  # the entry for tjz
+000cac70  # the entry for ret
+000cac94  # the entry for entry
 
 # the entries: opcode, kind (0 plain, 2 a call), the call's target, word count, words,
 # then the inline form: its word count (0 none: the same words), its words
@@ -1271,8 +1273,15 @@ ffc18193  # inline: addi x3, x3, -4
 00450233  # inline: add x4, x10, x4
 00a235b3  # inline: sltu x11, x4, x10
 00b1a023  # inline: sw x11, 0(x3)
-@801cabc4  # lit
-00000038  # opcode
+@801cabc4  # rewind
+0000003b  # opcode
+00000002  # kind
+00000000  # target
+00000001  # words
+000000ef  # jal x1, 0
+00000000  # inline: words
+@801cabdc  # lit
+000000f0  # opcode
 00000000  # kind
 00000000  # target
 00000002  # words
@@ -1283,15 +1292,15 @@ ffc18193  # inline: addi x3, x3, -4
 0041a023  # inline: sw x4, 0(x3)
 00000237  # inline: lui x4, 0
 00020213  # inline: addi x4, x4, 0
-@801cabf0  # call
-0000003a  # opcode
+@801cac08  # call
+000000f1  # opcode
 00000000  # kind
 00000000  # target
 00000001  # words
 000000ef  # jal x1, 0
 00000000  # inline: words
-@801cac08  # tj
-0000003b  # opcode
+@801cac20  # tj
+000000f2  # opcode
 00000000  # kind
 00000000  # target
 00000003  # words
@@ -1299,8 +1308,8 @@ ffc18193  # inline: addi x3, x3, -4
 00410113  # addi x2, x2, 4
 0000006f  # jal x0, 0
 00000000  # inline: words
-@801cac28  # tjz
-0000003c  # opcode
+@801cac40  # tjz
+000000f3  # opcode
 00000000  # kind
 00000000  # target
 00000007  # words
@@ -1312,8 +1321,8 @@ ffc18193  # inline: addi x3, x3, -4
 00410113  # addi x2, x2, 4
 0000006f  # jal x0, 0
 00000000  # inline: words
-@801cac58  # ret
-0000003d  # opcode
+@801cac70  # ret
+000000f4  # opcode
 00000002  # kind
 800003dc  # target
 00000001  # words
@@ -1322,8 +1331,8 @@ ffc18193  # inline: addi x3, x3, -4
 00012083  # inline: lw x1, 0(x2)
 00410113  # inline: addi x2, x2, 4
 00008067  # inline: jalr x0, 0(x1)
-@801cac7c  # entry
-0000003e  # opcode
+@801cac94  # entry
+000000f5  # opcode
 00000000  # kind
 00000000  # target
 00000002  # words

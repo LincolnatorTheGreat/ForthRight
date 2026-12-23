@@ -194,3 +194,13 @@ for w in from_log(run(':bb ([ -- x ]) #01 Sp ;')):
     try: stack_check.check([w]); raise AssertionError('Stack effects must refuse Sp for now')
     except Exception as e: assert 'unknown op' in str(e) or 'rpick' in str(e), e
 print('Sp tests passed')
+
+# Tu ( a -- ): main code from a on given back, for unloading the newest module (2026-12-23)
+ok(':aa #05 ; T$ #04 + @ :bb #06 ; Tu :cc #07 ; cc', [7])        # bb's code given back, cc reuses it
+bad(':aa [ T$ #04 + @ Tu ] ;', SpecViolation)                      # never with a definition open
+bad('$OOOOOOOO Tu', SpecViolation)                                 # past the end of the code
+bad('#00 Tu', SpecViolation)                                       # before the start of main code
+import hal_model as _hm
+h = _hm.HAL(":aa #05 ; T$ #04 + @ :bb #06 ; Tu :cc #07 ;"); h.translate_all()
+assert h.addr2def.get(max(h.entries)) is not None and len(h.entries) == 2, 'bb is gone, cc took its place'
+print('Tu tests passed')

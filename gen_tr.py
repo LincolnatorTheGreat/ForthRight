@@ -14,8 +14,10 @@ def hx(v): return '$%x' % (v & 0xFFFFFFFF)
 
 
 # Operations the translator does itself: the template is a call, its target set by ti
-CALLED = ['key', 'emitc', 'comma', 'sysvars', 'defn', 'complit', 'compref', 'compchar', 'note']
-EXTRA = [(56, 'lit'), (58, 'call'), (59, 'tj'), (60, 'tjz'), (61, 'ret'), (62, 'entry')]
+CALLED = ['key', 'emitc', 'comma', 'sysvars', 'defn', 'complit', 'compref', 'compchar', 'note', 'rewind']
+# The structural entries' opcode cells: numbers at the top, apart from the operations'
+# (they once overlapped opcodes 56-59; the cell isn't read for them)
+EXTRA = [(240, 'lit'), (241, 'call'), (242, 'tj'), (243, 'tjz'), (244, 'ret'), (245, 'entry')]
 
 
 # Subroutine threading (2026-12-22, D9): every simple operation is a routine in the

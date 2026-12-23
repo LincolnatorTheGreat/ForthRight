@@ -48,7 +48,7 @@ CODES = [
     (r'needs an existing word', 20), (r'\[ outside definition or nested', 21),
     (r'\] without \[', 22), (r'emission log full', 24),
     (r'W inside a source definition', 30), (r'W must come right after D', 31),
-    (r'with no definition open', 32), (r'Z kind must be', 33), (r'cannot compile', 35),
+    (r'with no definition open', 32), (r'Z kind must be', 33), (r'cannot compile', 35), (r'Tu with a definition open|Tu outside the code', 40),
     (r'\^ only outside a definition', 39),
 ]
 

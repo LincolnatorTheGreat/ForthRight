@@ -565,6 +565,17 @@ class HAL:
         self.st32(dh, n); self.st32(SYSVARS, dh + 4)
     def x_sysvars(self):
         self.st32(SYSVARS + 4, self.here('main') & M32); self.push(SYSVARS)
+    def x_rewind(self):                  # Tu ( a -- ) main code space back to a (2026-12-23)
+        """For unloading the newest module: code from a on is given back. Only
+        outside every definition, and a must lie between the start of main code
+        and where it now ends. The log keeps everything: it is the record."""
+        a = self.pop()
+        if self.defining or self.rtdef: raise SpecViolation('Tu with a definition open')
+        if not (CODEBASE <= a <= self.here('main')): raise SpecViolation('Tu outside the code: %#x' % a)
+        del self.code[a - CODEBASE:]
+        self.entries = {e for e in self.entries if e < a}
+        self.addr2def = {e: n for e, n in self.addr2def.items() if e < a}
+
     def x_note(self):                    # W ( addr len -- ) a declaration
         """Right after D: the new definition's declaration. With no definition
         open: a program-wide declaration."""
@@ -647,7 +658,7 @@ SIMPLE = {
     # I input and output
     'Ik': 'key', 'Ie': 'emitc',
     # T the translator, for the Forth compiler
-    'Td': 'defn', 'Tl': 'complit', 'Tr': 'compref', 'Th': 'compchar', 'Tw': 'note',
+    'Td': 'defn', 'Tl': 'complit', 'Tr': 'compref', 'Th': 'compchar', 'Tw': 'note', 'Tu': 'rewind',
     'T,': 'comma', 'T$': 'sysvars',
 }
 
@@ -675,7 +686,7 @@ OPCODES = ['dup', 'drop', 'swap', 'over', 'nip', 'tor', 'fromr', 'rfetch',
            'compchar', 'note',
            'depth', 'umdivmod', 'rotl', 'rotr', 'clz', 'wfetch', 'wstore', 'cfetcha', 'cstorea',
            'fetchat', 'storeat', 'adda', 'xchg',
-           'rpick', 'umul', 'uadd']
+           'rpick', 'umul', 'uadd', 'rewind']
 OPCODE = {n: i for i, n in enumerate(OPCODES)}
 # Retired operations keep their numbers, which are never reused. Sd, Nd and Lz
 # left the instruction set on 2026-12-19: clz and um/mod are Forthright words

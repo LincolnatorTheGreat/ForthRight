@@ -222,6 +222,7 @@ A is the address register: a pointer kept out of the data stack, for walking a b
 | `Tw` | addr len -- | **declaration**, the run-time form of `([ … ])`. Right after `Td`, before any code, it's that definition's declaration. With no definition open, it's a program-wide declaration. |
 | `T,` | n -- | data comma |
 | `T$` | -- addr | SYSVARS address |
+| `Tu` | a -- | give back main code space from `a` on, for unloading the newest module (2026-12-23): only outside every definition, and `a` between where main code started and CHERE (error 40). The log isn't rewound: it is the record. Opcode 59. The checkers refuse it for now |
 
 `Tl`, `Tr` and `Th` need an open definition: either a `Td … ;` built at run time, or a source definition being worked on from inside `[ ]`. The same `{ }` balance rule applies to run-time definitions.
 

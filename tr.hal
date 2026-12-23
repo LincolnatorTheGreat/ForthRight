@@ -48,7 +48,7 @@
     32 Tl Tr Th with no definition open   33 Tr kind above 3   34 { } unbalanced
     at a compiled jump   35 Th can't compile that   30 Tw inside a source
     definition   31 Tw not right after Td   38 a branch out of reach
-    39 ^ inside a definition )
+    39 ^ inside a definition   40 Tu with a definition open, or outside the code )
 
 :vv ([ off -- a ]) $000L0000 + ;
 
@@ -260,6 +260,9 @@
 :rc ([ n -- ]) $00000100 @ ! $00000100 @ $00000004 + $00000100 ! ;
 :rs ([ -- a ]) $00000008 vv @ $00000104 ! $00000100 ;
 :rk ([ -- c ]) Jgi ;
+( Tu: main code from a on is given back, for unloading the newest module;
+  only outside every definition, and between where main code started and its end )
+:ru ([ a -- ]) $00000014 vv @ $00000018 vv @ L| $00000028 ee " $00000008 vv @ % < O $00000078 vv @ < L| $00000028 ee $00000008 vv ! ;
 
 ( -- the character tables -- )
 :hs ([ a c -- ]) % $00000002 L| % $00000002 L< $000L8000 + ! ;
@@ -275,7 +278,7 @@
    $00000000 $00000030 vv ! $OOOOOOOO $00000034 vv ! $00000000 $00000044 vv ! $OOOOOOOO $00000048 vv !
    zm $0000004L vv !  $00001000 $00000100 ! $00000000 $00000104 ! $00080000 $00000108 ! $00000000 $0000010L !  $000L0400 $00001K00 nz
    'h0 $00000024 hs 'h1 $00000023 hs 'h2 $0000003K hs 'h3 $00000027 hs 'h4 $0000004J hs 'h5 $00000055 hs 'h6 $0000005K hs 'h7 $0000005M hs 'hn $0000005N hs
-   'rk $00000049 $0000006K ts 'rc $00000054 $0000002L ts 'rs $00000054 $00000024 ts 'rd $00000054 $00000064 ts 'rl $00000054 $0000006L ts 'rr $00000054 $00000072 ts 'rh $00000054 $00000068 ts 'rw $00000054 $00000077 ts ;
+   'rk $00000049 $0000006K ts 'rc $00000054 $0000002L ts 'rs $00000054 $00000024 ts 'rd $00000054 $00000064 ts 'rl $00000054 $0000006L ts 'rr $00000054 $00000072 ts 'rh $00000054 $00000068 ts 'rw $00000054 $00000077 ts 'ru $00000054 $00000075 ts ;
 :en ([ c -- ]) _ $00000014 vv @ $00000018 vv @ L| $00000001 ee ;
 :tl ([ -- ]) gi " $OOOOOOOO = $00000000 = Uen tr Jtl ;
 ( translate the whole input; main code from machine address base )
