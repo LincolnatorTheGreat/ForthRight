@@ -858,3 +858,15 @@ Today the Python model plays the seed and the HAL translator.
 - Decided: the merged translator accepts only Forthright's number rules (bare decimal, `$` standard hex, `#` decimal for one byte); 0-9/J-O digits stay inside the seed, which reads only tr.hal.
 - Built: HALforth's dictionary is a plain linked list (find walks it newest first; unlink and relink are one store each). The 3 cells before each entry are kept spare so data addresses don't move. Measured in the model: building ForthRight plus decl.fs went from 11.2 million to 57.2 million steps, about 5 times, because ForthRight's own compiler also finds words through it until modules bring crit-bit trees. test_dictionary.py now checks the list.
 - Working rule (2026-12-22): the user runs the Python test suites on the workstation; Claude runs at most a single targeted test, and otherwise hands over the commands.
+
+## 2026-12-22: The `pure` tag approved; exhaustive CASE a proposal (functional-study.md)
+
+- `pure` in a declaration: no stores outside the word's own stack cells, no I/O, no `Sx`, and only pure callees; checked in one pass over the log from module 0's rows and callees' tags. Approved. Details to settle when built: whether it also forbids reading memory stored after start-up, and its place in the declaration grammar.
+- Exhaustive `CASE` over tags: a proposal. The analysis of what to take from functional languages, and what not to, is in functional-study.md.
+
+## 2026-12-22: The crit-bit tree built over HALforth's list
+
+- HALforth keeps only the list, plus four cells it calls through: find, after a new entry, unlink, relink, starting as the list's own.
+- ForthRight's first section (cb-* in forthright.fs) is the crit-bit tree in Forth. `cb-build` inserts every entry already listed, oldest first, using the 3 cells before each entry as its node, then stores the tree's words in the four cells. Root at $70058.
+- Only the words before it (prims and ForthRight's first lines) are found by walking the list. Measured in the model: ForthRight plus decl.fs takes 13.0 million steps, against 11.2 million with the old tree in HAL and 57.2 million with the list alone.
+- test_dictionary.py again checks that the tree is exactly the crit-bit tree of the listed names, after unlinking, after a failed definition and with shadowing.

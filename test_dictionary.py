@@ -1,12 +1,40 @@
-"""The dictionary in HALforth, a plain linked list since 2026-12-22: newest
-first, so a name defined again shadows the old one; unlinking takes the newest
-entry off, relinking puts one back. ForthRight's helpers must be gone after
-use, a failed definition taken out, and shadowing undone by unlinking."""
+"""The crit-bit dictionary, built by ForthRight's first section over HALforth's
+plain list (2026-12-22): the tree in memory must be
+exactly the crit-bit tree of the names on its list, node for node. A crit-bit
+tree's shape depends only on its set of names, so a Python reference built
+from the list must match whatever order the words arrived in, and after
+helpers are unlinked, whatever was taken out."""
 import os as _os, sys as _sys
 _HERE = _os.path.dirname(_os.path.abspath(__file__)); _sys.path.insert(0, _HERE)
 from forth_harness import forth_on, signed
 
 B = open(_HERE + '/forthright.fs').read()
+ROOT = 0x70058   # ForthRight's tree, built by cb-build over HALforth's list
+
+
+def bit(name, p):
+    i = p >> 3
+    c = name[i] if i < len(name) else 0
+    return c >> (7 - (p & 7)) & 1
+
+
+def reference(names):
+    """The crit-bit tree of a set of names: (bit, child0, child1), or a name."""
+    names = sorted(set(names))
+    if len(names) == 1: return names[0]
+    longest = max(len(n) for n in names) * 8
+    p = next(p for p in range(longest) if len({bit(n, p) for n in names}) > 1)
+    return (p, reference([n for n in names if not bit(n, p)]), reference([n for n in names if bit(n, p)]))
+
+
+def from_memory(h, link, depth=0):
+    assert depth < 4096, 'a cycle in the tree'
+    if link & 1:
+        en = link & ~1
+        n = h.ld32(en + 0x14)
+        return bytes(h.mem[en + 0x18:en + 0x18 + n])
+    p, c0, c1 = h.ld32(link), h.ld32(link + 4), h.ld32(link + 8)
+    return (p, from_memory(h, c0, depth + 1), from_memory(h, c1, depth + 1))
 
 
 def listed(h):
@@ -17,10 +45,24 @@ def listed(h):
     return out
 
 
+def leaves(t):
+    return [t] if isinstance(t, bytes) else leaves(t[1]) + leaves(t[2])
+
+
+def leaf_entries(h, link):
+    if link & 1: return {link & ~1}
+    return leaf_entries(h, h.ld32(link + 4)) | leaf_entries(h, h.ld32(link + 8))
+
+
 def check(h, what):
-    """Every name on the list is found as its newest entry, by ForthRight's own find."""
     lst = listed(h)
-    assert len({en for _, en in lst}) == len(lst), (what, 'an entry is on the list twice: a cycle')
+    newest = {}
+    for name, en in lst: newest.setdefault(name, en)          # newest first: shadowing
+    names = list(newest)
+    tree = from_memory(h, h.ld32(ROOT))
+    assert sorted(leaves(tree)) == sorted(names), (what, 'tree and list hold different names')
+    assert tree == reference(names), (what, 'the tree is not the crit-bit tree of its names')
+    assert leaf_entries(h, h.ld32(ROOT)) == set(newest.values()), (what, 'a leaf is not the newest entry of its name')
     return len(lst)
 
 
@@ -41,6 +83,5 @@ check(h, 'after an error')
 h = forth_on(B, 'HLPR: sh ([ -- n ]) 1 ;HLPR  : sh ([ -- n ]) 2 ;  sh')
 assert signed(h)[-1:] == [2]
 check(h, 'shadowing')
-# the list finds the newest of a shadowed name: decl.fs and ForthRight run unchanged above
-print('dictionary: the HALforth list holds %d and %d words with no cycle; helpers are unlinked, '
-      'a failed definition is taken out, and shadowing works' % (n1, n2))
+print('dictionary: ForthRight\'s crit-bit tree, built over HALforth\'s list, is the reference tree of its names (%d and %d words), '
+      'also after helpers are unlinked and after a failed definition' % (n1, n2))

@@ -27,9 +27,11 @@
   Dictionary entry, 4-byte cells:
     0 link to older entry   4 code address   8 flags: 1 immediate, 2 inline
     c raw HAL address   10 raw HAL length   14 name length   18 name bytes
-  and 3 spare cells just before it. The dictionary is the list alone, newest
-  first, decided 2026-12-22: finding a word walks it, so the first compile of
-  ForthRight is slower. Crit-bit trees come with modules, after ForthRight. )
+  and 3 cells just before it, spare here: HALforth's dictionary is the list
+  alone, newest first, decided 2026-12-22. ForthRight's first section builds a
+  crit-bit tree from the list, using those 3 cells as each entry's node, and
+  puts its own words into the 4 cells at 48 .. 54, so only the words before
+  it are found by walking the list. )
 
 :vv ([ off -- a ]) $00070000 + ;
 :zz ([ a b -- ]) _ _ ;
@@ -65,7 +67,11 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
   newest first, so a name defined again shadows the old one )
 :fz ([ en -- en ]) ;
 :fl ([ en -- en ]) " Ufz " ee $00000000 = Ufz @ Jfl ;
-:ff ([ -- en ]) $00000004 vv @ Jfl ;
+:fk ([ -- en ]) $00000004 vv @ Jfl ;
+( find, unlink, relink, and what happens after a new entry go through four
+  cells, so ForthRight can put a crit-bit tree in once it has compiled one:
+  48 find  4c after a new entry  50 unlink  54 relink. They start as the list's )
+:ff ([ -- en ]) $00000048 vv @ X ;
 
 ( value of a digit character, or 99 if it is not one )
 :dd ([ c -- n ]) " $00000030 - " $0000000J < { $00000063 } C?  O $00000061 - " $00000006 < { $0000000J + % } C?
@@ -92,12 +98,16 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
   cells, where the crit-bit node used to be, then the entry, on the list )
 :kk ([ flags -- ]) $00000001 $0000000L vv @ $00000004 + !  $0000000L vv @ $0000000L + $0000000L vv !  $00000004 vv @ $0000000L vv @ !  $0000000L vv @ $00000008 + !  $00000000 $0000000L vv @ $00000004 + !  $00000000 $0000000L vv @ $0000000L + !
    $00000000 $0000000L vv @ $00000010 + !  $00000008 vv @ $0000000L vv @ $00000014 + !  $00070100 $0000000L vv @ $00000018 + $00000008 vv @ yy
-   $0000000L vv @ $00000004 vv !  $0000000L vv @ $00000018 + $00000008 vv @ + $00000003 + $00000003 L~ L& $0000000L vv ! ;
+   $0000000L vv @ $00000004 vv !  $0000000L vv @ $00000018 + $00000008 vv @ + $00000003 + $00000003 L~ L& $0000000L vv !  $0000004L vv @ X ;
 
 ( unlink and relink, for ForthRight: take the newest entry off the list, or
   put an entry back on top of it )
-:qk ([ -- ]) $00000004 vv @ @ $00000004 vv ! ;
-:ql ([ en -- ]) " $00000004 vv @ % ! $00000004 vv ! ;
+:qu ([ -- ]) $00000004 vv @ @ $00000004 vv ! ;
+:qr ([ en -- ]) " $00000004 vv @ % ! $00000004 vv ! ;
+:qk ([ -- ]) $00000050 vv @ X ;
+:ql ([ en -- ]) $00000054 vv @ X ;
+( the four cells start as the list's own; ForthRight replaces them )
+'fk $00000048 vv !  'qq $0000004L vv !  'qu $00000050 vv !  'qr $00000054 vv !
 
 ( read a name and make its entry; a name already in use is an error )
 :hh ([ flags -- ]) V Jkk ;

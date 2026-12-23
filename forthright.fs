@@ -55,6 +55,86 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 :0 U0    ([ -- ]) ' 2 ref, ;0 immediate
 :0 noop  ([ -- ]) ;0
 
+( ---- the crit-bit dictionary, built first: HALforth keeps a plain list ----
+  Each entry has 3 cells just before it, its node: -12 the bit it tests,
+  -8 the child for 0, -4 the child for 1. A child link with its low bit set is
+  a leaf, an entry; otherwise it is a node. Bit p of a name is bit 7 - p mod 8
+  of byte p / 8, most significant first, and bytes past the end are 0. The
+  tree's shape depends only on which names are in it, so taking the newest
+  entry out leaves exactly the tree from before it arrived. A name defined
+  again shadows the old entry: the new one takes the leaf and keeps the old one
+  at -12, with 0 at -8 to say so. Walks are by a key, a name at $7006c with
+  its length at $70070: the token for find, an entry's own name for insert.
+  $70058 root  $70060 the new node's bit  $70064 a link's address
+  $70068 the leaf nearest the key.
+  cb-build, at the end, puts every entry already listed into the tree, oldest
+  first, then stores the tree's find, insert, unlink and relink in HALforth's
+  four cells. Everything after it is found by one walk down the tree. )
+:0 cb-key!  ([ en -- ]) dup 24 + $7006c ! 20 + @ $70070 ! ;0
+:0 cb-tok   ([ -- ]) $70100 $7006c ! $70008 @ $70070 ! ;0
+( byte i of the key, 0 past its end; bit p of the key )
+:0 cb-byte  ([ i -- c ]) dup $7006c @ + c@ swap $70070 @ u< 0 swap select ;0
+:0 cb-bit   ([ p -- d ]) dup 3 rshift cb-byte swap 7 and 7 swap - rshift 1 and ;0
+( the child link a node's bit selects for the key, from the node's address )
+:0 cb-kid   ([ node -- a ]) dup @ cb-bit 4 * + 4 + ;0
+( from a link, follow the key's bits down to a leaf )
+:0 cb-down  ([ r -- r ]) dup 1 and 1 xor U0 noop  cb-kid @ J0 cb-down ;0
+( n bytes at two addresses equal )
+:0 cb-t3    ([ a b n -- f ]) drop drop drop 1 ;0
+:0 cb-f3    ([ a b n -- f ]) drop drop drop 0 ;0
+:0 cb-mem=  ([ a b n -- f ]) dup U0 cb-t3 >r over c@ over c@ = r> swap U0 cb-f3
+   1 - >r 1 + swap 1 + swap r> J0 cb-mem= ;0
+( does the key equal this entry's name )
+:0 cb-no    ([ en -- f ]) drop 0 ;0
+:0 cb-same  ([ en -- f ]) dup 20 + @ $70070 @ = U0 cb-no 24 + $7006c @ $70070 @ cb-mem= ;0
+( find the token: the entry, or 0. One walk down, one comparison at the leaf )
+:0 cb-find  ([ -- en ]) cb-tok $70058 @ dup U0 noop cb-down 1 invert and dup cb-same 0 swap select ;0
+( the leading zero bits of a byte that isn't 0 )
+:0 cb-clz   ([ x -- z ]) 0 swap dup 16 u< 4 * dup >r lshift swap r> + swap
+   dup 64 u< 2 * dup >r lshift swap r> + swap 128 u< + ;0
+( byte i of the nearest leaf's name, 0 past its end )
+:0 cb-nb    ([ i -- c ]) dup $70068 @ 24 + + c@ swap $70068 @ 20 + @ u< 0 swap select ;0
+( the first byte index where the key and the nearest leaf's name differ )
+:0 cb-diff  ([ i -- i ]) dup cb-byte over cb-nb = >r dup $70070 @ u< over $70068 @ 20 + @ u< or r> and
+   U0 noop 1 + J0 cb-diff ;0
+( from a link, the link where a node testing bit $70060 belongs: the first
+  that holds a leaf or a node testing a later bit )
+:0 cb-place ([ a -- a ]) dup @ dup 1 and 0 = swap 1 invert and @ $70060 @ u< and U0 noop
+   @ cb-kid J0 cb-place ;0
+( from a link, the link that holds the key's leaf )
+:0 cb-lslot ([ a -- a ]) dup @ 1 and 1 xor U0 noop @ cb-kid J0 cb-lslot ;0
+( insert an entry: the first one is the root; a name already in the tree is
+  shadowed; otherwise a new node goes in at the first bit where the names differ )
+:0 cb-first ([ en -- ]) 1 or $70058 ! ;0
+:0 cb-shad  ([ en -- ]) >r $70058 cb-lslot dup @ 1 invert and r@ 12 - !  0 r@ 8 - !  r> 1 or swap ! ;0
+:0 cb-sh2   ([ en i x -- ]) drop drop cb-shad ;0
+:0 cb-ins   ([ en -- ]) dup cb-key! $70058 @ U0 cb-first
+   $70058 @ cb-down 1 invert and $70068 !
+   0 cb-diff dup cb-byte over cb-nb xor dup U0 cb-sh2
+   cb-clz swap 3 lshift + $70060 !
+   $70060 @ over 12 - !
+   $70058 cb-place $70064 !
+   dup 1 or over 8 - $70060 @ cb-bit 4 * + !
+   $70064 @ @ over 8 - $70060 @ cb-bit 1 xor 4 * + !
+   12 - $70064 @ ! ;0
+:0 cb-new   ([ -- ]) $70004 @ cb-ins ;0
+( unlink the newest entry: off the list, and out of the tree. Its own node is
+  its leaf's parent; the leaf's sibling takes the node's place )
+:0 cb-pop   ([ -- ]) $70004 @ @ $70004 ! ;0
+:0 cb-unsh  ([ en -- ]) $70058 cb-lslot swap 12 - @ 1 or swap ! cb-pop ;0
+:0 cb-empty ([ en -- ]) drop 0 $70058 ! cb-pop ;0
+:0 cb-par   ([ a -- a ]) dup @ cb-kid @ 1 and 1 xor U0 noop @ cb-kid J0 cb-par ;0
+:0 cb-sib   ([ a -- ]) dup @ dup @ cb-bit 1 xor 4 * + 4 + @ swap ! ;0
+:0 cb-unlink ([ -- ]) $70004 @ dup cb-key! dup 8 - @ U0 cb-unsh $70058 @ 1 and 1 xor U0 cb-empty
+   drop $70058 cb-par cb-sib cb-pop ;0
+:0 cb-relink ([ en -- ]) dup $70004 @ swap ! dup $70004 ! cb-ins ;0
+( every entry on the list into the tree, oldest first, then the four cells )
+:0 cb-z     ([ x -- ]) drop ;0
+:0 cb-all   ([ en -- ]) dup U0 cb-z dup >r @ cb-all r> cb-ins ;0
+:0 cb-build ([ -- ]) 0 $70058 ! $70004 @ cb-all
+   ['] cb-find $70048 !  ['] cb-new $7004c !  ['] cb-unlink $70050 !  ['] cb-relink $70054 ! ;0
+cb-build
+
 ( ---- the control words: immediate, flag 8, kind in the entry's spare cell ---- )
 9 header IF       2 latest @ 12 + !
 9 header ELSE     3 latest @ 12 + !
