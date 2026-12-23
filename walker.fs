@@ -36,6 +36,7 @@
               44 the declaration table is malformed
               45 the program needs more room than the walker has
               46 a fetch a memory rule may cover: memory rules, not yet
+              48 + - or * may wrap in its reading, with wk-exact set: stage D
             Law 3, as law3.fs:  4 dec N, but input N doesn't get smaller on
               every pass   5 a loop or recursion with no witness   7 recursion
               with no witness in a may-end or forever word   9 rec N below 33
@@ -58,12 +59,16 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 0 VARIABLE wk-this   0 VARIABLE wk-mode   0 VARIABLE wk-nrem   0 VARIABLE wk-dead   0 VARIABLE wk-curop
 0 VARIABLE wk-tn   0 VARIABLE wk-gen   0 VARIABLE wk-fresh   0 VARIABLE wk-sp   0 VARIABLE wk-rsp
 0 VARIABLE wk-trn   0 VARIABLE wk-A   0 VARIABLE wk-keep   0 VARIABLE wk-rec ([ cell ])
+( exact arithmetic, stage D: + - * must fit their reading. Off until every
+  source has moved over; z-sg is the reading of the next node made, 1 signed )
+0 VARIABLE wk-exact   0 VARIABLE z-sg
 
 : wk-bad   ([ code -- ]) wk-err @ IF drop ELSE wk-err ! wk-this @ wk-errw ! THEN  1 wk-dead ! ;
 : wk-live  ([ -- f ]) wk-dead @ wk-err @ or 0 = ;
 
-( ---- nodes ---- )
-: nd       ([ i -- a ]) 24 * wk-nodes @ + ;
+( ---- nodes: tag a b, the range lo hi tz, and the reading, 1 for signed ---- )
+: nd       ([ i -- a ]) 32 * wk-nodes @ + ;
+: nd-sg    ([ i -- f ]) nd 24 + @ ;
 : nd-tag   ([ i -- t ]) nd @ ;
 : nd-a     ([ i -- x ]) nd 4 + @ ;
 : nd-b     ([ i -- x ]) nd 8 + @ ;
@@ -107,18 +112,19 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 : hk-find  ([ -- ]) -1 wk-res !  q-t @ q-a @ q-b @ h3 wk-ps !  wk-hmask @ 1 + FOR hk-step WHILE NEXT ;
 ( a new node from q-t q-a q-b, with Z as its range )
 : nd-new   ([ -- i ]) wk-tn @ wk-maxn @ u< IF
-      wk-tn @ nd >r  q-t @ r@ !  q-a @ r@ 4 + !  q-b @ r> 8 + !  z-get wk-tn @ nd-init
+      wk-tn @ nd >r  q-t @ r@ !  q-a @ r@ 4 + !  q-b @ r@ 8 + !  z-sg @ r> 24 + !  0 z-sg !  z-get wk-tn @ nd-init
       wk-gen @ 12 lshift wk-tn @ or  wk-ps @ hslot !  wk-tn @  1 wk-tn +!
    ELSE 40 wk-bad 64 THEN ;
 ( a hit: its range is met with Z, the range recomputed now, through the trail )
 : nd-fresh ([ i -- i ]) dup nd>x  z-get y-set  ar-meet
    ar-empty @ IF 1 wk-dead ! ELSE
       az-lo @ ax-lo @ = az-hi @ ax-hi @ = and az-tz @ ax-tz @ = and 0 = IF dup >r z-get r> nd-set THEN THEN ;
-: intern   ([ t a b -- i ]) q-b ! q-a ! q-t !  hk-find  wk-res @ -1 = IF nd-new ELSE wk-res @ nd-fresh THEN ;
+: intern   ([ t a b -- i ]) q-b ! q-a ! q-t !  hk-find  wk-res @ -1 = IF nd-new ELSE wk-res @ nd-fresh THEN  0 z-sg ! ;
 ( a constant; and an unknown value with Z's range, never shared )
 : nd-const ([ v -- i ]) dup ar-k  0 swap 0 intern ;
 : nd-opq   ([ -- i ]) wk-tn @ wk-maxn @ u< IF
-      2 wk-tn @ nd !  wk-fresh @ wk-tn @ nd 4 + !  1 wk-fresh +!  z-get wk-tn @ nd-init  wk-tn @  1 wk-tn +!
+      2 wk-tn @ nd !  wk-fresh @ wk-tn @ nd 4 + !  1 wk-fresh +!  z-sg @ wk-tn @ nd 24 + !  0 z-sg !
+      z-get wk-tn @ nd-init  wk-tn @  1 wk-tn +!
    ELSE 40 wk-bad 64 THEN ;
 : nd-any   ([ -- i ]) 0 ar-any nd-opq ;
 
@@ -173,8 +179,15 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
      45 OF ar-rotl ENDOF  46 OF ar-rotr ENDOF
      0 ar-any
    ENDCASE ;
+: arith?   ([ -- f ]) o-op @ dup 8 = over 9 = or swap 10 = or ;
+( + - *: the reading is signed if either operand is; with wk-exact, the true result must fit it )
+: ex-arith ([ -- ]) o-a @ nd-sg o-b @ nd-sg or  dup z-sg !
+   wk-exact @ IF o-op @ swap ar-fits? 0 = IF 48 wk-bad THEN ELSE drop THEN ;
+( the range: a signed product that fits comes from its corners; the rest from arcs.fs )
+: s-mul?   ([ -- f ]) o-op @ 10 = z-sg @ and  10 1 ar-fits? and ;
+: op-range ([ -- ]) s-mul? IF ar-smul ELSE arc-op THEN ;
 : op2      ([ a b op -- i ]) o-op ! o-b ! o-a !  ident? IF ELSE drop
-   o-a @ nd>x  o-b @ nd>y  arc-op  o-op @ 16 + o-a @ o-b @ intern THEN ;
+   o-a @ nd>x  o-b @ nd>y  arith? IF ex-arith op-range ELSE arc-op THEN  o-op @ 16 + o-a @ o-b @ intern THEN ;
 : shift-ok ([ i -- ]) nd-uhi 32 u< 0 = IF 30 wk-bad THEN ;
 : wk-bin   ([ -- ]) pop pop swap
    wk-curop @ dup 18 = over 19 = or swap 20 = or IF dup shift-ok THEN  wk-curop @ op2 push ;
@@ -261,7 +274,9 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
 ( ---- the declaration table: rules on items, the A rule, tags ---- )
 0 VARIABLE r-r ([ cell ])   0 VARIABLE r-p
 : rule@    ([ a:cell -- lo hi tz ]) >r r@ @ r@ 4 + @ r> 8 + @ ;
-: item-a   ([ k -- a ]) 12 * r-r @ + 12 + ;
+: item-a   ([ k -- a ]) 16 * r-r @ + 12 + ;
+( an item's reading, from its tag cell: s32, tag 2, is signed )
+: item-sg  ([ a:cell -- f ]) 12 + @ 2 = ;
 ( the rule on input p of word t, 0 the top; and on output j )
 : in-rule  ([ t p -- a f ]) r-p ! record r-r !  r-r @ IF r-r @ @ -1 = IF 0 0 ELSE
    r-p @ r-r @ @ u< IF r-r @ @ 1 - r-p @ - item-a 1 ELSE 0 0 THEN THEN ELSE 0 0 THEN ;
@@ -276,7 +291,7 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
 0 VARIABLE fm-seen
 : f-item   ([ a:cell -- ]) 8 + @ -1 = IF 1 fm-seen ! THEN ;
 : any-fm?  ([ t -- f ]) 0 fm-seen !  record dup IF dup @ -1 = IF drop ELSE
-   dup @ over 4 + @ + FOR ([ x1:cell -- y1 ]) dup r@ 1 - 12 * + 12 + f-item NEXT drop THEN ELSE drop THEN fm-seen @ ;
+   dup @ over 4 + @ + FOR ([ x1:cell -- y1 ]) dup r@ 1 - 16 * + 12 + f-item NEXT drop THEN ELSE drop THEN fm-seen @ ;
 
 ( 24 cells a word: 4 outputs, A's range, A kept; then Law 3: class, measure,
   rule, its c, rec N, what callers must respect, finishes )
@@ -329,14 +344,16 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
 : into     ([ t code -- ]) in-e ! in-t !  in-t @ n-in dup 64 u< 0 = IF drop 64 THEN
    dup FOR dup r@ - into1 NEXT drop  into-a  in-t @ needs-chk ;
 
-( ---- after-t: word t's inputs are replaced by its summary's outputs ---- )
-: out-j    ([ t j -- ]) 12 * swap sum + rule@ z-set nd-opq push ;
+( ---- after-t: word t's inputs are replaced by its summary's outputs, read
+  as signed where t declares the output s32 ---- )
+: out-sg   ([ t j -- ]) out-rule IF item-sg z-sg ! ELSE drop THEN ;
+: out-j    ([ t j -- ]) over over out-sg  12 * swap sum + rule@ z-set nd-opq push ;
 : after-o  ([ t -- ]) dup n-in FOR pop drop NEXT
    dup n-out FOR dup r@ 1 - out-j NEXT
    dup sum 60 + @ IF drop ELSE sum 48 + rule@ z-set nd-opq wk-A ! THEN ;
 : after-t    ([ t -- ]) dup div? IF drop 1 wk-dead ! ELSE after-o THEN ;
 ( a call to itself: its contract's outputs, or anything; A is unknown after-t )
-: self-j   ([ j -- ]) wk-this @ swap out-rule IF rule@ z-set ELSE drop 0 ar-any THEN nd-opq push ;
+: self-j   ([ j -- ]) wk-this @ swap out-rule IF dup item-sg z-sg ! rule@ z-set ELSE drop 0 ar-any THEN nd-opq push ;
 : after-self ([ -- ]) wk-this @ div? IF 1 wk-dead ! ELSE
    wk-this @ n-in FOR pop drop NEXT  wk-this @ n-out FOR r@ 1 - self-j NEXT
    0 ar-any nd-opq wk-A ! THEN ;
@@ -417,9 +434,10 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
 
 ( ---- a word starts, and ends ---- )
 ( its inputs: nodes 0..63, each with its input rule or any value; A, node 64 )
-: in-node  ([ p -- ]) dup >r  1 r@ nd !  r@ r@ nd 4 + !  0 r@ nd 8 + !
+: in-sg    ([ p -- f ]) wk-this @ swap in-rule IF item-sg ELSE drop 0 THEN ;
+: in-node  ([ p -- ]) dup >r  1 r@ nd !  r@ r@ nd 4 + !  0 r@ nd 8 + !  r@ in-sg r@ nd 24 + !
    wk-this @ r@ in-rule IF rule@ ELSE drop 0 -1 0 THEN r> nd-init drop ;
-: a-node   ([ -- ]) 3 64 nd !  0 64 nd 4 + !  0 64 nd 8 + !
+: a-node   ([ -- ]) 3 64 nd !  0 64 nd 4 + !  0 64 nd 8 + !  0 64 nd 24 + !
    wk-this @ a-rule IF rule@ ELSE drop 0 -1 0 THEN 64 nd-init ;
 : wk-checks ([ -- ]) wk-this @ 5 has-tag IF 42 wk-bad THEN
    wk-this @ 10 has-tag wk-this @ 11 has-tag or wk-this @ any-fm? or IF 39 wk-bad THEN
@@ -519,7 +537,7 @@ $57500 CONSTANT ex-acc   0 VARIABLE wk-nex   0 VARIABLE wk-kA   0 VARIABLE ex-t
 : hash-size ([ -- ]) 256 wk-hsize !  24 wk-hshift !
    20 FOR wk-hsize @ wk-maxn @ 2 * u< WHILE wk-hsize @ 2 * wk-hsize !  -1 wk-hshift +! NEXT ;
 : wk-layout ([ -- ]) sz-scan  sz-max @ 65 + 16 + wk-maxn !  hash-size  wk-hsize @ 1 - wk-hmask !
-   wk-sum ndef @ 96 * +  dup wk-nodes !  wk-maxn @ 24 * +  dup wk-hash !  wk-hsize @ 4 * +  dup wk-tr !
+   wk-sum ndef @ 96 * +  dup wk-nodes !  wk-maxn @ 32 * +  dup wk-hash !  wk-hsize @ 4 * +  dup wk-tr !
    dup wk-top u< IF wk-top swap - 3 rshift wk-maxt ! ELSE drop 0 wk-maxt ! THEN
    wk-maxt @ 256 u< IF 45 wk-bad THEN
    wk-hash @ wk-hsize @ FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop ;

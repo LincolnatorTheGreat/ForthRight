@@ -71,6 +71,8 @@ def checker_hash():
     h = hashlib.sha256()
     for f in CHECKER_FILES:
         h.update(f.encode() + b'\0' + open(_HERE + '/' + f, 'rb').read())
+    import range_check
+    h.update(b'exact' if range_check.EXACT else b'wrapping')   # stage D's switch changes Law 4
     return h.digest()
 
 
@@ -202,8 +204,9 @@ def from_json(j):
 
 # ---- incremental checking ------------------------------------------------------
 def _v(t):
-    from range_check import V
-    return V(t[0], t[1], t[2])
+    """A summary value: lo hi tz, and its signed interval when it has one."""
+    from range_check import V, SV
+    return SV(t[3], t[4], t[2]) if len(t) > 3 else V(t[0], t[1], t[2])
 
 
 def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4):
@@ -270,7 +273,8 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
             r = {'checked': one['checked']}
             if key in c.sums:
                 s_ = c.sums[key]
-                r.update(outs=[(v.lo, v.hi, v.tz) for v in s_['outs']], A=(s_['A'].lo, s_['A'].hi, s_['A'].tz),
+                r.update(outs=[(v.lo, v.hi, v.tz) + (tuple(v.s) if v.s is not None else ()) for v in s_['outs']],
+                         A=(s_['A'].lo, s_['A'].hi, s_['A'].tz),
                          keepsA=s_['keepsA'])
             r['obligations'] = sorted(c.obl_by.get(key, ()))
             # A word rests on the memory declarations if Law 4 used them in its own

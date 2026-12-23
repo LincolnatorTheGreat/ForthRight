@@ -242,7 +242,7 @@ class Checker:
         for w in prog:                     # contracts: the rules on the stack items
             con, r = {}, tab.words.get(w['key'])
             if r is not None and r[0] is not None:
-                n_in, n_out, items = r[0], r[1], r[2]
+                n_in, n_out, items = r[0], r[1], [it[:3] for it in r[2]]
                 texts = item_texts(w['comment'])
                 for k, it in enumerate(items):
                     if it == ANY_ARC: continue                  # a plain name: any value

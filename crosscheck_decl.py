@@ -57,8 +57,16 @@ def item(r):
     if k < .1: return r.choice(['f:', 'y:', '']) + fml(r)
     if k < .35: return r.choice(['a', 'b', 'x', 'n', 'cell', 'y2'])
     if k < .7: return r.choice(['a', 'n', 'p']) + ':' + rule(r)
-    if k < .9: return r.choice([rng_tok(r), 'u8', 'sh', 'i8'])
+    if k < .8: return r.choice([rng_tok(r), 'u8', 'sh', 'i8'])
+    if k < .9: return tagged(r)
     return pick(r, ['z'], ['a--b', '--x', 'q:'])
+# built-in tags (stage D): tag, name:tag, name:tag:rule, tag:rule, and a non-tag middle
+TAGS_ = ['u32', 's32', 'addr', 'flag', 'char']
+def tagged(r):
+    t = r.choice(TAGS_)
+    good = [t, 'a:' + t, 'n:' + t + ':' + rule(r), t + ':' + rule(r), 'x:s32:-5..+5', 'x:s32:..100',
+            'c:char:..9', 'f:flag:1..', 'p:addr:cell']
+    return pick(r, good, ['x:nope:..3', 'a:' + t + ':', 's32:', 'x:flag:2..', 'x:s32:$ffffffff..'])
 def mem(r):
     a = pick(r, ['$2000', '8192', '$9000', '$fffffff0'], ['$2002', '', '-4', '$fffffffc'])
     n = pick(r, ['', '', '..$200f', '..8199', '..$9004', '..$ffffffff'], ['..$1ffc', '..', '+$10', '..$1ffffffff'])
@@ -67,7 +75,7 @@ def mem(r):
 def tag(r):
     k = r.random()
     if k < .2: return r.choice(['rec', 'dec']) + ' ' + pick(r, ['3', '#13', '$d'], ['x', '-1'])
-    if k < .25: return 'dec ' + pick(r, ['a', 'n', 'p', 'x', 'cell', '1', fml(r)], ['zz', '[n'])
+    if k < .25: return 'dec ' + pick(r, ['a', 'n', 'p', 'x', 'cell', '1', 's32', fml(r)], ['zz', '[n'])
     if k < .3: return 'where ' + pick(r, [fml(r)], ['n', ''])
     if k < .5: return r.choice(['forever', 'a:keep', 'part', 'may-end'])
     if k < .6: return 'A:' + pick(r, ['cell', rule(r), 'u8'], ['', 'zz'])
@@ -128,8 +136,10 @@ if __name__ == '__main__':
             14: ':aa ([ a--b ]) ;', 15: ':aa ([ a -- b -- c ]) ;', 16: '([ range r 0..3 ]) ([ range r 0..4 ])',
             17: '([ range r ])', 18: ':aa ([ a -- @$2000:..9 ]) ;', 19: '([ @$2000+4:=0 ])',
             21: ':aa ([ n -- f:[ n 0 = ]) ;', 22: ':aa ([ n -- f:[ m ] ]) ;', 23: ':aa ([ n -- f:[ n n ] ]) ;',
-            24: ':aa ([ x:[ 1 ] -- ]) ;',
+            24: ':aa ([ x:[ 1 ] -- ]) ;', 26: ':aa ([ x:nope:..3 -- ]) ;',
             25: ':aa ([ -- f:[ 0 ' + ' '.join('%d +' % i for i in range(1, 400)) + ' ] ]) ;'}
+    for src in (':aa ([ x:s32:..100 c:char -- f:flag ]) ;', ':aa ([ s32 n:u32:1.. -- p:addr:cell ]) ;'):
+        assert compare(run(src), src) == 'ok', src
     for code, src in EACH.items():
         assert compare(run(src), src) == 'error %d' % code, (code, src)
     print('every error code agrees: %s' % sorted(EACH))

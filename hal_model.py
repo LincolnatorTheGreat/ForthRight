@@ -452,9 +452,21 @@ class HAL:
 
     def bin(self, f):
         b = self.pop(); a = self.pop(); self.push(f(a, b))
-    def x_add(self): self.bin(lambda a, b: a + b)
-    def x_sub(self): self.bin(lambda a, b: a - b)
-    def x_mul(self): self.bin(lambda a, b: a * b)
+    # Exact arithmetic's second witness (stage D): with `exact` set, + - * raise
+    # when the true result fits neither reading, unsigned nor signed. The
+    # reading is erased from the code, so a wrap in one reading only can't be
+    # judged here; one in both is a checker bug if the program was accepted.
+    exact = False
+    def xbin(self, f, sym):
+        b = self.pop(); a = self.pop(); r = f(a, b)
+        if self.exact:
+            sa, sb = a - ((a >> 31) << 32), b - ((b >> 31) << 32)
+            if not (0 <= r <= M32 or -(1 << 31) <= f(sa, sb) < (1 << 31)):
+                raise SpecViolation('exact %s wrapped: %#x %s %#x' % (sym, a, sym, b))
+        self.push(r)
+    def x_add(self): self.xbin(lambda a, b: a + b, '+')
+    def x_sub(self): self.xbin(lambda a, b: a - b, '-')
+    def x_mul(self): self.xbin(lambda a, b: a * b, '*')
     def x_and(self): self.bin(lambda a, b: a & b)
     def x_or(self):  self.bin(lambda a, b: a | b)
     def x_xor(self): self.bin(lambda a, b: a ^ b)

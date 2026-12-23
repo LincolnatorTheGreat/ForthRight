@@ -25,8 +25,10 @@ ERRORS = {1: 'more than 64 inputs', 2: 'X', 3: 'unknown operation', 30: 'shift a
           42: 'parts (not yet)', 43: 'more than 4 outputs', 44: 'table malformed', 45: 'no room',
           46: 'memory rules (not yet)', 4: 'dec N does not shrink', 5: 'no witness', 7: 'recursion witness',
           9: 'rec N below 33', 10: 'calls a word that may not finish', 12: 'forever, but returns',
-          13: 'argument above a rec limit', 16: 'rec N below 1', 47: 'rec N bound not on the input rule'}
+          13: 'argument above a rec limit', 16: 'rec N below 1', 47: 'rec N bound not on the input rule',
+          48: 'arithmetic may wrap (exact)'}
 _sys = None
+EXACT = _os.environ.get('FR_EXACT') == '1'      # stage D: + - * must fit their reading
 
 
 def rd(h, a): return int.from_bytes(h.mem[a:a + 4], 'little')
@@ -66,7 +68,7 @@ def walk(prog_model, effects):
     """-> ((err, err_word or None), {def number: summary})."""
     h = system()
     n = load(h, prog_model, effects)
-    h.inp += ' halforth %d wk-native ' % n
+    h.inp += ' halforth %s%d wk-native ' % ('1 wk-exact ! ' if EXACT else '', n)
     h.translate_all()
     ew = h.pop(); err = h.pop(); derr = h.pop()
     assert derr == 0, ('the declaration table refused this program', derr)

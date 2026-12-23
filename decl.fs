@@ -14,7 +14,7 @@
             the log cell of its declaration, or 0.
 
   A record: n-in, which is -1 when there is no --, then n-out, n-tags, then
-  3 cells per item, lo hi tz, in written order, then 6 cells per tag: its
+  4 cells per item, lo hi tz and its tag, in written order, then 6 cells per tag: its
   key and 5 arguments.
 
   Every loop counts a value on the stack down to zero, so Law 3 can see it
@@ -90,13 +90,13 @@ CTEXT range$ range   CTEXT cell$ cell
 : bound   ([ a n sg -- v ]) >r read-number r> IF sbound ELSE drop THEN ;
 
 ( lo..hi, either end left out; a bound written with + or - makes it signed )
-0 VARIABLE ar ([ cell ])   0 VARIABLE ra   0 VARIABLE ran   0 VARIABLE r-bound   0 VARIABLE rbn   0 VARIABLE rsg
+0 VARIABLE force-s   0 VARIABLE ar ([ cell ])   0 VARIABLE ra   0 VARIABLE ran   0 VARIABLE r-bound   0 VARIABLE rbn   0 VARIABLE rsg
 : signed?  ([ a n -- f ]) IF c@ dup 43 = swap 45 = or ELSE drop 0 THEN ;
 : lo-of    ([ -- lo ]) ran @ IF ra @ ran @ rsg @ bound ELSE rsg @ IF $80000000 ELSE 0 THEN THEN ;
 : hi-of    ([ -- hi ]) rbn @ IF r-bound @ rbn @ rsg @ bound ELSE rsg @ IF $7fffffff ELSE -1 THEN THEN ;
 : below?   ([ hi lo -- f ]) rsg @ IF < ELSE u< THEN ;
 : a-range  ([ a n r:cell -- ]) ar !  over over 46 pair dup ran ! >r over ra ! r> 1 + after rbn ! r-bound !
-   ra @ ran @ signed?  r-bound @ rbn @ signed? or rsg !
+   ra @ ran @ signed?  r-bound @ rbn @ signed? or  force-s @ or rsg !
    lo-of hi-of over over swap below? IF 3 fail THEN 0 ar @ rule-set ;
 
 ( the values both rules allow. Each rule is an arc on the circle of 2**32
@@ -147,8 +147,34 @@ tag-words 4 + @ CONSTANT tag-root
 : read-rule ([ a n r:cell -- ]) sr ! over over cell$ count str= IF drop drop sr @ rule-cell ELSE rule2 THEN ;
 : item2     ([ a n -- ]) over over has-dots? IF ir @ read-rule ELSE over over rng-find
    IF ir @ read-rule ELSE drop drop ir @ rule-any THEN THEN ;
-: read-item ([ a n r:cell -- ]) ir ! over c@ 64 = IF 18 fail THEN
-   over over 58 index found? IF after ir @ read-rule ELSE drop item2 THEN ;
+( an item's tag: 0 none, or a built-in tag from the vocabulary tag-names,
+  stage D. A row: the tag's number, then its own rule, lo hi tz )
+0 VARIABLE it-tag
+MODULE tag-names
+ROW: u32 1 , 0 , -1 , 0 ,   ROW: s32 2 , 0 , -1 , 0 ,   ROW: addr 3 , 0 , -1 , 0 ,
+ROW: flag 4 , 0 , 1 , 0 ,   ROW: char 5 , 0 , 255 , 0 ,
+END-MODULE
+tag-names 4 + @ CONSTANT tagn-root
+: tag-find  ([ a n -- en ]) tagn-root rd-look ;
+( a tag: its number, and its own rule as the item's )
+: tag-row   ([ row:cell -- ]) dup @ it-tag !  4 + ir @ 12 cmove ;
+( the rule written after a tag, met with the tag's own; a range is signed under s32 )
+: tag-rest  ([ a n -- ]) it-tag @ 2 = force-s !  rs read-rule  0 force-s !  ir @ rs meet ;
+( the item's text, and where its first colon is, or its length )
+0 VARIABLE ia   0 VARIABLE ib   0 VARIABLE ik
+: it-head   ([ -- a n ]) ia @ ik @ ;
+: it-rest   ([ -- a n ]) ia @ ib @ ik @ after ;
+: it-colon? ([ -- f ]) ik @ ib @ u< ;
+( tag  or  tag:rule )
+: it-tag1   ([ en -- ]) >row tag-row  it-colon? IF it-rest tag-rest THEN ;
+( name:tag  name:tag:rule  name:rule; a third part after anything but a tag is an error )
+: it-tag2   ([ a n k en -- ]) >row tag-row  over over swap u< IF after tag-rest ELSE drop drop drop THEN ;
+: it-named  ([ a n k -- ]) over over swap u< IF drop drop drop 26 fail ir @ rule-any ELSE drop ir @ read-rule THEN ;
+: it-name   ([ -- ]) it-rest over over 58 index >r over r@ tag-find r> swap
+   dup IF it-tag2 ELSE drop it-named THEN ;
+: read-item ([ a n r:cell -- ]) ir ! 0 it-tag !  over c@ 64 = IF 18 fail THEN
+   over over 58 index ik ! ib ! ia !
+   it-head tag-find dup IF it-tag1 ELSE drop it-colon? IF it-name ELSE ia @ ib @ item2 THEN THEN ;
 
 ( ---- writing records ---- )
 : r,        ([ v -- ]) dt-here @ ! 4 dt-here +! ;
@@ -162,11 +188,13 @@ tag-words 4 + @ CONSTANT tag-root
 : kw-hit    ([ e:cell -- ]) dup @ dup pkey ! dup seen-check  dt-here @ kat !  r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
 : kw-tag    ([ a n -- ]) kw-find dup IF >row kw-hit ELSE drop 7 fail THEN ;
 ( the inputs' names, deepest first, 2 cells each, so  dec n  can name one;
-  the top-most input of that name is meant. A bare rule has no name )
+  the top-most input of that name is meant. A bare rule or tag has no name )
 0 VARIABLE nin   0 512 BUFFER: in-names   0 VARIABLE nhit   0 VARIABLE nm-ta   0 VARIABLE nm-tn
 : in-slot   ([ k -- a ]) 8 * in-names + ;
-: name-of   ([ a n -- a n2 ]) over over 58 index found? IF nip ELSE drop
+: name-of1  ([ a n -- a n2 ]) over over 58 index found? IF nip ELSE drop
    over over has-dots? IF drop 0 ELSE over over rng-find IF drop 0 THEN THEN THEN ;
+( a bare tag, or one with a rule after it, has no name )
+: name-of   ([ a n -- a n2 ]) over over 58 index >r over r> tag-find IF drop 0 ELSE name-of1 THEN ;
 : in-name!  ([ a n -- ]) nin @ 64 u< IF name-of nin @ in-slot 4 + ! nin @ in-slot ! ELSE drop drop THEN ;
 : nm-step   ([ k -- ]) dup in-slot dup @ swap 4 + @ nm-ta @ nm-tn @ str= IF nhit ! ELSE drop THEN ;
 : n-names   ([ -- n ]) nin @ dup 64 u< 0 = IF drop 64 THEN ;
@@ -228,7 +256,7 @@ formula-words 4 + @ CONSTANT fop-root
 : fm-close  ([ -- ]) 0 fm-on !  fm-kind @ IF fm-sp @ 1 = IF fm-pop fm-at @ ! ELSE 23 fail THEN THEN ;
 : fm-token  ([ a n -- ]) over over is-close? IF drop drop fm-close ELSE fm-kind @ IF fm-word ELSE drop drop THEN THEN ;
 ( an output item that is a formula: its root, 0, and -1 in the tz cell )
-: fm-item   ([ -- ]) dt-here @  0 r, 0 r, -1 r,  1 swap fm-open ;
+: fm-item   ([ -- ]) dt-here @  0 r, 0 r, -1 r, 0 r,  1 swap fm-open ;
 ( dec [ ... ] becomes the tag key 11, where [ ... ] stays 10; anything else is an error )
 : tf-ok     ([ -- ]) pkey @ 2 = IF 11 kat @ ! THEN  dt-here @ 0 r, 4 zeros,  0 pend !
    pkey @ 2 = IF 2 ELSE 3 THEN swap fm-open ;
@@ -282,7 +310,7 @@ formula-words 4 + @ CONSTANT fop-root
    ELSE drop drop THEN THEN ;
 ( mode 5: a declaration: items before and after --, then tags after the bar;
   with no --, every token but the first lone bar is a tag )
-: t-item    ([ a n -- ]) rule-t read-item rule-t rule, ;
+: t-item    ([ a n -- ]) rule-t read-item rule-t rule, it-tag @ r, ;
 : t-out1    ([ a n -- ]) over over opens? IF drop drop fm-item ELSE t-item THEN ;
 : t-outs    ([ a n -- ]) over bar-at @ u< IF t-out1 1 nout +! ELSE over bar-at @ = IF drop drop
    ELSE read-tag THEN THEN ;
@@ -347,7 +375,7 @@ formula-words 4 + @ CONSTANT fop-root
   whether there was one )
 0 VARIABLE dt-bad
 : record    ([ k -- r ]) 4 * dt-index @ + @ dup 3 and IF drop 1 dt-bad ! 0 ELSE -4 and THEN ;
-: tags      ([ r:cell -- t n ]) dup @ dup -1 = IF drop 0 THEN over 4 + @ + 12 * over + 12 + swap 8 + @ ;
+: tags      ([ r:cell -- t n ]) dup @ dup -1 = IF drop 0 THEN over 4 + @ + 16 * over + 12 + swap 8 + @ ;
 0 VARIABLE tg-key   0 VARIABLE tg-hit   0 VARIABLE tg-arg
 : tag-step  ([ t:cell -- ]) dup @ tg-key @ = tg-hit @ 0 = and IF 4 + @ tg-arg ! 1 tg-hit ! ELSE drop THEN ;
 : tag-loop  ([ t:cell n -- ]) FOR ([ x1:cell -- y1 ]) dup tag-step 24 + NEXT drop ;

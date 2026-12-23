@@ -45,8 +45,15 @@ untrusted witness tool (witness_ranges.py), which proposes witnesses.
 """
 from stack_check import check as check_effects, DIVERGES
 from term_check import check as check_term
+import os
 
 M32 = 0xFFFFFFFF
+S_MIN, S_MAX = -(1 << 31), (1 << 31) - 1
+# Exact arithmetic (study §24, stage D): + - * must be proved not to wrap in
+# their reading, signed when either operand is an s32 value, else unsigned.
+# +% -% *% compile to um+ / um* and a nip, so they never reach this rule.
+# Off until every source has moved over; FR_EXACT=1 turns it on.
+EXACT = os.environ.get('FR_EXACT') == '1'
 
 
 class RangeLawError(Exception):
@@ -58,10 +65,13 @@ _ids = [0]
 
 
 class V:
-    """[lo, hi] unsigned, tz low bits known zero, `why` = how a flag was made."""
-    __slots__ = ('lo', 'hi', 'tz', 'why', 'id')
+    """[lo, hi] unsigned, tz low bits known zero, `why` = how a flag was made.
+    `s`: for a value read as signed (an s32), its signed interval; lo and hi
+    stay its unsigned view, which everything else reads."""
+    __slots__ = ('lo', 'hi', 'tz', 'why', 'id', 's')
 
     def __init__(self, lo, hi, tz=0, why=None, id=None):
+        self.s = None
         tz = min(tz, 32)
         if tz:                                   # tighten bounds to the alignment
             m = (1 << tz) - 1
@@ -79,6 +89,50 @@ class V:
         return r + (' cell' if self.tz >= 2 and not self.const() else '')
 
 
+def SV(slo, shi, tz=0):
+    """A signed value: slo..shi in -2**31..2**31-1, with its unsigned view."""
+    if slo >= 0: v = V(slo, shi, tz)
+    elif shi < 0: v = V(slo + (1 << 32), shi + (1 << 32), tz)
+    else: v = FULL(tz)
+    if tz:                                       # the same tightening as V's
+        m = (1 << tz) - 1
+        slo, shi = (slo + m) & ~m, shi & ~m
+    v.s = (slo, shi)
+    return v
+
+
+def sview(v):
+    """A value's signed interval: its own if it has one, else from its unsigned view."""
+    if v.s is not None: return v.s
+    if v.hi <= S_MAX: return (v.lo, v.hi)
+    if v.lo > S_MAX: return (v.lo - (1 << 32), v.hi - (1 << 32))
+    return (S_MIN, S_MAX)
+
+
+def exact(k, a, b, fail):
+    """+ - * with exact arithmetic: the true result must fit the reading."""
+    t = min(a.tz, b.tz) if k != 'mul' else a.tz + b.tz
+    if a.s is not None or b.s is not None:                 # signed reading
+        (x1, x2), (y1, y2) = sview(a), sview(b)
+        if k == 'add': lo, hi = x1 + y1, x2 + y2
+        elif k == 'sub': lo, hi = x1 - y2, x2 - y1
+        else: c = (x1 * y1, x1 * y2, x2 * y1, x2 * y2); lo, hi = min(c), max(c)
+        if lo < S_MIN or hi > S_MAX:
+            fail('%s may overflow as signed: %d..%d %s %d..%d gives %d..%d; use %s%% to wrap on purpose, '
+                 'or narrow an input' % ({'add': '+', 'sub': '-', 'mul': '*'}[k], x1, x2,
+                                         {'add': '+', 'sub': '-', 'mul': '*'}[k], y1, y2, lo, hi,
+                                         {'add': '+', 'sub': '-', 'mul': '*'}[k]))
+        return SV(lo, hi, t)
+    if k == 'add': lo, hi = a.lo + b.lo, a.hi + b.hi
+    elif k == 'sub': lo, hi = a.lo - b.hi, a.hi - b.lo
+    else: lo, hi = a.lo * b.lo, a.hi * b.hi
+    if lo < 0 or hi > M32:
+        o = {'add': '+', 'sub': '-', 'mul': '*'}[k]
+        fail('%s may %s: %r %s %r; use %s%% to wrap on purpose, or narrow an input'
+             % (o, 'go below 0' if lo < 0 else 'carry past 32 bits', a, o, b, o))
+    return V(lo, hi, t) if lo != hi else K(lo)
+
+
 def ctz(c): return 32 if c == 0 else (c & -c).bit_length() - 1
 def K(c): c &= M32; return V(c, c, ctz(c))
 def FULL(tz=0): return V(0, M32, tz)
@@ -87,6 +141,8 @@ def mask_of(h): return (1 << h.bit_length()) - 1
 
 
 def join(a, b):
+    if a.s is not None and b.s is not None:          # both signed: stay signed
+        return SV(min(a.s[0], b.s[0]), max(a.s[1], b.s[1]), min(a.tz, b.tz))
     return V(min(a.lo, b.lo), max(a.hi, b.hi), min(a.tz, b.tz))
 
 
@@ -112,6 +168,11 @@ def binop(k, a, b):
 
 def compare(k, a, b):
     """= < T : always a flag; decided outright when the ranges allow."""
+    if k == 'slt' and (a.s is not None or b.s is not None):
+        (x1, x2), (y1, y2) = sview(a), sview(b)
+        if x2 < y1: return K(1)
+        if x1 >= y2: return K(0)
+        return FLAG((k, a, b))
     if k == 'slt':                                # signed: same as unsigned if both
         if a.hi > 0x7FFFFFFF or b.hi > 0x7FFFFFFF:  # are non-negative, else unknown
             return FLAG()
@@ -190,12 +251,34 @@ class Rule:
         self.parts, self.tz, self.signed = tuple(sorted(parts)), tz, signed
         self.text = text           # the declaration's own spelling, for messages
 
+    def sparts(self):
+        """The rule's values as signed intervals."""
+        out = []
+        for lo, hi in self.parts:
+            if hi <= S_MAX: out.append((lo, hi))
+            elif lo > S_MAX: out.append((lo - (1 << 32), hi - (1 << 32)))
+            else: out += [(lo, S_MAX), (S_MIN, hi - (1 << 32))]
+        out.sort()
+        merged = [list(out[0])]
+        for lo, hi in out[1:]:
+            if lo <= merged[-1][1] + 1: merged[-1][1] = max(merged[-1][1], hi)
+            else: merged.append([lo, hi])
+        return [tuple(m) for m in merged]
+
     def meets(self, v):
-        return (self.tz == 0 or v.tz >= self.tz) and \
-               any(lo <= v.lo and v.hi <= hi for lo, hi in self.parts)
+        if self.tz and v.tz < self.tz: return False
+        if self.signed:                               # an s32 item: compare signed views
+            x1, x2 = sview(v)
+            return any(lo <= x1 and x2 <= hi for lo, hi in self.sparts())
+        return any(lo <= v.lo and v.hi <= hi for lo, hi in self.parts)
 
     def entry(self):
-        """The value to assume: the interval, or everything when it wraps."""
+        """The value to assume: the interval, or everything when it wraps.
+        An s32 item's value carries its signed interval."""
+        if self.signed:
+            sp = self.sparts()
+            lo, hi = (sp[0] if len(sp) == 1 else (S_MIN, S_MAX))
+            return SV(lo, hi, self.tz)
         if len(self.parts) == 1:
             lo, hi = self.parts[0]
             return V(lo, hi, max(self.tz, ctz(lo)) if lo == hi else self.tz)
@@ -228,10 +311,12 @@ ANY = Rule()
 
 def arc_rule(r, text=None):
     """A rule from the declaration table: lo up to hi, wrapping past
-    $ffffffff when lo > hi, with tz low bits zero."""
-    lo, hi, tz = r
+    $ffffffff when lo > hi, with tz low bits zero. An item's fourth cell is
+    its tag: s32 makes the rule's reading signed."""
+    from decl_table import S32
+    lo, hi, tz = r[:3]
     parts = ((lo, hi),) if lo <= hi else ((0, hi), (lo, M32))
-    return Rule(parts, tz, text=text)
+    return Rule(parts, tz, signed=len(r) > 3 and r[3] == S32, text=text)
 
 
 def item_texts(comment):
@@ -270,7 +355,7 @@ class Checker:
         self.words = {w['key']: w for w in prog}
         self.label = {w['key']: label(w) for w in prog}
         self.con, self.arule, self.keep = {}, {}, set()
-        from decl_table import KEEP, WHERE, FORMULA
+        from decl_table import KEEP, WHERE, FORMULA, S32
         for w in prog:
             a = tab.a_rule(w['key'])
             if a is not None: self.arule[w['key']] = arc_rule(a)
@@ -283,7 +368,7 @@ class Checker:
                 n_in, n_out, items = r[0], r[1], r[2]
                 texts = item_texts(w['comment'])
                 for k, it in enumerate(items):
-                    if it == ANY_ARC: continue                  # a plain name: any value
+                    if it[:3] == ANY_ARC and it[3] != S32: continue   # a plain name: any value
                     if it[2] == FORMULA:
                         raise RangeLawError('%s: item %d is declared by a formula: using a formula needs '
                                             'Law 8 (the proof kernel)' % (label(w), k + 1))
@@ -574,6 +659,8 @@ class Checker:
             elif k == 'tor': rs.append(pop())
             elif k == 'fromr': st.append(rs.pop())
             elif k == 'rfetch': st.append(rs[-1])
+            elif k in ('add', 'sub', 'mul') and EXACT:
+                b = pop(); a = pop(); st.append(exact(k, a, b, fail))
             elif k in ('add', 'sub', 'mul', 'and', 'or', 'xor'):
                 b = pop(); a = pop(); st.append(binop(k, a, b))
             elif k in ('eq', 'ult', 'slt'):

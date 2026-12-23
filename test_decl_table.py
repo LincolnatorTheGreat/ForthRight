@@ -63,16 +63,25 @@ assert d.declaration(' a\x0bb -- c ', {})[:2] == (1, 1)
 
 # items
 R = {'u8': (0, 255, 0), 'sh': (0, 31, 0)}
-assert d.item('x', R) == ANY and d.item('cell', R) == ANY          # a bare cell is a name
-assert d.item('a:cell', R) == CELL and d.item('n:sh', R) == (0, 31, 0) and d.item('u8', R) == (0, 255, 0)
-assert d.item('0..9', R) == (0, 9, 0) and d.item('y:-1..+1', R) == (M32, 1, 0)
+def it(rule, tag=0): return rule + (tag,)                          # an item: its rule and its tag
+AI = it(ANY)
+assert d.item('x', R) == AI and d.item('cell', R) == AI            # a bare cell is a name
+assert d.item('a:cell', R) == it(CELL) and d.item('n:sh', R) == it((0, 31, 0)) and d.item('u8', R) == it((0, 255, 0))
+assert d.item('0..9', R) == it((0, 9, 0)) and d.item('y:-1..+1', R) == it((M32, 1, 0))
 err(d.item, 4, 'x:nope', R); err(d.item, 4, 'x:', R); err(d.item, 18, '@$2000:..9', R)
+# built-in tags (stage D): the tag's own rule, met with any written after it; under s32 a range is signed
+assert d.item('x:s32', R) == it(ANY, 2) and d.item('s32', R) == it(ANY, 2) and d.item('n:u32', R) == it(ANY, 1)
+assert d.item('f:flag', R) == it((0, 1, 0), 4) and d.item('c:char:..9', R) == it((0, 9, 0), 5)
+assert d.item('x:s32:..100', R) == it((0x80000000, 100, 0), 2) and d.item('s32:0..', R) == it((0, 0x7fffffff, 0), 2)
+assert d.item('p:addr:cell', R) == it(CELL, 3) and d.item('x:u32:sh', R) == it((0, 31, 0), 1)
+assert d.item_name('s32', R) is None and d.item_name('flag:0..1', R) is None and d.item_name('x:s32', R) == 'x'
+err(d.item, 26, 'x:nope:..3', R); err(d.item, 4, 's32:', R); err(d.item, 5, 'x:flag:2..9', R)
 
 # declarations
-assert d.declaration(' a b -- c ', R) == (2, 1, [ANY] * 3, [])
+assert d.declaration(' a b -- c ', R) == (2, 1, [AI] * 3, [])
 assert d.declaration(' -- ', R) == (0, 0, [], [])
 assert d.declaration(' x u:..31 -- y | rec 13 forever ', R) == \
-    (2, 1, [ANY, (0, 31, 0), ANY], [(1, 13, 0, 0, 0, 0), (3, 0, 0, 0, 0, 0)])
+    (2, 1, [AI, it((0, 31, 0)), AI], [(1, 13, 0, 0, 0, 0), (3, 0, 0, 0, 0, 0)])
 assert d.declaration(' | part ', R) == (None, 0, [], [(5, 0, 0, 0, 0, 0)])
 assert d.declaration(' @$2000..$200f:..9 @$2000..$200f:=0 @8192:=-1 ', R) == \
     (None, 0, [], [(6, 0x2000, 0x2010, 0, 9, 0), (7, 0x2000, 0x2010, 0, 0, 0), (7, 0x2000, 0x2004, M32, 0, 0)])
@@ -82,7 +91,7 @@ assert d.declaration(' a b n -- | dec a ', R)[3] == [(2, 3, 0, 0, 0, 0)]
 assert d.declaration(' n n -- | dec n ', R)[3] == [(2, 1, 0, 0, 0, 0)]             # the top-most
 # formulas: interned postfix nodes in one store; an output item points at its root
 T = d.Terms()
-assert d.declaration(' n -- f:[ n 0 = n 100 u< 0 = or ] ', R, T) == (1, 1, [ANY, (6, 0, d.FORMULA)], [])
+assert d.declaration(' n -- f:[ n 0 = n 100 u< 0 = or ] ', R, T) == (1, 1, [AI, (6, 0, d.FORMULA, 0)], [])
 assert T.nodes == [(1, 0, 0), (0, 0, 0), (37, 0, 1), (0, 100, 0), (38, 0, 3), (37, 4, 1), (31, 2, 5)]
 T = d.Terms()
 assert d.declaration(' src dst n -- | where [ src dst u< ] dec [ n 1 - ] ', R, T)[3] == \
@@ -119,7 +128,7 @@ h = run('([ range u8 0..255 ]) :ss ([ x:u8 n:sh -- y ]) L< ; ([ range sh 0..31 ]
         '([ @$2000:sh @$2000:=3 ]) :tt ([ -- ]) ; :uu ;')
 t = d.table(h)
 names = {x['name']: n for n, x in enumerate(h.defs)}
-assert t.words[names['ss']] == (2, 1, [(0, 255, 0), (0, 31, 0), ANY], [])    # sh is defined later: fine
+assert t.words[names['ss']] == (2, 1, [it((0, 255, 0)), it((0, 31, 0)), AI], [])    # sh is defined later: fine
 assert t.words[names['tt']] == (0, 0, [], []) and names['uu'] not in t.words
 assert t.pw == [(None, 0, [], [(6, 0x2000, 0x2004, 0, 31, 0), (7, 0x2000, 0x2004, 3, 0, 0)])]
 assert [(x[0], x[1]) for x in t.ranges] == [('u8', (0, 255, 0)), ('sh', (0, 31, 0))]
@@ -135,7 +144,7 @@ except DeclError as e:
 # the image: every cell decl.fs will write
 img = t.image(log=0x80000, index=0x60000, recs=0x61000, pw=0x62000, rng=0x63000)
 assert img[0x60000 + 4 * names['ss']] == 0x61000
-assert [img[0x61000 + 4 * k] for k in range(12)] == [2, 1, 0, 0, 255, 0, 0, 31, 0, 0, M32, 0]
+assert [img[0x61000 + 4 * k] for k in range(15)] == [2, 1, 0, 0, 255, 0, 0, 0, 31, 0, 0, 0, M32, 0, 0]   # 4 cells an item: lo hi tz tag
 assert img[0x62000] == 1 and img[0x63000] == 2
 
 # ---- agreement: the log table, the checkers' view of it, and law1.hal's counting ------

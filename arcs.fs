@@ -125,6 +125,57 @@
 : ar-umod  ([ -- ]) 0  xu nip  yu nip 1 -  ar-min  0 z-set
    xu drop yu nip ar-nz u/mod nip  xu nip yu drop ar-nz u/mod nip  0 w-set ;
 
+( ---- exact arithmetic, stage D: does X op Y fit its reading? The true
+  result, not mod 2**32, must lie in 0..$ffffffff for the unsigned reading,
+  or -2**31..2**31-1 for the signed one. Unsigned uses the unsigned views.
+  Signed uses the views with $80000000 flipped, where a signed s is held as
+  s + 2**31: a sum fits when 2**31 <= fx + fy < 2**32 + 2**31, a difference
+  when -2**31 <= fx - fy < 2**31. A product's extremes are at the corners:
+  each positive corner must be at most 2**31-1, each negative one's size at
+  most 2**31. An arc that wraps in a view is every value there, as in the
+  compares. )
+: fu-add   ([ -- f ]) xu nip yu nip um+ drop 0 = ;
+: fu-sub   ([ -- f ]) xu drop yu nip u< 0 = ;
+: fu-mul   ([ -- f ]) xu nip yu nip um* drop 0 = ;
+: xs       ([ -- lo hi ]) ax-lo @ ax-hi @ ar-sv ;
+: ys       ([ -- lo hi ]) ay-lo @ ay-hi @ ar-sv ;
+: fs-add   ([ -- f ]) xs drop ys drop um+ swap IF drop 1 ELSE $80000000 u< 0 = THEN
+   xs nip ys nip um+ swap IF $80000000 u< ELSE drop 1 THEN and ;
+: fs-sub   ([ -- f ]) xs drop $80000000 um+ swap IF drop 1 ELSE ys nip u< 0 = THEN
+   ys drop $80000000 um+ swap IF drop 1 ELSE xs nip swap u< THEN and ;
+( the signs and sizes of X's and Y's ends, in the signed view )
+: xneg?    ([ -- f ]) xs drop $80000000 u< ;
+: xpos?    ([ -- f ]) xs nip $80000000 swap u< ;
+: yneg?    ([ -- f ]) ys drop $80000000 u< ;
+: ypos?    ([ -- f ]) ys nip $80000000 swap u< ;
+: xnm      ([ -- m ]) $80000000 xs drop - ;
+: xpm      ([ -- m ]) xs nip $80000000 - ;
+: ynm      ([ -- m ]) $80000000 ys drop - ;
+: ypm      ([ -- m ]) ys nip $80000000 - ;
+0 VARIABLE fs-ok
+: fs-chk   ([ a b lim -- ]) >r um* r> swap u< 0 = swap 0 = and fs-ok @ and fs-ok ! ;
+: fs-mul   ([ -- f ]) 1 fs-ok !
+   xpos? ypos? and IF xpm ypm $7fffffff fs-chk THEN
+   xneg? yneg? and IF xnm ynm $7fffffff fs-chk THEN
+   xneg? ypos? and IF xnm ypm $80000000 fs-chk THEN
+   xpos? yneg? and IF xpm ynm $80000000 fs-chk THEN  fs-ok @ ;
+( a signed product that fits: each corner's low cell is its true value, so Z
+  runs from the least corner to the greatest, compared as signed )
+: s<       ([ a b -- f ]) $80000000 xor swap $80000000 xor swap u< ;
+: smin     ([ a b -- m ]) over over s< IF drop ELSE nip THEN ;
+: smax     ([ a b -- m ]) over over s< IF nip ELSE drop THEN ;
+: xs-lo    ([ -- v ]) xs drop $80000000 xor ;
+: xs-hi    ([ -- v ]) xs nip $80000000 xor ;
+: ys-lo    ([ -- v ]) ys drop $80000000 xor ;
+: ys-hi    ([ -- v ]) ys nip $80000000 xor ;
+0 VARIABLE sm-a   0 VARIABLE sm-b   0 VARIABLE sm-c   0 VARIABLE sm-d
+: ar-smul  ([ -- ]) xs-lo ys-lo *% sm-a !  xs-lo ys-hi *% sm-b !  xs-hi ys-lo *% sm-c !  xs-hi ys-hi *% sm-d !
+   sm-a @ sm-b @ smin sm-c @ smin sm-d @ smin  sm-a @ sm-b @ smax sm-c @ smax sm-d @ smax
+   ax-tz @ ay-tz @ + 32 ar-min z-set ar-round ;
+( op 8 9 or 10, and the reading, 1 for signed )
+: ar-fits? ([ op sg -- f ]) IF CASE 8 OF fs-add ENDOF 9 OF fs-sub ENDOF fs-mul swap ENDCASE
+   ELSE CASE 8 OF fu-add ENDOF 9 OF fu-sub ENDOF fu-mul swap ENDCASE THEN ;
+
 ( ---- join, meet, and does X meet the rule Y ---- )
 ( the width less one; and does arc a..b hold all of X and Y? )
 : ar-w     ([ lo hi -- w ]) swap - ;

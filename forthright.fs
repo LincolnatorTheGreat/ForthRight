@@ -533,6 +533,15 @@ entry add CONSTANT en-add
 HAL: 1+ ([ n -- n ]) 1 + ;HAL
 HAL: 1- ([ n -- n ]) 1 - ;HAL
 
+( ---- wrapping on purpose, decided 2026-12-23: study §24, stage D ----
+  + - * mean the exact result: Value ranges must prove it fits, in the
+  operands' reading, signed if either is an s32. +% -% *% wrap: each keeps
+  the whole result, then drops its high part, so the wrap is plain in the
+  HAL: um+ or um*, then nip. a - b is invert[ invert[a] + b ]. )
+HAL: +%  ([ a b -- c ]) um+ nip ;HAL
+HAL: *%  ([ a b -- c ]) um* nip ;HAL
+HAL: -%  ([ a b -- c ]) swap invert um+ nip invert ;HAL
+
 ( ---- loop declarations: the witness of a FOR or BEGIN loop ----
   Written right after FOR or BEGIN, in the usual form, describing one pass as
   if it were a word: the data stack at the top of the pass, and what the loop

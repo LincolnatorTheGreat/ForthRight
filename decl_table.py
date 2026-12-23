@@ -6,7 +6,9 @@ Forthright; crosscheck_decl.py compares the two. Every function here is one
 small step, matching one Forthright word or a few.
 
 A rule is (lo, hi, tz): the values from lo counting upward to hi, wrapping
-past $ffffffff to 0 when lo > hi, whose low tz bits are zero.
+past $ffffffff to 0 when lo > hi, whose low tz bits are zero. A stack item is
+a rule and its tag, (lo, hi, tz, tag): 0 none, or one of TAG_NAMES (study
+§23, stage D): the tag gives the value's reading, signed for s32.
 """
 M32 = 0xFFFFFFFF
 BLANKS = ' \t\n\r'       # the only separators, as in the HAL translator, decl.fs and law1.hal
@@ -26,6 +28,10 @@ def tokens(text):
     return out
 ANY = (0, M32, 0)
 CELL = (0, M32, 2)
+# built-in tags (stage D, 2026-12-23): number -> name, and each one's own rule
+TAG_NAMES = {'u32': 1, 's32': 2, 'addr': 3, 'flag': 4, 'char': 5}
+TAG_RULES = {1: ANY, 2: ANY, 3: ANY, 4: (0, 1, 0), 5: (0, 255, 0)}
+S32 = 2                         # the one signed reading
 
 # error codes, shared with decl.fs
 ERRORS = {
@@ -54,6 +60,7 @@ ERRORS = {
     23: 'a formula must leave exactly one value',
     24: 'a formula where none may go',
     25: 'the term store is full',
+    26: 'not a tag: the middle of name:tag:rule',
 }
 
 # tag keys
@@ -110,10 +117,11 @@ def bound(tok, signed, whole):
     return v
 
 
-def a_range(tok):
-    """lo..hi, either end left out. A bound written with + or - makes it signed."""
+def a_range(tok, signed=False):
+    """lo..hi, either end left out. A bound written with + or - makes it
+    signed, as does the tag s32 (`signed`)."""
     a, b = tok.split('..', 1)
-    signed = a[:1] in ('+', '-') or b[:1] in ('+', '-')
+    signed = signed or a[:1] in ('+', '-') or b[:1] in ('+', '-')
     lo = bound(a, signed, tok) if a else (-(1 << 31) if signed else 0)
     hi = bound(b, signed, tok) if b else ((1 << 31) - 1 if signed else M32)
     if lo > hi: raise DeclError(3, tok)
@@ -138,20 +146,34 @@ def meet(r, s, mask=M32):
     raise DeclError(5)
 
 
-def spec(tok, ranges):
+def spec(tok, ranges, signed=False):
     """One rule: cell, a range, or a RANGE name."""
     if tok == 'cell': return CELL
-    if '..' in tok: return a_range(tok)
+    if '..' in tok: return a_range(tok, signed)
     if tok in ranges: return ranges[tok]
     raise DeclError(4, tok)
 
 
+def tagged(tag, rest, ranges):
+    """A tag, and the rule written after it if any: the tag's own rule met
+    with it. Under s32 a range is read as signed."""
+    r = TAG_RULES[tag]
+    return (meet(r, spec(rest, ranges, tag == S32)) if rest is not None else r) + (tag,)
+
+
 def item(tok, ranges):
-    """A stack item: name (any value), rule, or name:rule."""
+    """A stack item -> (lo, hi, tz, tag): name (any value), rule, tag,
+    name:rule, name:tag, name:tag:rule or tag:rule."""
     if tok[:1] == '@': raise DeclError(18, tok)
-    if ':' in tok: return spec(tok.split(':', 1)[1], ranges)
-    if '..' in tok or tok in ranges: return spec(tok, ranges)
-    return ANY
+    parts = tok.split(':', 2)
+    if parts[0] in TAG_NAMES:                            # tag  or  tag:rule
+        return tagged(TAG_NAMES[parts[0]], ':'.join(parts[1:]) if len(parts) > 1 else None, ranges)
+    if len(parts) == 1:
+        return (spec(tok, ranges) if '..' in tok or tok in ranges else ANY) + (0,)
+    if parts[1] in TAG_NAMES:                            # name:tag  or  name:tag:rule
+        return tagged(TAG_NAMES[parts[1]], parts[2] if len(parts) == 3 else None, ranges)
+    if len(parts) == 3: raise DeclError(26, tok)
+    return spec(parts[1], ranges) + (0,)
 
 
 # ---- tags -------------------------------------------------------------------------
@@ -177,7 +199,8 @@ def memory(tok, ranges):
 
 
 def item_name(tok, ranges):
-    """The name a stack item is written with, or None for a bare rule."""
+    """The name a stack item is written with, or None for a bare rule or tag."""
+    if tok.split(':', 1)[0] in TAG_NAMES: return None
     if ':' in tok: return tok.split(':', 1)[0]
     if '..' in tok or tok in ranges: return None
     return tok
@@ -303,7 +326,7 @@ def declaration(text, ranges, store=None):
         if isinstance(t, Formula): raise DeclError(24, t.head + '[')
         ins.append(item(t, ranges))
     names = [item_name(t, ranges) for t in left[:k]]
-    outs = [(formula(t.toks, names, store), 0, FORMULA) if isinstance(t, Formula) else item(t, ranges)
+    outs = [(formula(t.toks, names, store), 0, FORMULA, 0) if isinstance(t, Formula) else item(t, ranges)
             for t in left[k + 1:]]
     return len(ins), len(outs), ins + outs, tags(right, ranges, names, store)
 

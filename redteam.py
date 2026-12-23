@@ -278,7 +278,7 @@ def tool_attack(req):
     rules_in = [ANY] * n_in
     rules_out = [ANY] * n_out
     if rec is not None and rec[0] is not None:
-        d_in, d_out, items = rec[0], rec[1], rec[2]
+        d_in, d_out, items = rec[0], rec[1], [it[:3] for it in rec[2]]
         ins, outs = items[:d_in], items[d_in:]
         rules_in = ([ANY] * max(0, n_in - d_in) + ins)[-n_in:] if n_in else []
         rules_out = ([ANY] * max(0, n_out - d_out) + outs)[-n_out:] if n_out else []
