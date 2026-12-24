@@ -32,7 +32,7 @@ cases = [
  (': sum ([ n -- s ]) 0 swap FOR r@ + NEXT ;  10 sum 0 sum', [55, 0], ''),
  (': fct ([ n -- f ]) 1 swap FOR r@ * NEXT ;  5 fct 0 fct', [120, 1], ''),
  (': stars ([ n -- ]) FOR 42 emit NEXT 10 emit ;  5 stars', [], '*****\n'),
- (': top ([ n -- m ]) dup 10 u< IF EXIT THEN drop 99 ;  3 top', [99], '?ctl\n'),     # EXIT inside a non-tail IF: refused (reported, left out)
+ (': top ([ n -- m ]) dup 10 u< IF EXIT THEN drop 99 ;  3 top', [3], '?ctl\n? top\n'),  # EXIT inside a non-tail IF: refused, and the word abandoned
  (': both ([ n -- ]) dup IF RECURSE ELSE RECURSE THEN ;', [], '?ctl\n'),            # RECURSE in both branches: refused
  (': sq ([ n -- n2 ]) dup * ;  : sq2 ([ n -- m ]) sq sq ;  3 sq2', [81], ''),
  # HAL: words, built from inline words and numbers, inlined at every use
@@ -124,6 +124,22 @@ cases = [
  (ZAP + ': b ([ n -- ]) FOR JUMP zap NEXT ;', [], '?ctl\n'),                    # from a loop pass: refused
  (ZAP + ': b ([ n -- ]) >r 0 JUMP zap ;', [], '?rstack\n'),                     # with a value saved: refused
  (': b ([ n -- ]) JUMP nope ;', [], '? nope\n'),
+ # errors and guards, decided 2026-12-23: a definition whose reading or emitting
+ # added an error is abandoned, its name unlinked; misused words report, not crash
+ (': cc ([ -- n ]) 5 nosuch ; 7 cc', [7], '? nosuch\n? cc\n'),               # an unknown word: cc is abandoned
+ (': cc ([ -- n ]) 5 ; : cc ([ -- n ]) 6 ; cc', [5], '? cc\n'),               # a duplicate: the first stays
+ (': ee ([ -- n ]) 4 ; : ff ([ -- n ]) 5 IF ; ee', [4], '?ctl\n'),            # IF with no THEN: caught before emitting
+ (': ff ([ -- n ]) 5 THEN ; 7', [7], '?ctl\n'),                               # THEN with no IF
+ (': ff ([ f -- n ]) BEGIN 1 NEXT ; 7', [7], '?ctl\n'),                       # BEGIN closed by NEXT
+ (': dd ([ -- n ]) ( first a comment ) 9 ; dd', [9], ''),                      # a body that starts with a comment
+ ("' nosuch drop 7", [7], '? nosuch\n'),                                      # ' of an unknown name
+ ('END-MODULE 7', [7], '? END-MODULE\n'),                                     # no module open
+ ('IMPORT nosuch 7', [7], '? nosuch\n'),
+ ('IMPORT dup 7', [7], '? dup\n'),                                            # not a module: not run either
+ ('MODULE m REEXPORT m END-MODULE 7', [7], '? m\n'),                          # itself: not yet ended
+ ('MODULE m export END-MODULE 7', [7], '? export\n'),                         # nothing defined to export
+ ('UNLOAD nosuch 7', [7], '? nosuch\n'),
+ ('MODULE v ROW: r1 1 , END-MODULE IMPORT v : bb ([ -- ]) r1 ; 7', [7], '? r1\n'),  # a row has no code
 ]
 for src, stack, out in cases:
     got = run(' ' + src + ' ')
@@ -174,7 +190,7 @@ HAL: rot ([ a b c -- b c a ]) >r swap r> swap ;HAL
 : two ([ n -- ]) FOR r@ 5 = 0 = WHILE 42 emit r@ 2 = 0 = WHILE 46 emit NEXT ;
 ''' + TIMES + ''': dots ([ n -- ]) TIMES 46 emit END-TIMES ;
 : dbl ([ x n -- y ]) FOR 2 * NEXT ;
-: nest ([ n -- ]) FOR r@ FOR 42 emit NEXT 10 emit NEXT ;
+: nest2 ([ n -- ]) FOR r@ FOR 42 emit NEXT 10 emit NEXT ;
 '''
 h = forth_on(B, good)
 prog, mine = user_words(h, first)
@@ -182,7 +198,7 @@ eff = l1(prog); pk = l2(prog); info, obl = l3(prog)
 named = {w['name']: w['key'] for w in prog if w['num'] in mine and w['name']}
 want = {'sum3': (3, 1), 'rot': (3, 3), 'avg3': (3, 1), 'answer': (0, 1), 'count': (0, 1),
         'f': (0, 1), 'bump': (0, 0), 'cls': (1, 1), 'ex': (1, 1), 'ti': (1, 1), 'sq': (1, 1), 'ab': (1, 1), 'sg': (1, 1), 'nest': (2, 1), 'cnt': (1, 0),
-        'fib': (1, 1), 'sum': (1, 1), 'stars': (1, 0), 'dots': (1, 0), 'dbl': (2, 1), 'nest': (1, 0),
+        'fib': (1, 1), 'sum': (1, 1), 'stars': (1, 0), 'dots': (1, 0), 'dbl': (2, 1), 'nest2': (1, 0),
         'upto': (1, 0), 'two': (1, 0)}
 assert {n: eff[named[n]] for n in want} == want, {n: eff[named[n]] for n in want}
 assert all(info[named[n]]['finishes'] for n in want)

@@ -18,7 +18,7 @@
 
   Variables at $70000 + offset, through v:
     0 state, 1 while compiling   4 newest dictionary entry   8 token length
-    c dp: here, the data-space pointer   10 error seen   14 end of input   18 number ok
+    c dp: here, the data-space pointer   10 errors, a count   14 end of input   18 number ok
     20 note length   28 number value   2c minus sign   30 number base
     34 number index   38 in a literal, while replaying raw HAL   3c literal value
     40 unread: when set, the next word gives back the token already read
@@ -90,9 +90,10 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
 :hh ([ s d n -- ]) zz _ ;
 :yy ([ s d n -- ]) " Uhh { O Mb O MB $00000001 + % $00000001 + % } $00000001 - Jyy ;
 
-( print the token, then mark that an error was seen )
+( print the token, then count the error: 10 counts up, so a word can tell
+  whether its own reading added one )
 :hh ([ a n -- ]) " Uzz { " Mb Ie $00000001 + } $00000001 - Jhh ;
-:V ([ -- ]) $0000003O Ie $00000020 Ie $00070100 $00000008 vv @ hh $0000000J Ie  $00000001 $00000010 vv ! ;
+:V ([ -- ]) $0000003O Ie $00000020 Ie $00070100 $00000008 vv @ hh $0000000J Ie  $00000010 vv @ $00000001 + $00000010 vv ! ;
 
 ( make a dictionary entry for the token, with these flags; first 3 spare
   cells, where the crit-bit node used to be, then the entry, on the list )
@@ -180,7 +181,8 @@ $0000003K $00070300 MB  $00000068 $00070301 MB  $00000061 $00070302 MB  $0000006
 ( the interpreter: one token at a time until the input ends )
 :0 ([ xt -- ]) _ V ;
 :1 ([ en -- ]) $00000004 + @ " U0 X ;
-:3 ([ en -- ]) $00000004 + @ $00000000 Tr ;
+( an entry with no code, such as a ROW:, can't be compiled: an error, not a call to 0 )
+:3 ([ en -- ]) $00000004 + @ " U0 $00000000 Tr ;
 :2 ([ en -- ]) " $00000008 + @ $00000002 L& U3 " $0000000L + @ % $00000010 + @ ll ;
 '2 $00000000 rr compile,
 :4 ([ en -- ]) " $00000008 + @ $00000001 L& $00000000 = $00000000 vv @ L& U1 J2 ;

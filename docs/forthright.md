@@ -265,6 +265,14 @@ tag-words 4 + @ CONSTANT tag-root
 - **Tags decide.** `+ - *` on a tagged number (`u32 s32 addr flag char`) must give the true result in its reading, or the word is refused. On an untagged value, a machine word, they wrap as the hardware does.
 - `+%` is `um+ nip`, `*%` is `um* nip`, and `-%` is `swap invert um+ nip invert`: each keeps the whole result and drops the high part, so the wrap is plain in the HAL. Use them for a tagged value that should wrap; the result is untagged.
 
+## 6i. Errors and guards (2026-12-23)
+
+- **Errors count up:** HALforth's at $70010, the compiler's at $7100c.
+- **A definition whose reading adds an error is abandoned:** its name is unlinked and nothing is emitted. One whose emitting adds an error loses its name the same way. The log keeps what was emitted, since the log is the record and is never rewound, but nothing can call it by name.
+- **Structure is checked after reading, before emitting:** each `IF BEGIN FOR CASE` has its own closer, and no `THEN AGAIN NEXT ENDCASE ELSE WHILE OF ENDOF` stands outside one.
+- **Misused words report instead of crashing:** `'` of an unknown name; `IMPORT`, `REEXPORT` and `UNLOAD` of something that isn't a module (found by its name entry on the module list, never by running the name); importing a module that hasn't ended, which includes itself; `END-MODULE` with no module open; `export` with nothing defined since `MODULE` or `END-MODULE`; a `ROW:` entry used in a definition, or compiled by any other path.
+- A duplicate name is reported, and the second definition is abandoned. Defining words other than `:` and `HLPR:` still make the duplicate entry after the report; the error count marks the build as failed.
+
 ## 7. `CASE … OF … ENDOF … ENDCASE`
 
 ```

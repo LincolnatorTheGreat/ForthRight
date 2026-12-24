@@ -49,11 +49,16 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 32 $70610 c!  124 $70611 c!  32 $70612 c!  112 $70613 c!  97 $70614 c!  114 $70615 c!  116 $70616 c!  32 $70617 c!  100 $70618 c!  101 $70619 c!  99 $7061a c!  32 $7061b c!  49 $7061c c!
 32 $70620 c!  124 $70621 c!  32 $70622 c!  112 $70623 c!  97 $70624 c!  114 $70625 c!  116 $70626 c!  32 $70627 c!  109 $70628 c!  97 $70629 c!  121 $7062a c!  45 $7062b c!  101 $7062c c!  110 $7062d c!  100 $7062e c!
 32 $70630 c!  124 $70631 c!  32 $70632 c!  112 $70633 c!  97 $70634 c!  114 $70635 c!  116 $70636 c!  32 $70637 c!  102 $70638 c!  111 $70639 c!  114 $7063a c!  101 $7063b c!  118 $7063c c!  101 $7063d c!  114 $7063e c!
-:0 '     ([ -- xt ]) word find 4 + @ ;0
-:0 [']   ([ -- ]) ' 3 ref, ;0 immediate
-:0 J0    ([ -- ]) ' 1 ref, ;0 immediate
-:0 U0    ([ -- ]) ' 2 ref, ;0 immediate
+( tk, the bootstrap tick, for the words that make jumps; ' itself, below,
+  reports an unknown name, which needs U0 )
+:0 tk    ([ -- xt ]) word find 4 + @ ;0
+:0 [']   ([ -- ]) tk 3 ref, ;0 immediate
+:0 J0    ([ -- ]) tk 1 ref, ;0 immediate
+:0 U0    ([ -- ]) tk 2 ref, ;0 immediate
 :0 noop  ([ -- ]) ;0
+( ' of an unknown name is an error, and gives 0 )
+:0 t-none ([ z -- z ]) error ;0
+:0 '     ([ -- xt ]) word find dup U0 t-none 4 + @ ;0
 
 ( ---- the crit-bit dictionary, built first: HALforth keeps a plain list ----
   Each entry has 3 cells just before it, its node: -12 the bit it tests,
@@ -166,14 +171,17 @@ cb-build
 :0 val@   ([ i -- v ]) item 4 + @ ;0
 :0 val!   ([ v i -- ]) item 4 + ! ;0
 :0 add    ([ v k -- ]) n@ item !  n@ item 4 + !  n@ 1 + $71000 ! ;0
-:0 cerr   ([ -- ]) 63 emit 99 emit 116 emit 108 emit 10 emit  1 $7100c ! ;0
+:0 cerr   ([ -- ]) 63 emit 99 emit 116 emit 108 emit 10 emit  $7100c @ 1 + $7100c ! ;0
 
 ( ---- reading a definition into items, up to the closing ; ---- )
 :0 flags    ([ en -- n ]) 8 + @ ;0
 :0 h-bad    ([ n -- ]) drop error ;0
 :0 h-num    ([ -- ]) number U0 h-bad 1 add ;0
 :0 h-nf     ([ zero -- ]) drop h-num ;0
-:0 h-plain  ([ en -- ]) 0 add ;0
+( an entry with no code that isn't inline, a ROW: or a marker such as ;HAL,
+  can't be used in a definition )
+:0 h-norow  ([ en -- ]) drop error ;0
+:0 h-plain  ([ en -- ]) dup 4 + @ over flags 2 and or U0 h-norow 0 add ;0
 :0 h-word   ([ en -- ]) dup $71004 @ = U0 h-plain drop 0 9 add ;0
 :0 h-imm    ([ en -- ]) dup flags 1 and U0 h-word 4 + @ execute ;0
 ( FOR and BEGIN may be followed by a loop declaration, the loop's witness:
@@ -191,7 +199,8 @@ cb-build
 :0 h-look   ([ -- ]) find dup U0 h-nf h-ctl ;0
 :0 paren?   ([ -- f ]) tok 1 = swap c@ 40 = and ;0
 :0 handle   ([ -- ]) paren? U0 h-look skip-comment ;0
-:0 done?    ([ -- f ]) n@ 1 - kind@ 11 = ;0
+:0 dn-no    ([ -- f ]) 0 ;0
+:0 done?    ([ -- f ]) n@ U0 dn-no n@ 1 - kind@ 11 = ;0
 :0 eof-err  ([ -- ]) error ;0
 :0 parse    ([ -- ]) word eof? 0 = U0 eof-err  handle  done? 0 = U0 noop J0 parse ;0
 
@@ -403,7 +412,7 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 :0 rs-loop  ([ k -- ]) dup n@ u< U0 rs-done rs-step J0 rs-loop ;0
 :0 rstack-ok ([ -- f ]) 0 rd ! 0 rt ! 0 rb ! 0 $71068 ! 0 $71070 !  0 rs-loop  $71068 @ 0 = ;0
 :0 rs-err   ([ -- ]) 63 emit 114 emit 115 emit 116 emit 97 emit 99 emit 107 emit 10 emit
-   1 $7100c !  unlink ;0
+   $7100c @ 1 + $7100c !  unlink ;0
 
 ( ---- the colon: name, stack comment, body, semicolon ---- )
 ( HLPR: words are flagged 32. At the end of a named definition they are
@@ -412,7 +421,36 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
   helpers, then the definition goes back on top )
 :0 fh-loop  ([ -- ]) latest @ flags 32 and U0 noop unlink J0 fh-loop ;0
 :0 free-hlpr ([ -- ]) latest @ >r unlink fh-loop r> relink ;0
-:0 :  ([ -- ]) 0 header  latest @ $71004 !  decl-text save-note  0 $71000 !  $74000 $71090 !  parse  rstack-ok U0 rs-err  emit-word free-hlpr ;0
+( ---- structure, checked after reading and before anything is emitted:
+  each IF BEGIN FOR CASE has its own closer THEN AGAIN NEXT ENDCASE, and no
+  closer or middle word, ELSE WHILE OF ENDOF, stands outside one. A fault is
+  at $710a4, the depth at $710a8 ---- )
+:0 want    ([ kind -- c ]) dup 2 = 4 *  over 5 = 6 * +  over 16 = 8 * +  swap 12 = 15 * + ;0
+:0 so-bad  ([ -- ]) 1 $710a4 ! ;0
+:0 so-in   ([ -- ]) $710a8 @ 0 = 0 = U0 so-bad ;0
+:0 so-op   ([ k -- ]) dup close kind@ swap kind@ want = U0 so-bad  $710a8 @ 1 + $710a8 ! ;0
+:0 so-cl   ([ k -- ]) drop so-in  $710a8 @ 1 - $710a8 ! ;0
+:0 so-mid  ([ k -- ]) drop so-in ;0
+:0 so-skip ([ k -- ]) drop ;0
+:0 so-k3   ([ k kind -- ]) dup 3 = over 7 = or over 13 = or swap 14 = or U0 so-skip so-mid ;0
+:0 so-k2   ([ k kind -- ]) dup closer? U0 so-k3 drop so-cl ;0
+:0 so-k    ([ k kind -- ]) dup opener? U0 so-k2 drop so-op ;0
+:0 so-loop ([ k -- ]) dup endi u< U0 so-skip  dup dup kind@ so-k  1 +  J0 so-loop ;0
+:0 struct-ok? ([ -- f ]) 0 $710a4 !  0 $710a8 !  match  0 so-loop  $710a4 @ 0 =  $710a8 @ 0 = and ;0
+
+( errors, decided 2026-12-23: HALforth's count at $70010 and the compiler's at
+  $7100c count up. A definition whose reading added an error is abandoned:
+  its name is unlinked and nothing is emitted. One whose emitting added an
+  error loses its name the same way; the log keeps what was emitted, since
+  the log is the record and is never rewound. The count before is at $710a0 )
+:0 errs     ([ -- n ]) $70010 @ $7100c @ + ;0
+:0 errs!    ([ -- ]) errs $710a0 ! ;0
+:0 clean?   ([ -- f ]) errs $710a0 @ = ;0
+:0 abandon  ([ -- ]) unlink ;0
+:0 c-emit   ([ -- ]) emit-word free-hlpr clean? U0 abandon ;0
+:0 c-bad    ([ -- ]) cerr abandon ;0
+:0 :  ([ -- ]) errs!  0 header  latest @ $71004 !  decl-text save-note  0 $71000 !  $74000 $71090 !  parse
+   clean? U0 abandon  struct-ok? U0 c-bad  rstack-ok U0 rs-err  c-emit ;0
 
 ( ---- HAL: name, stack comment, words, ;HAL ----
   A word built only from inline words -- the primitives, hal0 words, other HAL:
@@ -582,8 +620,9 @@ HAL: -%  ([ a b -- c ]) swap invert um+ nip invert ;HAL
   exits: its own name means itself. The next definition must be its parent,
   so no CONSTANT, VARIABLE or HAL: word may come between.  )
 : hl-note  ([ p -- ]) dup @ $73bfc !  4 + $73c00 $73bfc @ ld-copy ;
-: HLPR:    ([ -- ]) 32 header latest @ $71004 !  decl-text  $74000 $71090 !  0 loop-decl hl-note
-   0 $71000 !  $74000 $71090 !  parse  rstack-ok IF emit-word ELSE rs-err THEN ;
+: hl-emit  ([ -- ]) rstack-ok IF emit-word clean? 0 = IF abandon THEN ELSE rs-err THEN ;
+: HLPR:    ([ -- ]) errs!  32 header latest @ $71004 !  decl-text  $74000 $71090 !  0 loop-decl hl-note
+   0 $71000 !  $74000 $71090 !  parse  clean? IF struct-ok? IF hl-emit ELSE c-bad THEN ELSE abandon THEN ;
 : JUMP     ([ -- ]) word find dup IF 17 add ELSE drop error THEN ; immediate
 : 0JUMP    ([ -- ]) word find dup IF 18 add ELSE drop error THEN ; immediate
 
@@ -647,7 +686,10 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-find ([ -- en ]) cb-tok $70058 @ cb-look dup U0 md-f2 ;0
 ( a new descriptor's cells )
 :0 md-new  ([ -- d ]) 48 allot dup 48 0 fill-cells ;0
-:0 export  ([ -- ]) latest @ 8 + dup @ 16 or swap !  latest @ 4 + @ U0 noop  $70660 8 decl, ;0
+:0 export1 ([ -- ]) latest @ 8 + dup @ 16 or swap !  latest @ 4 + @ U0 noop  $70660 8 decl, ;0
+( export needs a definition made since MODULE or END-MODULE: $70094 holds the
+  newest entry as either left it, the module's name or its last word )
+:0 export  ([ -- ]) latest @ $70094 @ = 0 = U0 error export1 ;0
 ( the module's entries, oldest first, the exported ones into the tree: from
   the newest entry down to, not including, the list's mark )
 :0 md-x0   ([ en mark -- ]) drop drop ;0
@@ -656,23 +698,36 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 MODULE  ([ -- ]) md-chere latest @ dp @ md-new
    dup 12 + md-rot swap !  dup 16 + md-rot swap !  dup 8 + md-rot swap !
    dup const,  latest @ over 40 + !  $7008c @ over 44 + !  dup $7008c !
-   md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur !  $70640 8 decl, ;0
-:0 END-MODULE ([ -- ]) 0 $70058 !  latest @ md-cur @ 16 + @ md-ex
+   md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur !  $70640 8 decl,  latest @ $70094 ! ;0
+( END-MODULE needs an open module: the system's descriptor has no parent )
+:0 md-end ([ -- ]) 0 $70058 !  latest @ md-cur @ 16 + @ md-ex
    md-cur @ >r  $70058 @ r@ 4 + !  1 r@ 20 + !
    latest @ r@ 28 + !  md-chere r@ 32 + !  dp @ r@ 36 + !
-   r> @ dup md-cur !  4 + @ $70058 !  $70650 12 decl, ;0
+   r> @ dup md-cur !  4 + @ $70058 !  $70650 12 decl,  latest @ $70094 ! ;0
+:0 END-MODULE ([ -- ]) md-cur @ @ U0 error md-end ;0
 ( IMPORT name: its descriptor, as the next slot of the current module.
   REEXPORT name: the same, and its exports are passed on to whoever imports
   this module, as if they were this module's own )
 :0 md-last ([ a -- a ]) dup @ U0 noop @ J0 md-last ;0
-:0 md-imp  ([ f -- ]) ' execute 12 allot dup >r 4 + !  r@ 8 + !  0 r@ !  md-cur @ 24 + md-last r> swap ! ;0
+( a module by its name: the descriptor whose name entry it is, found on the
+  module list; not by running the name, so IMPORT dup is an error, not a dup.
+  0 after an error. IMPORT and REEXPORT need an ended module, which also keeps
+  a module from importing itself or one it is inside )
+0 VARIABLE md-en   0 VARIABLE md-hit
+: md-by    ([ en -- d ]) md-en ! 0 md-hit !  $7008c @
+   BEGIN dup WHILE dup 40 + @ md-en @ = IF dup md-hit ! THEN 44 + @ AGAIN drop md-hit @ ;
+: md-name  ([ -- d ]) word find dup IF md-by ELSE drop 0 THEN dup 0 = IF error THEN ;
+: md-ended ([ -- d ]) md-name dup IF dup 20 + @ 0 = IF drop error 0 THEN THEN ;
+: md-slot  ([ f d -- ]) 12 allot dup >r 4 + !  r@ 8 + !  0 r@ !  md-cur @ 24 + md-last r> swap ! ;
+: md-imp   ([ f -- ]) md-ended dup IF md-slot ELSE drop drop THEN ;
 :0 IMPORT  ([ -- ]) 0 md-imp ;0
 :0 REEXPORT ([ -- ]) 1 md-imp ;0
 ( UNLOAD name: only the newest thing, and only an ended module started here )
 :0 md-ok   ([ d -- f ]) dup 20 + @  over @ md-cur @ = and  over 28 + @ latest @ = and
    over 32 + @ md-chere = and  swap 36 + @ dp @ = and ;0
-:0 UNLOAD  ([ -- ]) ' execute dup md-ok U0 h-bad
-   dup 44 + @ $7008c !  dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp !  $70670 8 decl, ;0
+:0 md-un   ([ d -- ]) dup md-ok U0 h-bad
+   dup 44 + @ $7008c !  dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp !  $70670 8 decl,  latest @ $70094 ! ;0
+: UNLOAD   ([ -- ]) md-name dup IF md-un ELSE drop THEN ;
 ( the system is the first module; from here on, finding a word searches the modules )
 md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
 ' md-find $70048 !
