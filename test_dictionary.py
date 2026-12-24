@@ -113,8 +113,10 @@ check(h, 'after unlinking helpers')
 h = forth_on(B, ': bad ([ n -- n ]) >r ;  : ok ([ -- n ]) 3 ;  ok')
 assert b'bad' not in [n for n, _ in listed(h)] and signed(h)[-1:] == [3], (listed(h)[:3], signed(h))
 check(h, 'after an error')
-# shadowing: a second definition of a name wins; unlinking it brings the first back
-h = forth_on(B, 'HLPR: sh ([ -- n ]) 1 ;HLPR  : sh ([ -- n ]) 2 ;  sh')
+# shadowing: a second entry of a name wins; unlinking it brings the first back. A
+# second : of a name in the same module is abandoned now (2026-12-23), but other
+# defining words still make the entry after reporting it, so the tree must cope
+h = forth_on(B, 'HLPR: sh ([ -- n ]) 1 ;HLPR  2 CONSTANT sh  sh')
 assert signed(h)[-1:] == [2]
 check(h, 'shadowing')
 print('dictionary: ForthRight\'s crit-bit tree, built over HALforth\'s list, is the reference tree of its names (%d and %d words), '

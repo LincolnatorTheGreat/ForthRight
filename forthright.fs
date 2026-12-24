@@ -49,12 +49,13 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 32 $70610 c!  124 $70611 c!  32 $70612 c!  112 $70613 c!  97 $70614 c!  114 $70615 c!  116 $70616 c!  32 $70617 c!  100 $70618 c!  101 $70619 c!  99 $7061a c!  32 $7061b c!  49 $7061c c!
 32 $70620 c!  124 $70621 c!  32 $70622 c!  112 $70623 c!  97 $70624 c!  114 $70625 c!  116 $70626 c!  32 $70627 c!  109 $70628 c!  97 $70629 c!  121 $7062a c!  45 $7062b c!  101 $7062c c!  110 $7062d c!  100 $7062e c!
 32 $70630 c!  124 $70631 c!  32 $70632 c!  112 $70633 c!  97 $70634 c!  114 $70635 c!  116 $70636 c!  32 $70637 c!  102 $70638 c!  111 $70639 c!  114 $7063a c!  101 $7063b c!  118 $7063c c!  101 $7063d c!  114 $7063e c!
-( tk, the bootstrap tick, for the words that make jumps; ' itself, below,
-  reports an unknown name, which needs U0 )
-:0 tk    ([ -- xt ]) word find 4 + @ ;0
-:0 [']   ([ -- ]) tk 3 ref, ;0 immediate
-:0 J0    ([ -- ]) tk 1 ref, ;0 immediate
-:0 U0    ([ -- ]) tk 2 ref, ;0 immediate
+( bootstrap-tick, for the words that make jumps; ' itself, below, reports
+  an unknown name, which needs U0. A long name, since the system's names are
+  everyone's: a short one would be taken from user programs )
+:0 bootstrap-tick ([ -- xt ]) word find 4 + @ ;0
+:0 [']   ([ -- ]) bootstrap-tick 3 ref, ;0 immediate
+:0 J0    ([ -- ]) bootstrap-tick 1 ref, ;0 immediate
+:0 U0    ([ -- ]) bootstrap-tick 2 ref, ;0 immediate
 :0 noop  ([ -- ]) ;0
 ( ' of an unknown name is an error, and gives 0 )
 :0 t-none ([ z -- z ]) error ;0
