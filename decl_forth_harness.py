@@ -9,9 +9,10 @@ from forth_harness import HALFORTH, PRIMS
 B = open(_HERE + '/forthright.fs').read()
 D = open(_HERE + '/decl.fs').read()
 P = open(_HERE + '/parts.fs').read()
-# the copy area: a 128 KB log copy (ForthRight + decl.fs + law2.fs is about 100 KB), an
-# index of 2048 definitions, then the tables
-LOG, INDEX, RECS, PW, RNG, PARENT = 0x20000, 0x40000, 0x42000, 0x4e000, 0x4f000, 0x50000
+# the copy area: a 128 KB log copy (ForthRight + decl.fs + law2.fs is about 72 KB), an
+# index of 2048 definitions, 80 KB of records (that program's fill 48 KB), then the
+# tables. decl.fs's term store is at $6e000
+LOG, INDEX, RECS, PW, RNG, PARENT = 0x20000, 0x40000, 0x42000, 0x56000, 0x57000, 0x58000
 _sys = None
 
 
@@ -36,9 +37,10 @@ def forth_table(prog_h):
     h = system()
     h.mem[LOG:LOG + len(log)] = log
     h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
-              'decl-table dt-err @ dt-at @ ' % (LOG, len(log) // 4, INDEX, RECS, PW, RNG))
+              'decl-table dt-here @ dt-err @ dt-at @ ' % (LOG, len(log) // 4, INDEX, RECS, PW, RNG))
     h.translate_all()
     at = h.pop(); err = h.pop()
+    assert h.pop() <= PW, 'the records have grown past their area'
     return (err, at if err else None), h
 
 
@@ -49,8 +51,9 @@ def forth_parts(prog_h):
     h = system()
     h.mem[LOG:LOG + len(log)] = log
     h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
-              '$%x pt-parent ! decl-table dt-err @ dt-at @ dt-err @ 0 = IF part-table THEN '
+              '$%x pt-parent ! decl-table dt-here @ dt-err @ dt-at @ dt-err @ 0 = IF part-table THEN '
               'pt-err @ pt-at @ ' % (LOG, len(log) // 4, INDEX, RECS, PW, RNG, PARENT))
     h.translate_all()
     pat = h.pop(); perr = h.pop(); at = h.pop(); err = h.pop()
+    assert h.pop() <= PW, 'the records have grown past their area'
     return (err, at if err else None), (perr, pat if perr else None), h

@@ -19,7 +19,7 @@ from crosscheck_parts import program
 from decl_forth_harness import system, log_bytes, LOG, INDEX, RECS, PW, RNG, PARENT, B
 from hal_model import run, TranslateError, OPCODES
 
-TAB, GROUPS, OUT = 0x58000, 0x5a000, 0x60000     # the definition index, the groups, the item dump
+TAB, GROUPS, OUT = 0x5a000, 0x5c000, 0x5e000     # the definition index, the groups, the item dump
 
 DRIVER = r'''
 IMPORT logs
@@ -34,13 +34,13 @@ IMPORT logs
 def forth_side(prog_h, dump=True):
     log = log_bytes(prog_h); n = len(log) // 4
     assert len(log) <= INDEX - LOG, 'log too long for the copy area'
-    assert not dump or OUT + 8 * n <= 0x7f000, 'log too long to dump'
+    assert not dump or OUT + 8 * n <= 0x6e000, 'log too long to dump'
     h = system()
     h.mem[LOG:LOG + len(log)] = log
     h.inp += ' halforth ' + DRIVER + (
         ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
-        '$%x pt-parent ! decl-table dt-err @ part-table pt-err @ '
-        '$%x %d $%x lg-index dup $%x t-groups lg-ok ' % (LOG, n, INDEX, RECS, PW, RNG, PARENT, LOG, n, TAB, GROUPS))
+        '$%x pt-parent ! decl-table dt-here @ $%x u< 0 = IF 99 ELSE dt-err @ THEN part-table pt-err @ '
+        '$%x %d $%x lg-index dup $%x t-groups lg-ok ' % (LOG, n, INDEX, RECS, PW, RNG, PARENT, PW + 1, LOG, n, TAB, GROUPS))
     if dump: h.inp += '$%x %d $%x t-dump ' % (LOG, n, OUT)
     h.translate_all()
     dok = h.pop() if dump else None
