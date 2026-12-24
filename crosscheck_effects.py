@@ -1,5 +1,6 @@
-"""Cross-check: Stack effects and Max stack depth in the run (effects.fs,
-depth.fs) against stack_check.py and depth_check.py,
+"""Cross-check: Stack effects, Max stack depth and Termination in the run
+(effects.fs, depth.fs, term.fs) against stack_check.py, depth_check.py and
+term_check.py,
 on random programs of several words: random operations, the return stack,
 calls and U and J jumps to earlier words, loops (a jump back to the word
 itself), recursion, words that never return, and declared effects that are
@@ -8,7 +9,9 @@ sometimes wrong. The run's effects table must equal stack_check's effects
 stack_check refuses must be refused by the run, at the same word, for the
 same reason. Where Law 1 accepts, the run's peaks (data and return) must
 equal depth_check's, and a recursion without a usable rec N must be refused
-by both."""
+by both. Where Laws 1 and 2 accept, each word's termination result (whether
+it finishes, and a recursion's limit on its measure) must equal
+term_check's, and a refusal must match in reason."""
 import os, random, sys
 _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, _HERE)
 from shard import mine, case_seed, first
@@ -46,15 +49,26 @@ def body(r, k):
     return ' '.join(toks)
 
 
+TAG = ['', '', '', ' | may-end', ' | forever', ' | dec 1', ' | dec 2']
+
+
 def program_src(r):
-    words = []
-    for k in range(r.randint(1, 6)):
+    words = [':aa ([ x -- x ]) ;']                 # word 0: an identity, for U to leave through
+    recs = []
+    for k in range(1, r.randint(2, 7)):
         decl = ''
         if r.random() < .5:
             i, o = r.randrange(4), r.randrange(4)
             tag = ' | rec %d' % r.randrange(5) if r.random() < .5 else ''
             decl = '([ %s -- %s%s ]) ' % (' '.join('x%d' % j for j in range(i)), ' '.join('y%d' % j for j in range(o)), tag)
         if r.random() < .15: decl = '([ | part ]) '
+        if recs and r.random() < .2:      # a call to a bounded recursion, with a constant
+            words.append(':%s ([ x -- x ]) _ %s %s ;' % (names(k), lit(r.choice([0, 1, 3, 6, 20])), r.choice(recs)))
+            continue
+        if r.random() < .15:              # a recursion that shrinks its measure: rec N bounds it
+            n = r.choice([1, 2, 4, 40])
+            words.append(':%s ([ x -- x | rec %d dec 1 ]) " Uaa %s - %s %s + ;' % (names(k), n, lit(1), names(k), lit(1)))
+            recs.append(names(k)); continue
         if r.random() < .15:              # true recursion, x -- x, with or without a usable rec N
             tag = r.choice(['', ' | rec 0', ' | rec 1', ' | rec 3', ' | rec 7'])
             pad = r.choice(['', '"', '" { ', '%s +' % lit(1)])
@@ -62,8 +76,11 @@ def program_src(r):
                                                           {'"': '_', '" { ': '} _'}.get(pad, '')))
             continue
         if k and r.random() < .25:       # a counting loop that keeps the depth: x -- the exit's
-            words.append(':%s %s" U%s %s - J%s ;' % (names(k), decl, names(r.randrange(k)), lit(1), names(k)))
+            words.append(':%s ([ | %s ]) " U%s %s - J%s ;' % (names(k), r.choice(['dec 1', 'dec 1', 'may-end', 'forever', 'dec 2', 'part']),
+                                                       names(r.randrange(k)), lit(r.choice([1, 1, 2])), names(k)))
             continue
+        if r.random() < .2:
+            decl = decl[:-3] + r.choice(TAG) + ' ]) ' if decl.endswith(']) ') and '|' not in decl else decl
         words.append(':%s %s%s ;' % (names(k), decl, body(r, k)))
     return '  '.join(words)
 
@@ -115,14 +132,41 @@ def compare(src, tally):
                 got = tuple(s.ld32(t.PEAK + 8 * w['num'] + 4 * j) for j in range(2))
                 got = tuple(v - (1 << 32) if v >> 31 else v for v in got)
                 assert got == known[w['key']], (src, w['num'], 'peaks', got, known[w['key']])
-            k = 'agree'
+            k = term_compare(src, prog, tab, s)
     tally[k] = tally.get(k, 0) + 1
+
+
+TERR = [('excuse loops', 6), ('formula', 1), ('more than 64', 2),
+        ('does not get provably smaller', 3), ('needs a witness', 4), ('is too small', 8),
+        ('to a word that may never finish', 9), ('may never finish', 10), ('declared `forever`', 11),
+        ("'X'", 12), ('allows at most', 13)]
+
+
+def term_compare(src, prog, tab, s):
+    from term_check import check as check_term, TermLawError
+    try: info, _ = check_term(prog, tab); terr = None
+    except TermLawError as e: terr = str(e)
+    s.inp += ' halforth ndef @ te-all te-err @ '; s.translate_all(); te = s.pop()
+    if terr is not None:
+        want = next((v for k, v in TERR if k in terr), None)
+        assert want is not None, ('unclassified', terr)
+        assert te == want, (src, 'termination', te, terr)
+        return 'Law 3 both refuse %d' % te
+    assert te == 0, (src, 'termination refuses', te)
+    for w in prog:
+        i = info[w['key']]
+        nd = i.get('needs')
+        want = (int(i['finishes']), nd[0] if nd else 0xFFFFFFFF, nd[1] if nd else 0)
+        got = tuple(s.ld32(t.TTAB + 12 * w['num'] + 4 * j) for j in range(3))
+        assert got == want, (src, w['num'], 'termination', got, want)
+    return 'agree'
 
 
 def run_effects(h):
     log = bytes(h.mem[LOG_LO:h.ld32(SYSVARS + 8)]); n = len(log) // 4
     s = t.system(); s.mem[t.LOG:t.LOG + len(log)] = log
     s.inp += (' halforth ' + t.DRIVER + ' $%x %d $%x lg-index drop $%x se-eff ! $%x dp-peak ! ' % (t.LOG, n, t.TAB, t.EFF, t.PEAK) +
+              ' $%x te-tab ! $%x te-arena ! $5000 te-size ! $%x te-hash ! ' % (t.TTAB, t.TARENA, t.THASH) +
               ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table '
               'ndef @ se-all se-err @ ' % (t.LOG, n, t.INDEX, t.RECS, t.PW, t.RNG))
     s.translate_all()
