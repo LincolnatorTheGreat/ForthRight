@@ -32,6 +32,8 @@ IMPORT logs
 : min      ([ a b -- m ]) over over < IF drop ELSE nip THEN ;
 : max      ([ a b -- m ]) over over < IF nip ELSE drop THEN ;
 : eff@     ([ t k -- v ]) swap 12 * + se-eff @ + -4 and @ ;
+( a word's entry in the table, for the other law modules: 0 inputs 4 outputs 8 flags )
+: se@      ([ t k -- v ]) eff@ ; export
 : eff!     ([ v t k -- ]) swap 12 * + se-eff @ + -4 and ! ;
 
 ( ---- the state ---- )

@@ -21,12 +21,13 @@ I = open(_HERE + '/ivals.fs').read()
 R = open(_HERE + '/run.fs').read()
 D = open(_HERE + '/decl.fs').read()
 E = open(_HERE + '/effects.fs').read()
+P = open(_HERE + '/depth.fs').read()
 # the copy area: the log, its definition index, the declaration table (index,
 # records, program-wide, RANGE), the arena and its interning table, the
 # stack effects, the summaries. decl.fs's term store is at $6e000
 LOG, TAB, INDEX, RECS, ARENA, HASH = 0x30000, 0x38000, 0x3a000, 0x3c000, 0x40000, 0x50000
-PW, RNG = 0x52000, 0x53000
-DRIVER = ''' IMPORT run IMPORT logs IMPORT effects
+PW, RNG, PEAK = 0x52000, 0x53000, 0x54000
+DRIVER = ''' IMPORT run IMPORT logs IMPORT effects IMPORT depth
 $%x rn-arena !  $10000 rn-size !  $%x rn-hash !  10 rn-hbits ! ''' % (ARENA, HASH)
 _sys = None
 
@@ -34,7 +35,7 @@ _sys = None
 def system():
     global _sys
     if _sys is None:
-        _sys = layered(HALFORTH + PRIMS, B, D, I, E, R)
+        _sys = layered(HALFORTH + PRIMS, B, D, I, E, P, R)
         assert _sys.ld32(0x7000c) < LOG, 'data space has grown into the copy area'
         assert ''.join(_sys.out).strip() == '', ''.join(_sys.out)
     return copy.deepcopy(_sys)
@@ -315,7 +316,7 @@ if __name__ == '__main__':
     from forth_harness import dictionary_names
     g = system(); prog = from_log(g); names = dictionary_names(g)
     by = {w['key']: w for w in prog}
-    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith(('rn-', 'se-'))}; todo = list(need)
+    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith(('rn-', 'se-', 'dp-'))}; todo = list(need)
     while todo:
         for op_ in by[todo.pop()]['ops']:
             if op_[0] in ('call', 'tj', 'tjz', 'addr') and op_[1] not in need: need.add(op_[1]); todo.append(op_[1])
