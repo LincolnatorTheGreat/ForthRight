@@ -205,6 +205,14 @@ for trial in range(60):
             assert f4 == i4, (src, f4, i4)
 print('merkle: Law 4 certificates match from-scratch checks on %d builds; '
       'citations, memory re-checks and the store file behave' % law4_runs)
+# a certificate rests on the declaration as the table reads it: redefining a
+# RANGE the word uses makes it checked again, though its text is the same (review 2026-12-23)
+_st = Store()
+_src = ':aa ([ x:sh -- y ]) $00000001 + ;'
+_, _, n1, _ = check_model(run('([ range sh 0..31 ]) ' + _src), _st)
+_, _, n2, _ = check_model(run('([ range sh 0..31 ]) ' + _src), _st)
+_, _, n3, _ = check_model(run('([ range sh 0..15 ]) ' + _src), _st)
+assert n1 == 1 and n2 == 0 and n3 == 1, (n1, n2, n3)
 print('merkle: identity properties hold; incremental == from-scratch on %d programs; '
       'after the first build, %d of %d word checks were reused from certificates'
       % (agree, saved, total))

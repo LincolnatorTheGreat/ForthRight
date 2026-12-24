@@ -258,4 +258,7 @@ ok(':aa ([ p:addr -- q ]) $00000008 + ;')                                  # add
 bad(':aa ([ x:u32:..10 -- y:u32 ]) $00000005 + ; :bb ([ x:u32:..10 -- y ]) aa $OOOOOOOO + ;',
     'carry')                                                               # the tag goes through the call
 ok(':aa ([ x:s32:-5..+5 -- f:flag ]) $00000000 < ;')                       # signed < on an s32
+# a tag survives into an inline part, ForthRight's IF branches (review 2026-12-23)
+bad(':pp ([ x -- y | part ]) $00000001 + ; :aa ([ x:u32 -- y ]) pp ;', 'carry')
+ok(':pp ([ x -- y | part ]) $00000001 + ; :aa ([ x:u32:..9 -- y ]) pp ;')
 print('all range-law tests passed')

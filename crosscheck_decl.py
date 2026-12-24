@@ -138,7 +138,8 @@ if __name__ == '__main__':
             21: ':aa ([ n -- f:[ n 0 = ]) ;', 22: ':aa ([ n -- f:[ m ] ]) ;', 23: ':aa ([ n -- f:[ n n ] ]) ;',
             24: ':aa ([ x:[ 1 ] -- ]) ;', 26: ':aa ([ x:nope:..3 -- ]) ;',
             25: ':aa ([ -- f:[ 0 ' + ' '.join('%d +' % i for i in range(1, 400)) + ' ] ]) ;'}
-    for src in (':aa ([ x:s32:..100 c:char -- f:flag ]) ;', ':aa ([ s32 n:u32:1.. -- p:addr:cell ]) ;'):
+    for src in (':aa ([ n -- | dec [ n 1 - ] ]) ;', '([ module ]) ([ export ]) ([ end-module ]) ([ unload ])',
+                ':aa ([ x:s32:..100 c:char -- f:flag ]) ;', ':aa ([ s32 n:u32:1.. -- p:addr:cell ]) ;'):
         assert compare(run(src), src) == 'ok', src
     for code, src in EACH.items():
         assert compare(run(src), src) == 'error %d' % code, (code, src)

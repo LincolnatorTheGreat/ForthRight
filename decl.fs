@@ -135,7 +135,8 @@ MODULE tag-words
 ROW: rec 1 , 1 ,   ROW: dec 2 , 1 ,   ROW: forever 3 , 0 ,   ROW: a:keep 4 , 0 ,
 ROW: part 5 , 0 ,   ROW: may-end 8 , 0 ,   ROW: where 10 , 1 ,
 ( what the log records about modules: program-wide, no effect on the laws yet )
-ROW: module 11 , 0 ,   ROW: end-module 12 , 0 ,   ROW: export 13 , 0 ,   ROW: unload 14 , 0 ,
+( keys 12-15: 11 is dec [ ... ]'s )
+ROW: module 12 , 0 ,   ROW: end-module 13 , 0 ,   ROW: export 14 , 0 ,   ROW: unload 15 , 0 ,
 END-MODULE
 tag-words 4 + @ CONSTANT tag-root
 : kw-find   ([ a n -- en ]) tag-root rd-look ;

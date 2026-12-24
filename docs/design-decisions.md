@@ -923,7 +923,7 @@ Today the Python model plays the seed and the HAL translator.
 ## 2026-12-23: Modules in the log as declarations (supersedes per-module numbering in the log)
 
 - Log definition numbers stay global and append-only. Identity across runs is the content hash (references hashed as callees' hashes), so per-module numbers and (slot, number) references in the log are not needed; the import slots stay as a dictionary matter. The 12/20 split no longer applies to the log.
-- MODULE, END-MODULE, export and UNLOAD write program-wide declarations through `Tw`: `module`, `end-module`, `export` (right after the definition it marks; none for an inline-only word, which has no definition), `unload`. decl.fs and decl_table.py accept the four keywords (keys 11-14), with no effect on the laws yet. The converter is not needed.
+- MODULE, END-MODULE, export and UNLOAD write program-wide declarations through `Tw`: `module`, `end-module`, `export` (right after the definition it marks; none for an inline-only word, which has no definition), `unload`. decl.fs and decl_table.py accept the four keywords (keys 11-14; moved to 12-15 the same day, since 11 is `dec [ … ]`'s), with no effect on the laws yet. The converter is not needed.
 - Later, the run can compute module interface hashes from the marks and check that references crossing a module boundary go to exports or out to an enclosing module, which makes ForthRight's visibility rules a checked property.
 
 ## 2026-12-23: Stage B, first part: module 0's rows
@@ -973,3 +973,11 @@ Today the Python model plays the seed and the HAL translator.
 - range_check.py's inline rules for invert, rotates, um*, um+ and N/ became the functions `inv rot umul uadd umod`, so the test checks the Forth against the oracle's own code.
 - test_ivals.py: 1181 random cases in all three readings agree with range_check cell for cell, the 79 tagged refusals included; every sampled exact result is a member of Z and W; keeps? is never true when a member falls outside; ivals.fs's 183 words pass Laws 1-4.
 - Three spots where the caller's guarantee had to be visible to Value ranges: a left shift's fit test written as `hi <= $ffffffff >> c`, which works for every c from 0 to 31; shift amounts masked with `31 and`; the divisor passed through `nz`. None changes a result.
+
+### Fixes from the outside review (2026-12-23)
+A read-only review of the repo (Gemini, in Antigravity) listed bugs; each was checked against the code before fixing.
+- **Tag key 11 was used twice:** by `dec [ … ]` (DECF) and by `module`, so `([ -- | module ])` read as a formula tag. The module keys are now 12-15 in decl_table.py and decl.fs; crosscheck_decl runs a `dec [ ]` and the four module keywords.
+- **Tags were dropped entering an inline part** (range_check `inline_use`), so exact arithmetic wasn't enforced inside IF branches. Arguments now keep their tag and signed interval, and both are in the part's cache key. test_range_check has the case.
+- **merkle.py:** a certificate now cites the word's declaration as the table reads it, RANGE names resolved, so redefining a RANGE re-checks the words that use it (test_merkle has the case); parts.py is in the checker hash; A's tag survives a stored certificate; a certificate checked to Law 3 only reloads.
+- **tr_native.translate** decides failure by the emulator's exit status, so the seed's own stops (99, 38) are errors, and output that only begins with a hex E is not.
+- **test_seed and test_tr_native** are in the full suite again.

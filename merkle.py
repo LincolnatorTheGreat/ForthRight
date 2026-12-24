@@ -61,7 +61,7 @@ def content_hash(w, hashes):
 
 
 CHECKER_FILES = ('stack_check.py', 'depth_check.py', 'term_check.py', 'range_check.py',
-                 'decl_table.py', 'program.py', 'hal_model.py', 'merkle.py')
+                 'decl_table.py', 'program.py', 'hal_model.py', 'merkle.py', 'parts.py')
 
 
 def checker_hash():
@@ -190,9 +190,9 @@ def from_json(j):
     for k in ('rule', 'needs'):
         if t.get(k) is not None: t[k] = tuple(t[k])
     c['term'] = t
-    r = dict(j['range'])
-    if 'outs' in r: r['outs'] = [tuple(v) for v in r['outs']]
-    if 'A' in r: r['A'] = tuple(r['A'])
+    r = dict(j['range']) if j['range'] is not None else None      # None: checked to Law 3 only
+    if r is not None and 'outs' in r: r['outs'] = [tuple(v) for v in r['outs']]
+    if r is not None and 'A' in r: r['A'] = tuple(r['A'])
     c['range'] = r
     c['cites'] = dict(j['cites'], callees=[bytes.fromhex(x) for x in j['cites']['callees']],
                       memory=j['cites']['memory'] and bytes.fromhex(j['cites']['memory']),
@@ -201,6 +201,20 @@ def from_json(j):
 
 
 # ---- incremental checking ------------------------------------------------------
+def _t(v):
+    """A summary value as stored: lo hi tz; then 1 for a tagged unsigned, or 2
+    and the signed interval for an s32."""
+    return (v.lo, v.hi, v.tz) + ((2,) + tuple(v.s) if v.t == 's' else (1,) if v.t else ())
+
+
+def _record(tab, key):
+    """A word's declaration as the table reads it, RANGE names resolved: what
+    a certificate rests on besides the text. JSON-shaped, to compare after a reload."""
+    import json
+    r = tab.words.get(key)
+    return None if r is None else json.loads(json.dumps(r))
+
+
 def _v(t):
     """A summary value: lo hi tz; then 1 for a tagged unsigned, or 2 and the
     signed interval for an s32."""
@@ -238,6 +252,9 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
         hsh = content_hash(w, hashes)
         hashes[key] = hsh
         cert = store.certificate(hsh, chash)
+        rec = _record(tab, key)
+        if cert is not None and cert['cites'].get('record') != rec:
+            cert = None                              # its declaration reads differently now: a RANGE changed
         if cert is None:
             rechecked.add(key)
             name = label(w)
@@ -251,7 +268,7 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
                     'arenas': {'enters': sorted(arenas[key].enters)},
                     'term': {k: v for k, v in t.items() if k != 'name'}, 'obligations': mine,
                     'range': None,
-                    'cites': {'declaration': w['comment'], 'witnesses': witnesses(w['comment']),
+                    'cites': {'declaration': w['comment'], 'record': rec, 'witnesses': witnesses(w['comment']),
                               'callees': callees(w, hashes), 'memory': None}}
         effects[key] = cert['effect']; peaks[key] = cert['peaks']
         arenas[key] = ArenaUse(cert['arenas']['enters'])
@@ -275,9 +292,8 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
             r = {'checked': one['checked']}
             if key in c.sums:
                 s_ = c.sums[key]
-                r.update(outs=[(v.lo, v.hi, v.tz) + ((2,) + tuple(v.s) if v.t == 's' else (1,) if v.t else ())
-                               for v in s_['outs']],
-                         A=(s_['A'].lo, s_['A'].hi, s_['A'].tz),
+                r.update(outs=[_t(v) for v in s_['outs']],
+                         A=_t(s_['A']),
                          keepsA=s_['keepsA'])
             r['obligations'] = sorted(c.obl_by.get(key, ()))
             # A word rests on the memory declarations if Law 4 used them in its own

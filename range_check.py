@@ -116,6 +116,13 @@ def retag(v, t, id=None):
 def fresh(v, id=None): return retag(v, v.t, id)
 
 
+def keep(v):
+    """A copy that keeps v's identity, how its flag was made, and its tag."""
+    n = V(v.lo, v.hi, v.tz, v.why, v.id)
+    n.t, n.s = v.t, v.s
+    return n
+
+
 def sview(v):
     """A value's signed interval: its own if it has one, else from its unsigned view."""
     if v.s is not None: return v.s
@@ -522,11 +529,11 @@ class Checker:
             return ('arg', ids.index(x.id)) if x.id in ids else ('val', x.lo, x.hi, x.tz)
         def why(v):
             return None if not v.why else (v.why[0], ref(v.why[1]), ref(v.why[2]))
-        sig = (key, tuple((v.lo, v.hi, v.tz, ids.index(v.id), why(v)) for v in args),
-               (A0.lo, A0.hi, A0.tz),
+        sig = (key, tuple((v.lo, v.hi, v.tz, v.t, v.s, ids.index(v.id), why(v)) for v in args),
+               (A0.lo, A0.hi, A0.tz, A0.t, A0.s),
                tuple((d, desc[d].lo, desc[d].hi, desc[d].tz, ids.index(desc[d].id)) for d in dk))
         if sig not in self.memo:
-            S, A = [V(v.lo, v.hi, v.tz, v.why, v.id) for v in args], A0
+            S, A = [keep(v) for v in args], A0     # fresh, with identity, flag and tag kept
             mark = ('inline', sig)                 # collect what this analysis uses...
             self.cur.append(mark)
             try:

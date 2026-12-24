@@ -95,16 +95,20 @@ def run(img, stdin=b'', limit=0):
         os.environ.pop('RVEMU_DUMP', None)
         for p in (path, dump):
             if os.path.exists(p): os.unlink(p)
-    return out, whole
+    return out, whole, status
 
 
 def translate(text, stdin=b'', limit=0):
-    out, whole = run(image(None if text is None else text.encode('latin-1')), stdin, limit)
+    out, whole, status = run(image(None if text is None else text.encode('latin-1')), stdin, limit)
     code, mem = whole[:0x100000], whole[0x100000:]
     rd = lambda a: int.from_bytes(mem[a:a + 4], 'little')
     log = mem[LOG_LO:rd(SYSVARS + 8)]
-    if out.startswith('E'):
-        return Native(int(out.split()[0][1:], 16), None, log, mem[:LOG_LO], out, code, mem)
+    # The exit status says whether it failed: 0 is a clean end. The translator
+    # also prints Ecode; the seed's own stops (99, 38) print nothing. Output
+    # that only begins with a hex E is not an error (review 2026-12-23).
+    if status != 0:
+        err = int(out.split()[0][1:], 16) if out.startswith('E') else status
+        return Native(err, None, log, mem[:LOG_LO], out, code, mem)
     items = [int(t, 16) for t in out.split()]
     return Native(0, items[::-1], log, mem[:LOG_LO], out, code, mem)
 
