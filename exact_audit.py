@@ -1,12 +1,10 @@
-"""Stage D's migration aid (untrusted): every Law 4 refusal under exact
-arithmetic, in each trusted source set, at once.
+"""Every Law 4 refusal in each trusted source set, at once (untrusted aid).
 
-The law tests stop at the first refusal; moving a source over is quicker with
-the whole list. A refused word gets 'any value' outputs, so its callers are
-still checked. Run:  python3 exact_audit.py [set ...]
-Sets: decl law3 walker reader arith ring."""
+The law tests stop at the first refusal; tagging a source, or changing it,
+is quicker with the whole list. A refused word gets 'any value' outputs, so
+its callers are still checked. Run:  python3 exact_audit.py [set ...]
+Sets: decl law3 walker reader arith."""
 import os, sys
-os.environ['FR_EXACT'] = '1'
 _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, _HERE)
 import range_check as rc
 from range_check import prepare, check_one, RangeLawError, FULL
@@ -17,7 +15,6 @@ from depth_check import peaks as l2
 from term_check import check as l3
 from decl_table import decls_for
 
-rc.EXACT = True
 src = lambda f: open(os.path.join(_HERE, f)).read()
 B = src('forthright.fs')
 SETS = {

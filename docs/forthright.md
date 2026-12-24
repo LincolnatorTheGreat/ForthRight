@@ -256,6 +256,15 @@ tag-words 4 + @ CONSTANT tag-root
 - **A vocabulary is never imported.** Its names would shadow ordinary words, such as `+` in the formula vocabulary.
 - `,` is `4 allot !`. `allot` now declares that its result is a whole cell, which it always was.
 
+## 6h. Tags and wrapping on purpose: `+%`, `-%`, `*%` (2026-12-23)
+
+```
+: area ([ w:u32:..1000 h:u32:..1000 -- a:u32 ]) * ;     exact: proven to fit
+: hash ([ h c -- h ]) swap 31 *% +% ;                    untagged: a machine word
+```
+- **Tags decide.** `+ - *` on a tagged number (`u32 s32 addr flag char`) must give the true result in its reading, or the word is refused. On an untagged value, a machine word, they wrap as the hardware does.
+- `+%` is `um+ nip`, `*%` is `um* nip`, and `-%` is `swap invert um+ nip invert`: each keeps the whole result and drops the high part, so the wrap is plain in the HAL. Use them for a tagged value that should wrap; the result is untagged.
+
 ## 7. `CASE … OF … ENDOF … ENDCASE`
 
 ```

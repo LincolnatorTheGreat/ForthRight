@@ -73,7 +73,7 @@ err(d.item, 4, 'x:nope', R); err(d.item, 4, 'x:', R); err(d.item, 18, '@$2000:..
 assert d.item('x:s32', R) == it(ANY, 2) and d.item('s32', R) == it(ANY, 2) and d.item('n:u32', R) == it(ANY, 1)
 assert d.item('f:flag', R) == it((0, 1, 0), 4) and d.item('c:char:..9', R) == it((0, 9, 0), 5)
 assert d.item('x:s32:..100', R) == it((0x80000000, 100, 0), 2) and d.item('s32:0..', R) == it((0, 0x7fffffff, 0), 2)
-assert d.item('p:addr:cell', R) == it(CELL, 3) and d.item('x:u32:sh', R) == it((0, 31, 0), 1)
+assert d.item('p:addr:cell', R) == it((0, 0xFFFFF, 2), 3) and d.item('x:u32:sh', R) == it((0, 31, 0), 1)
 assert d.item_name('s32', R) is None and d.item_name('flag:0..1', R) is None and d.item_name('x:s32', R) == 'x'
 err(d.item, 26, 'x:nope:..3', R); err(d.item, 4, 's32:', R); err(d.item, 5, 'x:flag:2..9', R)
 

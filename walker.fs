@@ -36,7 +36,7 @@
               44 the declaration table is malformed
               45 the program needs more room than the walker has
               46 a fetch a memory rule may cover: memory rules, not yet
-              48 + - or * may wrap in its reading, with wk-exact set: stage D
+              48 + - or * on a tagged number may not give the true result: stage D
             Law 3, as law3.fs:  4 dec N, but input N doesn't get smaller on
               every pass   5 a loop or recursion with no witness   7 recursion
               with no witness in a may-end or forever word   9 rec N below 33
@@ -59,16 +59,17 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 0 VARIABLE wk-this   0 VARIABLE wk-mode   0 VARIABLE wk-nrem   0 VARIABLE wk-dead   0 VARIABLE wk-curop
 0 VARIABLE wk-tn   0 VARIABLE wk-gen   0 VARIABLE wk-fresh   0 VARIABLE wk-sp   0 VARIABLE wk-rsp
 0 VARIABLE wk-trn   0 VARIABLE wk-A   0 VARIABLE wk-keep   0 VARIABLE wk-rec ([ cell ])
-( exact arithmetic, stage D: + - * must fit their reading. Off until every
-  source has moved over; z-sg is the reading of the next node made, 1 signed )
-0 VARIABLE wk-exact   0 VARIABLE z-sg
+( tags decide, stage D: + - * on a tagged number must give the true result
+  in its reading; on untagged machine words they wrap. A node's reading:
+  0 untagged, 1 a tagged unsigned, 2 an s32. z-sg is the next node's )
+0 VARIABLE z-sg
 
 : wk-bad   ([ code -- ]) wk-err @ IF drop ELSE wk-err ! wk-this @ wk-errw ! THEN  1 wk-dead ! ;
 : wk-live  ([ -- f ]) wk-dead @ wk-err @ or 0 = ;
 
-( ---- nodes: tag a b, the range lo hi tz, and the reading, 1 for signed ---- )
+( ---- nodes: tag a b, the range lo hi tz, and the reading 0 1 or 2 ---- )
 : nd       ([ i -- a ]) 32 * wk-nodes @ + ;
-: nd-sg    ([ i -- f ]) nd 24 + @ ;
+: nd-sg    ([ i -- r ]) nd 24 + @ ;
 : nd-tag   ([ i -- t ]) nd @ ;
 : nd-a     ([ i -- x ]) nd 4 + @ ;
 : nd-b     ([ i -- x ]) nd 8 + @ ;
@@ -180,11 +181,12 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
      0 ar-any
    ENDCASE ;
 : arith?   ([ -- f ]) o-op @ dup 8 = over 9 = or swap 10 = or ;
-( + - *: the reading is signed if either operand is; with wk-exact, the true result must fit it )
-: ex-arith ([ -- ]) o-a @ nd-sg o-b @ nd-sg or  dup z-sg !
-   wk-exact @ IF o-op @ swap ar-fits? 0 = IF 48 wk-bad THEN ELSE drop THEN ;
+( + - *: the result's reading is the stronger of the operands', s32 first; on
+  a tagged number the true result must fit it )
+: ex-arith ([ -- ]) o-a @ nd-sg o-b @ nd-sg umax  dup z-sg !
+   dup IF o-op @ swap 2 = ar-fits? 0 = IF 48 wk-bad THEN ELSE drop THEN ;
 ( the range: a signed product that fits comes from its corners; the rest from arcs.fs )
-: s-mul?   ([ -- f ]) o-op @ 10 = z-sg @ and  10 1 ar-fits? and ;
+: s-mul?   ([ -- f ]) o-op @ 10 = z-sg @ 2 = and  10 1 ar-fits? and ;
 : op-range ([ -- ]) s-mul? IF ar-smul ELSE arc-op THEN ;
 : op2      ([ a b op -- i ]) o-op ! o-b ! o-a !  ident? IF ELSE drop
    o-a @ nd>x  o-b @ nd>y  arith? IF ex-arith op-range ELSE arc-op THEN  o-op @ 16 + o-a @ o-b @ intern THEN ;
@@ -275,8 +277,8 @@ $57400 CONSTANT fq   0 VARIABLE fq-n   0 VARIABLE fq-i
 0 VARIABLE r-r ([ cell ])   0 VARIABLE r-p
 : rule@    ([ a:cell -- lo hi tz ]) >r r@ @ r@ 4 + @ r> 8 + @ ;
 : item-a   ([ k -- a ]) 16 * r-r @ + 12 + ;
-( an item's reading, from its tag cell: s32, tag 2, is signed )
-: item-sg  ([ a:cell -- f ]) 12 + @ 2 = ;
+( an item's reading, from its tag cell: 2 for s32, 1 for another tag, 0 for none )
+: item-sg  ([ a:cell -- r ]) 12 + @ dup 2 = IF ELSE 0 = 0 = THEN ;
 ( the rule on input p of word t, 0 the top; and on output j )
 : in-rule  ([ t p -- a f ]) r-p ! record r-r !  r-r @ IF r-r @ @ -1 = IF 0 0 ELSE
    r-p @ r-r @ @ u< IF r-r @ @ 1 - r-p @ - item-a 1 ELSE 0 0 THEN THEN ELSE 0 0 THEN ;

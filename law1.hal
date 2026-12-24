@@ -30,7 +30,7 @@
   Heights D and M are stored plus $10000, so they never go below zero.
   Modes: 0 next cell is a kind   1 literal value to skip   2 note text      )
 
-:vv ([ off -- addr | @$9000:cell @$9018:0..1 @$905c:0..1 @$9000:=0 @$9018:=0 @$905c:=0 ]) $00009000 + ;
+:vv ([ off -- a | @$9000:cell @$9018:0..1 @$905c:0..1 @$9000:=0 @$9018:=0 @$905c:=0 ]) $00009000 + ;
 :mm ([ a b -- max ]) O O % < C? ;
 :zz ([ a b -- ]) _ _ ;
 :qq ([ -- ]) ;
@@ -146,7 +146,7 @@
 :bb ([ n -- ]) _ ;
 :ww ([ n -- | dec 1 ]) " Ubb tt $00000001 - Jww ;
 
-:rr ([ addr:cell ncells -- ]) % $00009000 !  $00000000 $00009004 !  $00000000 $00009024 !  $00000000 $00009028 !  Jww ;
+:rr ([ a:cell ncells -- ]) % $00009000 !  $00000000 $00009004 !  $00000000 $00009024 !  $00000000 $00009028 !  Jww ;
 
 ( the effect of every opcode: $1000 + in*16 + out; X, opcode 35, is 9: refused )
 $00001012 $0000J000 !  $00001010 $0000J004 !  $00001022 $0000J008 !  $00001023 $0000J00L !  $00001021 $0000J010 !

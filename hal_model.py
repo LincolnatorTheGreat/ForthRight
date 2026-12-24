@@ -453,9 +453,9 @@ class HAL:
     def bin(self, f):
         b = self.pop(); a = self.pop(); self.push(f(a, b))
     # Exact arithmetic's second witness (stage D): with `exact` set, + - * raise
-    # when the true result fits neither reading, unsigned nor signed. The
-    # reading is erased from the code, so a wrap in one reading only can't be
-    # judged here; one in both is a checker bug if the program was accepted.
+    # when the true result fits neither reading, unsigned nor signed. Tags are
+    # erased from the code, so set it only for a program whose + - * are all on
+    # tagged numbers; there, a wrap in both readings is a checker bug.
     exact = False
     def xbin(self, f, sym):
         b = self.pop(); a = self.pop(); r = f(a, b)

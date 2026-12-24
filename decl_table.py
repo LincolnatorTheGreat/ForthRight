@@ -30,7 +30,10 @@ ANY = (0, M32, 0)
 CELL = (0, M32, 2)
 # built-in tags (stage D, 2026-12-23): number -> name, and each one's own rule
 TAG_NAMES = {'u32': 1, 's32': 2, 'addr': 3, 'flag': 4, 'char': 5}
-TAG_RULES = {1: ANY, 2: ANY, 3: ANY, 4: (0, 1, 0), 5: (0, 255, 0)}
+# addr: an address inside memory, 0 up to the memory top. The build's top; for
+# now the model's 1 MB, and a port will give its own.
+MEM_TOP = 0xFFFFF
+TAG_RULES = {1: ANY, 2: ANY, 3: (0, MEM_TOP, 0), 4: (0, 1, 0), 5: (0, 255, 0)}
 S32 = 2                         # the one signed reading
 
 # error codes, shared with decl.fs

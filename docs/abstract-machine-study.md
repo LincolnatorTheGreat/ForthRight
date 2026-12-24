@@ -638,6 +638,8 @@ Every word already has a declaration, so type checking is local: at each call, c
 
 ## 24. Exact arithmetic by default (2026-12-21)
 
+*Revised 2026-12-23: exactness applies to tagged values only; untagged values are machine words that wrap. See design-decisions.md, "Stage D: tags decide".*
+
 - **`+`, `-` and `*` mean the exact result.** They compile to exactly the HAL operations (`+`, `-`, `N*`), with no run-time check; Value ranges must prove the result fits the result's tag. If it can't, the program is rejected, with the choices named: wrap on purpose, widen, or add a range precondition.
 - **Wrapping is explicit:** `+%`, `-%`, `*%` (hashes, random number generators, cryptography).
 - **Widening is explicit:** `UM*` (exact, 32×32 → 64), which is the HAL's `Nm`.

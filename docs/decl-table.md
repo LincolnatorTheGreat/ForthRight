@@ -23,13 +23,14 @@ The library takes the log's address and a free region of data memory, and return
 +0   n-in     items left of --       (-1: no -- at all, e.g. a program-wide declaration)
 +4   n-out    items right of --
 +8   n-tags   entries after the |
-+12  items:   (n-in + n-out) rules, 3 cells each, in written order
++12  items:   (n-in + n-out) items, 4 cells each, in written order: a rule and a tag
      tags:    n-tags entries, 6 cells each
 ```
 
 - **Items are in written order,** left to right, as the text reads. So the top of the stack at entry is input item `n-in - 1`. Checkers convert to "index from the top" themselves; the table doesn't pick a convention the text doesn't have.
 - **Names are not stored.** They're for the reader, and the text is still in the log.
 - **A plain name is stored as the rule "any value",** so every item has a rule and checkers have no special case.
+- **An item's fourth cell is its tag** (stage D, 2026-12-23): 0 none, 1 `u32`, 2 `s32`, 3 `addr`, 4 `flag`, 5 `char`. Forms: `name`, `rule`, `name:rule`, `tag`, `name:tag`, `name:tag:rule`, `tag:rule`. The item's rule is the tag's own rule met with any rule written after it: `addr` is 0 up to the memory top (the model's 1 MB for now), `flag` 0..1, `char` 0..255, the others any value. Under `s32` a range is read as signed, so `x:s32:..100` runs from -2**31. A bare tag, or a tag first, has no name. Error 26: a middle part that isn't a tag. decl.fs reads tag names from the vocabulary `tag-names`.
 
 ## 3. A rule: 3 cells
 

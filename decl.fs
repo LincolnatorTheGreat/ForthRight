@@ -148,10 +148,11 @@ tag-words 4 + @ CONSTANT tag-root
 : item2     ([ a n -- ]) over over has-dots? IF ir @ read-rule ELSE over over rng-find
    IF ir @ read-rule ELSE drop drop ir @ rule-any THEN THEN ;
 ( an item's tag: 0 none, or a built-in tag from the vocabulary tag-names,
-  stage D. A row: the tag's number, then its own rule, lo hi tz )
+  stage D. A row: the tag's number, then its own rule, lo hi tz. addr is an
+  address inside memory, up to the memory top: the model's 1 MB for now )
 0 VARIABLE it-tag
 MODULE tag-names
-ROW: u32 1 , 0 , -1 , 0 ,   ROW: s32 2 , 0 , -1 , 0 ,   ROW: addr 3 , 0 , -1 , 0 ,
+ROW: u32 1 , 0 , -1 , 0 ,   ROW: s32 2 , 0 , -1 , 0 ,   ROW: addr 3 , 0 , $fffff , 0 ,
 ROW: flag 4 , 0 , 1 , 0 ,   ROW: char 5 , 0 , 255 , 0 ,
 END-MODULE
 tag-names 4 + @ CONSTANT tagn-root

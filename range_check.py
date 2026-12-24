@@ -49,11 +49,12 @@ import os
 
 M32 = 0xFFFFFFFF
 S_MIN, S_MAX = -(1 << 31), (1 << 31) - 1
-# Exact arithmetic (study §24, stage D): + - * must be proved not to wrap in
-# their reading, signed when either operand is an s32 value, else unsigned.
-# +% -% *% compile to um+ / um* and a nip, so they never reach this rule.
-# Off until every source has moved over; FR_EXACT=1 turns it on.
-EXACT = os.environ.get('FR_EXACT') == '1'
+# Tags decide (stage D, 2026-12-23). An untagged value is a machine word: its
+# + - * wrap, and a result that may wrap is any value. A tagged value is a
+# number, and its + - * must give the true result in its reading, signed for
+# s32 and unsigned for the other tags, or the word is refused. A literal or an
+# untagged operand mixed into a tagged one takes the tag and must fit it.
+# A value's `t`: None untagged, 'u' a tagged unsigned, 's' an s32.
 
 
 class RangeLawError(Exception):
@@ -66,12 +67,13 @@ _ids = [0]
 
 class V:
     """[lo, hi] unsigned, tz low bits known zero, `why` = how a flag was made.
-    `s`: for a value read as signed (an s32), its signed interval; lo and hi
-    stay its unsigned view, which everything else reads."""
-    __slots__ = ('lo', 'hi', 'tz', 'why', 'id', 's')
+    `t`: its tag's reading, None untagged, 'u' or 's'. `s`: for an s32, its
+    signed interval; lo and hi stay its unsigned view, which everything else
+    reads."""
+    __slots__ = ('lo', 'hi', 'tz', 'why', 'id', 's', 't')
 
     def __init__(self, lo, hi, tz=0, why=None, id=None):
-        self.s = None
+        self.s = None; self.t = None
         tz = min(tz, 32)
         if tz:                                   # tighten bounds to the alignment
             m = (1 << tz) - 1
@@ -97,8 +99,21 @@ def SV(slo, shi, tz=0):
     if tz:                                       # the same tightening as V's
         m = (1 << tz) - 1
         slo, shi = (slo + m) & ~m, shi & ~m
-    v.s = (slo, shi)
+    v.s = (slo, shi); v.t = 's'
     return v
+
+
+def retag(v, t, id=None):
+    """A fresh copy of v read as t: None, 'u' or 's'."""
+    if t == 's':
+        n = SV(*sview(v), tz=v.tz)
+    else:
+        n = V(v.lo, v.hi, v.tz); n.t = t
+    n.id = id if id is not None else n.id
+    return n
+
+
+def fresh(v, id=None): return retag(v, v.t, id)
 
 
 def sview(v):
@@ -110,16 +125,17 @@ def sview(v):
 
 
 def exact(k, a, b, fail):
-    """+ - * with exact arithmetic: the true result must fit the reading."""
+    """+ - * on a tagged operand: the true result must fit the reading, signed
+    if either operand is an s32, else unsigned; the result has that tag."""
     t = min(a.tz, b.tz) if k != 'mul' else a.tz + b.tz
-    if a.s is not None or b.s is not None:                 # signed reading
+    if 's' in (a.t, b.t):                                  # signed reading
         (x1, x2), (y1, y2) = sview(a), sview(b)
         if k == 'add': lo, hi = x1 + y1, x2 + y2
         elif k == 'sub': lo, hi = x1 - y2, x2 - y1
         else: c = (x1 * y1, x1 * y2, x2 * y1, x2 * y2); lo, hi = min(c), max(c)
         if lo < S_MIN or hi > S_MAX:
-            fail('%s may overflow as signed: %d..%d %s %d..%d gives %d..%d; use %s%% to wrap on purpose, '
-                 'or narrow an input' % ({'add': '+', 'sub': '-', 'mul': '*'}[k], x1, x2,
+            fail('%s on an s32 may overflow: %d..%d %s %d..%d gives %d..%d; narrow an input, '
+                 'or wrap on purpose with %s%%' % ({'add': '+', 'sub': '-', 'mul': '*'}[k], x1, x2,
                                          {'add': '+', 'sub': '-', 'mul': '*'}[k], y1, y2, lo, hi,
                                          {'add': '+', 'sub': '-', 'mul': '*'}[k]))
         return SV(lo, hi, t)
@@ -128,9 +144,9 @@ def exact(k, a, b, fail):
     else: lo, hi = a.lo * b.lo, a.hi * b.hi
     if lo < 0 or hi > M32:
         o = {'add': '+', 'sub': '-', 'mul': '*'}[k]
-        fail('%s may %s: %r %s %r; use %s%% to wrap on purpose, or narrow an input'
+        fail('%s on a tagged number may %s: %r %s %r; narrow an input, or wrap on purpose with %s%%'
              % (o, 'go below 0' if lo < 0 else 'carry past 32 bits', a, o, b, o))
-    return V(lo, hi, t) if lo != hi else K(lo)
+    return retag(V(lo, hi, t) if lo != hi else K(lo), 'u')
 
 
 def ctz(c): return 32 if c == 0 else (c & -c).bit_length() - 1
@@ -141,9 +157,13 @@ def mask_of(h): return (1 << h.bit_length()) - 1
 
 
 def join(a, b):
-    if a.s is not None and b.s is not None:          # both signed: stay signed
-        return SV(min(a.s[0], b.s[0]), max(a.s[1], b.s[1]), min(a.tz, b.tz))
-    return V(min(a.lo, b.lo), max(a.hi, b.hi), min(a.tz, b.tz))
+    """Either value; a tag on either side is kept, s32 first."""
+    if 's' in (a.t, b.t):
+        (x1, x2), (y1, y2) = sview(a), sview(b)
+        return SV(min(x1, y1), max(x2, y2), min(a.tz, b.tz))
+    v = V(min(a.lo, b.lo), max(a.hi, b.hi), min(a.tz, b.tz))
+    v.t = a.t or b.t
+    return v
 
 
 def binop(k, a, b):
@@ -168,7 +188,7 @@ def binop(k, a, b):
 
 def compare(k, a, b):
     """= < T : always a flag; decided outright when the ranges allow."""
-    if k == 'slt' and (a.s is not None or b.s is not None):
+    if k == 'slt' and 's' in (a.t, b.t):
         (x1, x2), (y1, y2) = sview(a), sview(b)
         if x2 < y1: return K(1)
         if x1 >= y2: return K(0)
@@ -200,8 +220,16 @@ def shift(k, a, u):
 
 # ---- refinement by U tests ------------------------------------------------
 def narrow(v, lo=None, hi=None):
-    return V(max(v.lo, lo if lo is not None else 0),
-             min(v.hi, hi if hi is not None else M32), v.tz, v.why, v.id)
+    """v as an unsigned test left it; its tag stays, and an s32 keeps the part
+    of its signed interval the narrowed unsigned view still allows."""
+    n = V(max(v.lo, lo if lo is not None else 0),
+          min(v.hi, hi if hi is not None else M32), v.tz, v.why, v.id)
+    n.t = v.t
+    if v.t == 's' and n.lo <= n.hi:
+        a, b = sview(n)                             # n has no interval of its own yet
+        n.s = (max(v.s[0], a), min(v.s[1], b)) if v.s is not None else (a, b)
+        if n.s[0] > n.s[1]: n.s = v.s
+    return n
 
 
 def facts(f, nonzero):
@@ -247,8 +275,9 @@ def refine(state, f, nonzero):
 class Rule:
     """A set of allowed values: unsigned intervals (a signed range that crosses
     zero is two of them) plus `tz`, low bits that must be zero (2 = cell)."""
-    def __init__(self, parts=((0, M32),), tz=0, signed=False, text=None):
+    def __init__(self, parts=((0, M32),), tz=0, signed=False, text=None, reading=None):
         self.parts, self.tz, self.signed = tuple(sorted(parts)), tz, signed
+        self.reading = 's' if signed and reading else reading   # its item's tag: None, 'u' or 's'
         self.text = text           # the declaration's own spelling, for messages
 
     def sparts(self):
@@ -275,14 +304,17 @@ class Rule:
     def entry(self):
         """The value to assume: the interval, or everything when it wraps.
         An s32 item's value carries its signed interval."""
-        if self.signed:
+        if self.reading == 's':
             sp = self.sparts()
             lo, hi = (sp[0] if len(sp) == 1 else (S_MIN, S_MAX))
             return SV(lo, hi, self.tz)
         if len(self.parts) == 1:
             lo, hi = self.parts[0]
-            return V(lo, hi, max(self.tz, ctz(lo)) if lo == hi else self.tz)
-        return FULL(self.tz)
+            v = V(lo, hi, max(self.tz, ctz(lo)) if lo == hi else self.tz)
+        else:
+            v = FULL(self.tz)
+        v.t = self.reading
+        return v
 
     def is_full(self): return self.parts == ((0, M32),) and self.tz == 0
 
@@ -290,7 +322,8 @@ class Rule:
         parts = [(max(a, c), min(b, d)) for a, b in self.parts for c, d in o.parts
                  if max(a, c) <= min(b, d)]
         if not parts: raise RangeLawError('rules with no value in common: %s and %s' % (self, o))
-        return Rule(parts, max(self.tz, o.tz), self.signed or o.signed)
+        rd = 's' if 's' in (self.reading, o.reading) else (self.reading or o.reading)
+        return Rule(parts, max(self.tz, o.tz), self.signed or o.signed, reading=rd)
 
     def __str__(self):
         if self.text: return self.text
@@ -315,8 +348,10 @@ def arc_rule(r, text=None):
     its tag: s32 makes the rule's reading signed."""
     from decl_table import S32
     lo, hi, tz = r[:3]
+    tag = r[3] if len(r) > 3 else 0
     parts = ((lo, hi),) if lo <= hi else ((0, hi), (lo, M32))
-    return Rule(parts, tz, signed=len(r) > 3 and r[3] == S32, text=text)
+    return Rule(parts, tz, signed=tag == S32, text=text,
+                reading='s' if tag == S32 else 'u' if tag else None)
 
 
 def item_texts(comment):
@@ -368,7 +403,7 @@ class Checker:
                 n_in, n_out, items = r[0], r[1], r[2]
                 texts = item_texts(w['comment'])
                 for k, it in enumerate(items):
-                    if it[:3] == ANY_ARC and it[3] != S32: continue   # a plain name: any value
+                    if it[:3] == ANY_ARC and not it[3]: continue       # a plain name, untagged: any value
                     if it[2] == FORMULA:
                         raise RangeLawError('%s: item %d is declared by a formula: using a formula needs '
                                             'Law 8 (the proof kernel)' % (label(w), k + 1))
@@ -425,7 +460,7 @@ class Checker:
         """A at entry: its rule, or any value; with an identity, so a:keep can be checked."""
         r = self.arule.get(key)
         v = r.entry() if r is not None else FULL()
-        return V(v.lo, v.hi, v.tz, None, ('A0', key))
+        return fresh(v, ('A0', key))
 
     def summary(self, key, path):
         """Check `key` once, from its declaration: its input rules (any value
@@ -605,7 +640,7 @@ class Checker:
                 stack += [con.get(('out', j), ANY).entry() for j in range(o - 1, -1, -1)]
                 return FULL()
             r = self.use(tgt, args, A, path + [self.label[tgt]], d)
-            stack += [V(v.lo, v.hi, v.tz) for v in reversed(r['outs'])]
+            stack += [fresh(v) for v in reversed(r['outs'])]
             for D in self.arenas.get(tgt, self.no_arenas).enters:
                 if tgt in self.inline and D in r.get('desc', {}): d[D] = r['desc'][D]
                 else: d.pop(D, None)               # it moved; the rule still holds
@@ -659,9 +694,9 @@ class Checker:
             elif k == 'tor': rs.append(pop())
             elif k == 'fromr': st.append(rs.pop())
             elif k == 'rfetch': st.append(rs[-1])
-            elif k in ('add', 'sub', 'mul') and EXACT:
-                b = pop(); a = pop(); st.append(exact(k, a, b, fail))
-            elif k in ('add', 'sub', 'mul', 'and', 'or', 'xor'):
+            elif k in ('add', 'sub', 'mul'):                # exact on a tagged number, else wrapping
+                b = pop(); a = pop(); st.append(exact(k, a, b, fail) if a.t or b.t else binop(k, a, b))
+            elif k in ('and', 'or', 'xor'):
                 b = pop(); a = pop(); st.append(binop(k, a, b))
             elif k in ('eq', 'ult', 'slt'):
                 b = pop(); a = pop(); st.append(compare(k, a, b))
@@ -775,6 +810,8 @@ class Checker:
             if not vs: outs.append(FULL()); continue
             v = vs[0]
             for x in vs[1:]: v = join(v, x)
+            rule = con.get(('out', j))                       # a tagged output: its callers get the tag
+            if rule is not None and rule.reading: v = retag(v, rule.reading)
             outs.append(v)
         keepsA = all(a is not None and a.id == ('A0', key) for _, a, _d in exits)
         if key in self.keep and not keepsA:                  # a:keep: A as it was found

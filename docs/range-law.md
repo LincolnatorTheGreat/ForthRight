@@ -40,6 +40,14 @@ Each op has a rule for its result. For example:
 - Understood tests: `=` `<` and `T` (signed `T` only when both sides are non-negative), plus `#0 =` used as "not" on any of them.
 - If a test makes a side impossible, that side isn't checked.
 
+## 1a. Tags decide whether arithmetic is exact (stage D, 2026-12-23)
+
+- **An untagged value is a machine word.** `+ - *` on it wrap as the hardware does; a result that may wrap is any value, as before.
+- **A tagged value is a number** (`u32 s32 addr flag char`, later user tags). Its `+ - *` must give the true result in its reading, signed if either operand is an `s32`, else unsigned, or the word is refused. A literal or an untagged operand mixed in takes the tag and must fit it.
+- The tag travels: through stack shuffles, joins, narrowing by tests, and a callee's tagged outputs. `<` on an `s32` compares signed; an `s32` contract is compared in the signed view, so `-5..+5` is one interval.
+- `+% -% *%` wrap on purpose (`um+ nip`, `um* nip`, `swap invert um+ nip invert`); their result is an untagged machine word.
+- The walker (walker.fs) enforces the same rule, error 48, with a reading cell in each node.
+
 ## 2. Contracts: rules on the declaration's stack items
 
 **Since 2026-11-24, rules are written on the items of the declaration itself.** The full grammar is in hal-underlayer-spec §4.

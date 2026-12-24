@@ -71,8 +71,6 @@ def checker_hash():
     h = hashlib.sha256()
     for f in CHECKER_FILES:
         h.update(f.encode() + b'\0' + open(_HERE + '/' + f, 'rb').read())
-    import range_check
-    h.update(b'exact' if range_check.EXACT else b'wrapping')   # stage D's switch changes Law 4
     return h.digest()
 
 
@@ -204,9 +202,13 @@ def from_json(j):
 
 # ---- incremental checking ------------------------------------------------------
 def _v(t):
-    """A summary value: lo hi tz, and its signed interval when it has one."""
+    """A summary value: lo hi tz; then 1 for a tagged unsigned, or 2 and the
+    signed interval for an s32."""
     from range_check import V, SV
-    return SV(t[3], t[4], t[2]) if len(t) > 3 else V(t[0], t[1], t[2])
+    if len(t) > 4: return SV(t[4], t[5], t[2])
+    v = V(t[0], t[1], t[2])
+    if len(t) > 3: v.t = 'u'
+    return v
 
 
 def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4):
@@ -273,7 +275,8 @@ def check_incremental(prog, store, chash=None, decls=None, machine=None, upto=4)
             r = {'checked': one['checked']}
             if key in c.sums:
                 s_ = c.sums[key]
-                r.update(outs=[(v.lo, v.hi, v.tz) + (tuple(v.s) if v.s is not None else ()) for v in s_['outs']],
+                r.update(outs=[(v.lo, v.hi, v.tz) + ((2,) + tuple(v.s) if v.t == 's' else (1,) if v.t else ())
+                               for v in s_['outs']],
                          A=(s_['A'].lo, s_['A'].hi, s_['A'].tz),
                          keepsA=s_['keepsA'])
             r['obligations'] = sorted(c.obl_by.get(key, ()))

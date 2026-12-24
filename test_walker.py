@@ -110,6 +110,21 @@ for what, src, want, want_old in CASES:
     assert want or not old, (what, 'the old Law 4 accepts what the walker refuses')
     new += want and not old
 print('walker: %d Law 3 cases as expected' % len(L3))
+
+# tags decide (stage D): the walker and the old Law 4 agree on each case
+TAGS = [(':aa ([ x -- y ]) $00000001 - ;', True), (':aa ([ x:u32 -- y ]) $00000001 + ;', False),
+        (':aa ([ x:u32:1.. -- y ]) $00000001 - ;', True), (':aa ([ x:u32 y -- z ]) + ;', False),
+        (':aa ([ x:s32:-5..+5 -- y:s32:-6..+4 ]) $00000001 - ;', True), (':aa ([ x:s32 -- y ]) $00000001 - ;', False),
+        (':aa ([ x:s32:-100..+100 y:s32:-100..+100 -- z:s32:-10000..+10000 ]) N* ;', True),
+        (':aa ([ x:s32:..100 -- y:s32 ]) $00000002 N* ;', False), (':aa ([ x:u32 -- y ]) $00000001 Nc Sn ;', True),
+        (':aa ([ p:addr -- q ]) $00000008 + ;', True),
+        (':aa ([ x:u32:..10 -- y:u32 ]) $00000005 + ; :bb ([ x:u32:..10 -- y ]) aa $OOOOOOOO + ;', False)]
+for src, want in TAGS:
+    h = run(src); (err, ew), _ = W.walk(h, l1(from_log(h)))
+    try: l4(h); old = True
+    except Exception: old = False
+    assert (err == 0) == want == old and err in (0, 48), (src, err, old)
+print('walker: %d tag cases agree with the old Law 4' % len(TAGS))
 print('walker: %d hand cases as expected; %d of them accepted now that the old Law 4 refuses; its own %d words '
       'pass Laws 1-4 (needs %d data, %d return cells; %d stores left for Law 5)'
       % (len(CASES), new, len(keep), pk[top][0], pk[top][1], len(obl4)))

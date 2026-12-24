@@ -243,4 +243,19 @@ except RangeLawError as e:
     assert 'bad' in str(e) and 'shift amount' in str(e), e
 progT = Program([w for w in keep if names.get(w['num']) == 'shl']); progT.decls = pT.decls
 check(progT)
+# ---- tags decide (stage D): untagged words wrap; a tagged number's + - * must be exact
+ok(':aa ([ x -- y ]) $00000001 + ;'); ok(':aa ([ x -- y ]) $00000001 - ;')
+bad(':aa ([ x:u32 -- y ]) $00000001 + ;', 'carry past 32 bits')
+bad(':aa ([ x:u32 -- y ]) $00000001 - ;', 'go below 0')
+ok(':aa ([ x:u32:1.. -- y ]) $00000001 - ;'); ok(':aa ([ x:u32:..10 y:0..10 -- z ]) + ;')
+bad(':aa ([ x:u32 y -- z ]) + ;', 'carry')                                # an untagged operand must fit
+ok(':aa ([ x:s32:-5..+5 -- y:s32:-6..+4 ]) $00000001 - ;')               # signed reading, signed contract
+bad(':aa ([ x:s32 -- y ]) $00000001 - ;', 'on an s32 may overflow')
+ok(':aa ([ x:s32:-100..+100 y:s32:-100..+100 -- z:s32:-10000..+10000 ]) N* ;')
+bad(':aa ([ x:s32:..100 -- y:s32 ]) $00000002 N* ;', 'on an s32 may overflow')
+ok(':aa ([ x:u32 -- y ]) $00000001 Nc Sn ;')                               # +%: wrapping on purpose
+ok(':aa ([ p:addr -- q ]) $00000008 + ;')                                  # addr is bounded by memory
+bad(':aa ([ x:u32:..10 -- y:u32 ]) $00000005 + ; :bb ([ x:u32:..10 -- y ]) aa $OOOOOOOO + ;',
+    'carry')                                                               # the tag goes through the call
+ok(':aa ([ x:s32:-5..+5 -- f:flag ]) $00000000 < ;')                       # signed < on an s32
 print('all range-law tests passed')
