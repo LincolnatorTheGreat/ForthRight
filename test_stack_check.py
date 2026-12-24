@@ -84,7 +84,8 @@ assert parse_comment(' a -- b|c d ') == (1, 2)               # only a LONE | is 
 assert parse_comment(' a -- | -- b c ') == (1, 0)            # dashes after the bar don't count
 eff('([ range u32 0..$ffffffff ]) :ww ([ x:u32 sh:0..31 -- y:u32 | a:keep ]) L< ;', 'ww', (2, 1))
 # Law 1 reads the declaration table, so a malformed declaration is an error
-bad(':ww ([ x:u32 -- y ]) ;', "not a range, cell, or a RANGE name: 'u32'")       # RANGE never defined
+bad(':ww ([ x:u16 -- y ]) ;', "not a range, cell, or a RANGE name: 'u16'")       # RANGE never defined
+bad(':ww ([ x:nope:..3 -- y ]) ;', 'not a tag')                                      # a middle part that isn't a tag
 bad(':ww ([ a--b ]) ;', 'write -- apart')
 
 # ---- red-team issue #2: a word that never returns still takes its inputs --------
