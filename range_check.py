@@ -218,6 +218,36 @@ def shift(k, a, u):
     return FULL()
 
 
+# The rest read unsigned views and give untagged results. Two-result
+# operations return (below, top): high then low, carry then sum, remainder
+# then quotient.
+def inv(a): return V(M32 - a.hi, M32 - a.lo)
+
+
+def rot(k, a, u):
+    if a.const() and u.const():
+        x, r = a.lo, u.lo & 31
+        if k == 'rotr': r = (32 - r) & 31
+        return K(x << r | x >> (32 - r))
+    return FULL()
+
+
+def umul(a, b):
+    lo_p, hi_p = a.lo * b.lo, a.hi * b.hi
+    return V(lo_p >> 32, hi_p >> 32), (V(lo_p, hi_p, a.tz + b.tz) if hi_p <= M32 else FULL(a.tz + b.tz))
+
+
+def uadd(a, b):
+    s_hi, t = a.hi + b.hi, min(a.tz, b.tz)
+    return (K(0) if s_hi <= M32 else K(1) if a.lo + b.lo > M32 else FLAG(),
+            V(a.lo + b.lo, s_hi, t) if s_hi <= M32 else FULL(t))
+
+
+def umod(a, b):
+    """b.lo >= 1, which the caller checks."""
+    return V(0, min(a.hi, b.hi - 1)), V(a.lo // b.hi, a.hi // b.lo)
+
+
 # ---- refinement by U tests ------------------------------------------------
 def narrow(v, lo=None, hi=None):
     """v as an unsigned test left it; its tag stays, and an s32 keeps the part
@@ -705,33 +735,21 @@ class Checker:
                 need(u, u.hi <= 31, 'shift amount must be <= 31')
                 st.append(shift(k, a, u))
             elif k == 'inv':
-                a = pop(); st.append(V(M32 - a.hi, M32 - a.lo))
+                a = pop(); st.append(inv(a))
             elif k in ('rotl', 'rotr'):                     # any amount: taken mod 32
-                u = pop(); a = pop()
-                if a.const() and u.const():
-                    x, r = a.lo, u.lo & 31
-                    if k == 'rotr': r = (32 - r) & 31
-                    st.append(K(x << r | x >> (32 - r)))
-                else: st.append(FULL())
+                u = pop(); a = pop(); st.append(rot(k, a, u))
             elif k == 'select':
                 f = pop(); b = pop(); a = pop()
                 need(f, f.hi <= 1, 'select flag must be 0 or 1')
                 st.append(a if f.lo == 1 else b if f.hi == 0 else join(a, b))
             elif k == 'umul':                    # low cell on top
-                b = pop(); a = pop()
-                lo_p, hi_p = a.lo * b.lo, a.hi * b.hi
-                st.append(V(lo_p >> 32, hi_p >> 32))
-                st.append(V(lo_p, hi_p, a.tz + b.tz) if hi_p <= M32 else FULL(a.tz + b.tz))
+                b = pop(); a = pop(); st.extend(umul(a, b))
             elif k == 'uadd':                    # carry below, sum on top
-                b = pop(); a = pop()
-                s_hi, t = a.hi + b.hi, min(a.tz, b.tz)
-                st.append(K(0) if s_hi <= M32 else K(1) if a.lo + b.lo > M32 else FLAG())
-                st.append(V(a.lo + b.lo, s_hi, t) if s_hi <= M32 else FULL(t))
+                b = pop(); a = pop(); st.extend(uadd(a, b))
             elif k == 'umod':
                 b = pop(); a = pop()
                 need(b, b.lo >= 1, 'divisor must not be 0')
-                st.append(V(0, min(a.hi, b.hi - 1)))
-                st.append(V(a.lo // b.hi, a.hi // b.lo))
+                st.extend(umod(a, b))
             elif k == 'fetch':
                 a = pop(); need(a, a.tz >= 2, '@ address must be a multiple of 4')
                 st.append(self.fetched(a))

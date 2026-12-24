@@ -27,7 +27,7 @@ Each stage is tested on its own, and the old checkers keep running until the las
 
 **D. Exact arithmetic and tags (§23, §24).** *Built 2026-12-23, revised: tags decide. Exactness applies to tagged values; untagged values wrap. Items carry a tag cell; both checkers enforce it.* `+ − *` must be proved not to wrap, or the word is refused; `+% −% *%` wrap explicitly; a tag gives a value's reading (signed or unsigned). This changes the language, so the compiler, the model, the Python range oracle and the existing tests move together. It comes before E because plain intervals rely on it.
 
-**E. Plain intervals (P2),** replacing arcs: lo..hi in the tag's reading, plus alignment bits. Tested against brute force at small widths, as arcs are.
+**E. Plain intervals (P2),** *built 2026-12-23 as ivals.fs, biased intervals with a reading, cross-checked cell for cell against range_check; the walker stays on arcs until G.* replacing arcs: lo..hi in the tag's reading, plus alignment bits. Tested against brute force at small widths, as arcs are.
 
 **F. The run.** One generic step per operation, driven by the table, over nodes kept in arenas released at each word's end (P4); interning sized per word; narrowing direct and back through ±c, c−x and invert, with a bounded worklist (P5). Law modules read what the run recorded: Stack effects, Max stack depth, Termination, Value ranges. Cross-checked against the Python oracles and against the old checkers on the same programs, until they agree everywhere.
 
