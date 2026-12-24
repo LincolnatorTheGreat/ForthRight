@@ -192,14 +192,17 @@ IMPORT term
 : acc!     ([ lo hi tz rd a:cell -- ]) >r r@ 12 + ! r@ 8 + ! r@ 4 + ! r> ! ;
 : acc@     ([ a:cell -- lo hi tz rd ]) >r r@ @ r@ 4 + @ r@ 8 + @ r> 12 + @ ;
 
-( ---- frames: 64, of 192 bytes. +0 the stack's base, below the inputs
+( ---- frames: 64, of 208 bytes. +0 the stack's base, below the inputs
   +4 inputs  +8 outputs, at most 8  +12 where the caller goes on  +16 how
   it was entered: 0 the word, 1 a call, 2 a jump  +20 the return stack's
   base  +24 exits so far  +28 the saved paths' height at entry  +32 A,
   joined over the exits  +48 A at the first exit  +52 1 while every exit
-  keeps A  +56 A at entry  +60 the definition  +64 the outputs, joined ---- )
-0 12288 BUFFER: frames   0 VARIABLE fp   0 VARIABLE pc   0 VARIABLE state
-: fr       ([ off -- a:cell ]) fp @ 1 - 63 and 192 * + frames + -4 and ;
+  keeps A  +56 A at entry  +60 the definition  +64 the outputs, joined
+  +192 what went wrong at an exit, told when the frame is done, as
+  range_check does after all its paths: 1 an output broke its rule, 2 a
+  join failed ---- )
+0 13312 BUFFER: frames   0 VARIABLE fp   0 VARIABLE pc   0 VARIABLE state
+: fr       ([ off -- a:cell ]) fp @ 1 - 63 and 208 * + frames + -4 and ;
 : acc      ([ j -- a:cell ]) 7 and 16 * 64 + fr ;
 
 ( ---- saved paths: each U test's fall-through, until the jump side is done.
@@ -380,7 +383,7 @@ IMPORT term
 ( a part, inline: a frame in the caller's stack )
 : frame!   ([ t mode -- ]) 1 fp +!  16 fr !  dup 60 fr !  dup n-in sp @ swap - 0 fr !  dup n-in 4 fr !
    n-out dup 9 u< 0 = IF drop 8 8 fail THEN 8 fr !
-   pc @ 12 fr !  rsp @ 20 fr !  0 24 fr !  sv-top @ 28 fr !  areg @ 56 fr !  1 52 fr !
+   pc @ 12 fr !  rsp @ 20 fr !  0 24 fr !  0 192 fr !  sv-top @ 28 fr !  areg @ 56 fr !  1 52 fr !
    60 fr @ lg-def@ pc !  sp @ 0 fr @ u< IF 2 fail THEN ;
 : enter    ([ t mode -- ]) fp @ 63 u< IF frame! ELSE drop drop 8 fail THEN ;
 : self?    ([ t -- f ]) 60 fr @ = ;
@@ -393,10 +396,11 @@ IMPORT term
 
 ( ---- an exit: its outputs and A joined into the frame's ---- )
 : put      ([ n a:cell -- ]) >r ival r> acc! ;
-: merge    ([ n a:cell -- ]) dup >r acc@ iv-x! >y 0 iv-bad ! iv-join iv-bad @ IF 4 fail THEN iv-z@ r> acc! ;
+: later    ([ bit -- ]) 192 fr @ or 192 fr ! ;
+: merge    ([ n a:cell -- ]) dup >r acc@ iv-x! >y 0 iv-bad ! iv-join iv-bad @ IF 2 later THEN iv-z@ r> acc! ;
 : take     ([ n a:cell -- ]) 24 fr @ IF merge ELSE put THEN ;
 : x-out    ([ j -- n ]) sp @ 8 fr @ - + 255 and 4 * stk + @ ;
-: out-ok   ([ d -- ]) dup c-in + dup ruled? IF swap x-out swap meets? 0 = IF 15 fail THEN ELSE drop drop THEN ;
+: out-ok   ([ d -- ]) dup c-in + dup ruled? IF swap x-out swap meets? 0 = IF 1 later THEN ELSE drop drop THEN ;
 : exit!    ([ -- ]) sp @ 8 fr @ u< IF 2 fail ELSE
    60 fr @ cr-set  has? IF 8 fr @ 15 and dup FOR dup r@ - out-ok NEXT drop THEN
    8 fr @ 15 and dup FOR dup r@ - dup x-out swap acc take NEXT drop
@@ -420,7 +424,8 @@ IMPORT term
    24 fr @ 1 = IF 48 fr @ ELSE 32 fr acc@ fresh THEN areg !
    12 fr @ pc !  16 fr @ -1 fp +!  2 = IF 1 ELSE 0 THEN state ! ;
 : keeps?   ([ -- ]) 60 fr @ record 4 find-tag nip 52 fr @ 0 = and IF 20 fail THEN ;
-: finish   ([ -- ]) keeps?  fp @ 1 = IF summary 4 state ! ELSE back THEN ;
+: told     ([ -- ]) 192 fr @ 1 and IF 15 fail THEN  192 fr @ 2 and IF 4 fail THEN ;
+: finish   ([ -- ]) told keeps?  fp @ 1 = IF summary 4 state ! ELSE back THEN ;
 
 ( ---- one item of the log, at pc ---- )
 : item     ([ pay kind -- ]) CASE 3 OF rn-op ENDOF 4 OF drop cur-at @ 4 + -4 and @ rn-lit ENDOF

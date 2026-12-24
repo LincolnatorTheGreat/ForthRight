@@ -12,7 +12,7 @@ import decl_table as d
 from decl_table import DeclError
 from hal_model import run, TranslateError, LOG_LO, SYSVARS
 import crosscheck_decl as cd
-from test_run import system, LOG, INDEX, RECS, PW, RNG, DRIVER
+from run_harness import system, LOG
 
 
 def reference(h):
@@ -27,8 +27,7 @@ def reference(h):
 def forth(h, extra=''):
     log = bytes(h.mem[LOG_LO:h.ld32(SYSVARS + 8)]); n = len(log) // 4
     s = system(); s.mem[LOG:LOG + len(log)] = log
-    s.inp += (' halforth ' + DRIVER + ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! '
-              '$%x dt-rng ! decl-table dt-err @ fo-all fo-err @ fo-at @ ' % (LOG, n, INDEX, RECS, PW, RNG) + extra)
+    s.inp += ' halforth %d or-setup decl-table dt-err @ fo-all fo-err @ fo-at @ ' % n + extra
     s.translate_all()
     return s
 
