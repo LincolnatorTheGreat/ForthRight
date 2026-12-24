@@ -1,6 +1,6 @@
 # Stage F: the run, design (2026-12-23)
 
-Status: design, for approval. Stage F of one-run-checker-plan.md. It builds on what stages A–E made: the log's module marks (A), the operation rows (B), the reader kit and vocabularies (C), tags and exact arithmetic (D), and plain intervals, `ivals.fs` (E). It follows decisions P1–P5 (checker-review.md §6) and the producer/verifier split (§10a).
+Status: approved 2026-12-24, with the answers in §5. Being built: F1. Stage F of one-run-checker-plan.md. It builds on what stages A–E made: the log's module marks (A), the operation rows (B), the reader kit and vocabularies (C), tags and exact arithmetic (D), and plain intervals, `ivals.fs` (E). It follows decisions P1–P5 (checker-review.md §6) and the producer/verifier split (§10a).
 
 ## 1. What the run is
 
@@ -65,3 +65,8 @@ Then stage G retires law1.hal, law2.fs, law3.fs, walker.fs, arcs.fs and decl.fs'
 1. **How close the run must be to range_check.** I propose exact agreement on verdicts and summaries, with each difference named and justified, since ivals.fs already matches range_check cell for cell. The alternative, "sound, and at least as precise," is looser and harder to test.
 2. **The producer.** witness.py stays the untrusted producer, in Python, as decided ("a later step, but soon"). The run is only the verifier. A Forth producer comes after F.
 3. **Size.** The walker's real law-checking was about 9 KB of its 23 (checker-review §2). With the table, ivals.fs and the removed bookkeeping, I'd expect the run to be about 10–12 KB plus ivals.fs's 10.7 KB, against the 23 + 14 + 18 KB of walker.fs, arcs.fs and decl.fs today. That's a guess; F2 will show the real rate.
+
+**Answers (2026-12-24):**
+1. Exact agreement with range_check on verdicts and summaries, each difference named and justified.
+2. witness.py stays the producer for now, but moving off Python is wanted soon: the Python model and oracles are what make a test run slow. Once the native path carries the checking, local models (Muse Glimmer 1.5 at hundreds of tokens per second over 3 slots, Qwen 4 35B at about 130) can red-team the system at high speed and volume.
+3. Size is not a goal yet. Once a verified compiler exists, each new compiler is checked by the last one against the laws, and size can be worked on then.
