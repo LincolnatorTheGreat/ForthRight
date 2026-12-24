@@ -5,9 +5,8 @@
     python3 run_tests.py full       also the cross-checks and soundness fuzzers.
                                     For changes to a checker's analysis, and at
                                     milestones.
-                                    native_law2 and native_law3 run those checkers
-                                    natively under QEMU, if qemu-system-riscv32
-                                    is there.
+                                    native_run runs the one-run checker natively
+                                    under QEMU, or rvemu if a C compiler is there.
     python3 run_tests.py NAME...    just these (e.g. fuzz_range_check)
     -j N                            run N processes at a time (e.g. full -j 24).
                                     The fuzzers and cross-checks are split into
@@ -22,16 +21,16 @@ import time
 
 QUICK = ['test_hal_model', 'test_stack_check', 'test_depth_check', 'test_term_check',
          'test_range_check', 'test_emission_log', 'test_merkle', 'test_halforth',
-         'test_forthright', 'test_law2_forth', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith', 'test_ring', 'test_modules', 'test_ops', 'test_reader', 'test_dictionary', 'test_rv_batch', 'test_law3_forth', 'test_arcs', 'test_ivals', 'test_run', 'test_formula', 'test_walker']
-FULL = ['test_build_cache', 'crosscheck_law1', 'crosscheck_law2', 'crosscheck_decl', 'crosscheck_parts', 'crosscheck_logs', 'crosscheck_run', 'fuzz_stack_check', 'fuzz_depth_check',
-        'fuzz_term_check', 'fuzz_range_check', 'native_law2', 'crosscheck_law3', 'native_law3', 'crosscheck_walker', 'crosscheck_walker3', 'native_walker', 'native_run',
+         'test_forthright', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith', 'test_ring', 'test_modules', 'test_ops', 'test_reader', 'test_dictionary', 'test_rv_batch', 'test_ivals', 'test_run', 'test_formula']
+FULL = ['test_build_cache', 'crosscheck_decl', 'crosscheck_parts', 'crosscheck_logs', 'crosscheck_run', 'fuzz_stack_check', 'fuzz_depth_check',
+        'fuzz_term_check', 'fuzz_range_check', 'native_run',
         'test_seed', 'test_tr_native']
 
 
 # Suites that run independent random cases: these can be split into shards.
 # The number is each one's relative cost, which sets how many shards it gets.
-SHARDABLE = {'test_run': 3, 'test_formula': 2, 'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_logs': 2, 'crosscheck_run': 4, 'native_run': 4, 'crosscheck_decl': 3, 'crosscheck_law2': 3,
-             'fuzz_term_check': 1, 'crosscheck_law1': 1, 'native_law2': 4, 'native_law3': 4, 'crosscheck_law3': 2, 'crosscheck_walker': 3, 'crosscheck_walker3': 2, 'native_walker': 4, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
+SHARDABLE = {'test_run': 3, 'test_formula': 2, 'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_logs': 2, 'crosscheck_run': 4, 'native_run': 4, 'crosscheck_decl': 3,
+             'fuzz_term_check': 1, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
 
 
 # Suites with once-per-suite work big enough to deserve its own shard.
@@ -68,7 +67,7 @@ def run(names, jobs=1):
     bad, start = [], time.time()
     work = jobs_for(names, jobs)
     if jobs > 1:                                   # longest first: the slow tests, then the shards
-        slow = ['test_law2_forth', 'test_decl_forth', 'test_redteam', 'test_range_check', 'test_decl_table']
+        slow = [ 'test_decl_forth', 'test_redteam', 'test_range_check', 'test_decl_table']
         work.sort(key=lambda j: (j[0] not in slow, j[0].startswith('test_')))
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         futs = [pool.submit(one, j) for j in work]

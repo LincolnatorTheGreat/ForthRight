@@ -73,40 +73,6 @@ def split_decl(text):
     return text, []
 
 
-def parse_comment(text):
-    """'a b -- c' -> (2, 1): every item counts, typed or not (x:u32, 0..31,
-    u32). Nothing after a lone | is counted. No -- among the items: None.
-
-    This is the Python mirror of law1.hal's own small counter, kept for the
-    law1.hal cross-check. The checkers themselves read the declaration table
-    (decl_table.Decls), which is stricter.
-
-    Read one character at a time, exactly as law1.hal reads it: blanks end a
-    token; the first two dashes in a row are the separator, and also end the
-    token they're in; a token that is a lone | ends the items. A formula,
-    from a token ending in [ to the token ], is one item: the token that
-    opens it counts, the tokens inside don't."""
-    if text is None: return None
-    counts, cur, sep, bar, prev_dash, inf = [0, 0], [], False, False, False, False
-    def end():
-        nonlocal bar, inf                    # inf: inside a formula [ ... ]
-        t = ''.join(cur); cur.clear()
-        if t == '|' and not inf: bar = True
-        elif t and not bar and not inf: counts[sep] += 1
-        if inf: inf = t != ']'
-        else: inf = t.endswith('[')
-    for c in text:
-        if bar: break
-        if c in BLANKS:
-            prev_dash = False; end(); continue
-        if c == '-' and prev_dash and not sep and not inf:
-            cur.pop(); end(); sep, prev_dash = True, False; continue
-        prev_dash = c == '-' and not sep and not inf
-        cur.append(c)
-    end()
-    return tuple(counts) if sep else None
-
-
 def apply(state, eff):
     d, m = state
     i, o = eff

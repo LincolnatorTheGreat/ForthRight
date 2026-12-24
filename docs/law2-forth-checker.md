@@ -1,5 +1,7 @@
 # The Max stack depth Checker, Written in Forthright (Draft 0)
 
+> **Retired 2026-12-24 (stage G of one-run-checker-plan.md).** `law2.fs` and its harness and suites left the build; the one-run checker (run-design.md, run_harness.py) replaces it. The file is in git history. This document is kept as a record of the design.
+
 > **Since 2026-11-25:** law2.fs no longer reads declaration text. It loads after decl.fs and reads `rec N` from the declaration table, so `decl-table` must run first on the same log (decl-table.md §11). Its tag reader is gone, and a malformed table is error 4.
 
 

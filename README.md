@@ -24,7 +24,7 @@ The checkers only verify witnesses written in the source and never search; `witn
 - `hal_model.py`: the HAL as an executable model, and its translator.
 - `halforth.hal`, `prims.fs`, `forthright.fs`: the Forth compiler, bootstrapped in HAL.
 - `stack_check.py`, `depth_check.py`, `term_check.py`, `range_check.py`: Laws 1–4 (reference checkers, Python).
-- `law1.hal`, `law2.fs`, `decl.fs`, `parts.fs`: checkers and the declaration table written in HAL and Forthright themselves, cross-checked against the Python references.
+- The one-run checker, written in Forthright: `decl.fs` (the declaration table), `parts.fs` (groups of parts), `formula.fs` (the formula reader), `ivals.fs` (intervals), the law modules `effects.fs`, `depth.fs`, `term.fs`, and `run.fs` (Value ranges, one pass per word). `run_harness.py` runs it in the model or natively, against the Python references (stack_check, depth_check, term_check, range_check). law1.hal, law2.fs, law3.fs, walker.fs and arcs.fs were retired on 2026-12-24.
 - `merkle.py`: content hashes (SHA-256) and certificates.
 - `witness.py`, `witness_ranges.py`: the untrusted witness tool.
 - `redteam.py`: the entry point for adversarial testing (see `docs/redteam-sandbox-brief.md`).

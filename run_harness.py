@@ -101,8 +101,12 @@ class Result:
         return [tuple(self.get(a + 24 + 16 * k + 4 * j) for j in range(4)) for k in range(o)][::-1], A
 
 
+def fits(log):
+    assert len(log) <= TAB - LOG, 'the log is longer than the copy area (%d KB)' % ((TAB - LOG) // 1024)
+
+
 def model(h, s=None):
-    log = log_of(h); n = len(log) // 4
+    log = log_of(h); n = len(log) // 4; fits(log)
     s = s or system(); s.mem[LOG:LOG + len(log)] = log
     s.inp += ' halforth %d one-run ' % n; s.translate_all()
     stack = [s.pop() for _ in range(7)][::-1]
@@ -112,7 +116,7 @@ def model(h, s=None):
 def native_case(h):
     import native
     from rv_batch import Case
-    log = log_of(h); n = len(log) // 4
+    log = log_of(h); n = len(log) // 4; fits(log)
     nd = h.ld32(SYSVARS + 12)
     outs = [(EFF, 3 * nd), (PEAK, 2 * nd), (TTAB, 3 * nd), (SUMS, nd), (SARENA, SCELLS)]
     return Case([n], [(LOG, log)], outs)

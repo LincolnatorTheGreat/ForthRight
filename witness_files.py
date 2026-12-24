@@ -45,8 +45,7 @@ def run_on(files, roots):
 
 
 if __name__ == '__main__':
-    for files, roots in [(['decl.fs', 'parts.fs'], {'decl-table', 'part-table'}),
-                         (['decl.fs', 'law2.fs'], {'law2'})]:
+    for files, roots in [(['decl.fs', 'parts.fs'], {'decl-table', 'part-table'})]:
         edits = run_on([_HERE + '/' + f for f in files], roots)
         print(files, len(edits), 'witnesses')
         for e in edits: print('  ', e)

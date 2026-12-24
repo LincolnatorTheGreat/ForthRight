@@ -1,11 +1,11 @@
 """A layered build (build_cache.layered) is the same model as translating the
 joined text in one stream: every field but the input and the step counters.
-Checked on HALforth, the primitives, ForthRight and arcs.fs, built afresh."""
+Checked on HALforth, the primitives, ForthRight and ivals.fs, built afresh."""
 from hal_model import HAL
 from forth_harness import HALFORTH, PRIMS
-import walker_harness as W
+import run_harness as RH
 
-parts = [HALFORTH + PRIMS, W.B, W.A]
+parts = [HALFORTH + PRIMS, RH.B, RH.I]
 one = HAL(''.join(parts)); one.translate_all()
 lay = HAL(parts[0]); lay.translate_all()
 for t in parts[1:]:

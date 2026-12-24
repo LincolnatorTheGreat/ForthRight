@@ -1,6 +1,6 @@
 """A disk cache for translated HAL systems, shared by every test process.
 
-Compiling ForthRight, decl.fs, law2.fs and friends inside the Python model takes
+Compiling ForthRight, decl.fs, run.fs and friends inside the Python model takes
 minutes on one core, and every fuzzer shard and test used to do it again.
 layered(part, part, ...) returns a model that has translated the parts in
 order, loading each prefix from .cache/ when an identical build exists, so

@@ -34,7 +34,7 @@ IMPORT logs
 def forth_side(prog_h, dump=True):
     log = log_bytes(prog_h); n = len(log) // 4
     assert len(log) <= INDEX - LOG, 'log too long for the copy area'
-    assert not dump or OUT + 8 * n <= 0x6e000, 'log too long to dump'
+    assert not dump or OUT + 8 * n <= PW, 'log too long to dump'
     h = system()
     h.mem[LOG:LOG + len(log)] = log
     h.inp += ' halforth ' + DRIVER + (

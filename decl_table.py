@@ -11,7 +11,7 @@ a rule and its tag, (lo, hi, tz, tag): 0 none, or one of TAG_NAMES (study
 §23, stage D): the tag gives the value's reading, signed for s32.
 """
 M32 = 0xFFFFFFFF
-BLANKS = ' \t\n\r'       # the only separators, as in the HAL translator, decl.fs and law1.hal
+BLANKS = ' \t\n\r'       # the only separators, as in the HAL translator and decl.fs
 
 
 def tokens_at(text):

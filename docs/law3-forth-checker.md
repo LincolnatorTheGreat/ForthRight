@@ -1,5 +1,7 @@
 # The Termination checker in Forthright (law3.fs, 2026-12-19)
 
+> **Retired 2026-12-24 (stage G of one-run-checker-plan.md).** `law3.fs` and its harness and suites left the build; the one-run checker (run-design.md, run_harness.py) replaces it. The file is in git history. This document is kept as a record of the design.
+
 `law3.fs` is Termination (Termination) written in Forthright: the second law checker on the system, after Max stack depth (`law2.fs`). `term_check.py` stays as the reference and the executable spec; the two are cross-checked.
 
 ## Designed from its operations

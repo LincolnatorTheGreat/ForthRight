@@ -146,6 +146,5 @@ if __name__ == '__main__':
     print('every error code agrees: %s' % sorted(EACH))
     if '--quick' not in sys.argv:
         from forth_harness import forth_on
-        print('law1.hal:', compare(run(open(_HERE + '/law1.hal').read()), 'law1.hal'))
-        print('ForthRight + law2.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read()), 'law2'))
+        print('ForthRight + the one-run checker:', compare(forth_on(B, ''.join(open(_HERE + '/' + f).read() for f in ('decl.fs', 'parts.fs', 'ivals.fs', 'effects.fs', 'depth.fs', 'term.fs', 'run.fs', 'formula.fs'))), 'one-run'))
         print('ForthRight + decl.fs:', compare(forth_on(B, open(_HERE + '/decl.fs').read()), 'decl'))

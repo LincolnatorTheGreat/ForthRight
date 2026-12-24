@@ -9,7 +9,6 @@ from stack_check import check as l1, StackLawError
 from depth_check import peaks as l2
 from term_check import check as l3, TermLawError
 from merkle import check_incremental, Store
-from law1_hal_harness import hal_check_log
 
 B = open(_HERE + '/forthright.fs').read()
 def run(src): h = forth_on(B, src); return signed(h), ''.join(h.out)
@@ -209,9 +208,6 @@ assert [op for op in prog_ops(prog, named['avg3'])] == [('add',), ('add',), ('li
 assert prog_ops(prog, named['f']) == [('lit', 42), ('lit', 1), ('add',), ('ret',)]
 assert [op[0] for op in prog_ops(prog, named['bump'])] == ['lit', 'fetch', 'lit', 'add', 'lit', 'store', 'ret']
 hs, certs, nchecked, _ = check_incremental(prog, Store(), upto=3)
-words, err = hal_check_log(h)
-for w in prog:
-    if w['num'] in mine: assert words[w['num']] == eff[w['key']], (w['name'], words[w['num']])
 
 # ---- every FOR pass carries the witness dec 1, and it holds ------------------
 from decl_table import Decls, DEC, FOREVER, MAY_END, PART

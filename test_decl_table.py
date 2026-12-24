@@ -55,7 +55,7 @@ assert d.meet((0, M32, 0), CELL) == CELL and d.meet((0, 31, 0), (16, M32, 2)) ==
 err(d.meet, 5, (0, 3, 0), (5, 9, 0))
 err(d.meet, 6, d.a_range('-10..+10'), (5, 0xfffffffa, 0))        # overlaps at both ends
 
-# only space, tab, LF and CR separate tokens, as in decl.fs, law1.hal and the
+# only space, tab, LF and CR separate tokens, as in decl.fs and the
 # HAL translator; other control bytes are part of a token (red-team issue #6)
 assert d.tokens(' a\tb\nc\r d ') == ['a', 'b', 'c', 'd']
 assert d.tokens('a\x0bb \x0c\x85\xa0') == ['a\x0bb', '\x0c\x85\xa0']
@@ -152,14 +152,12 @@ assert img[0x60000 + 4 * names['ss']] == 0x61000
 assert [img[0x61000 + 4 * k] for k in range(15)] == [2, 1, 0, 0, 255, 0, 0, 0, 31, 0, 0, 0, M32, 0, 0]   # 4 cells an item: lo hi tz tag
 assert img[0x62000] == 1 and img[0x63000] == 2
 
-# ---- agreement: the log table, the checkers' view of it, and law1.hal's counting ------
-from stack_check import parse_comment          # the Python mirror of law1.hal's own counter
+# ---- agreement: the log table and the checkers' view of it ---------------------------
 
 
 def agree(h):
     """Table (from the log, as decl.fs builds it) and Decls (from the program
-    view, as the Python checkers use it) give the same records; and law1.hal's
-    lenient counter agrees with the table's item counts."""
+    view, as the Python checkers use it) give the same records."""
     t = d.table(h)
     from program import from_log
     prog = from_log(h)
@@ -167,19 +165,14 @@ def agree(h):
     assert dict(view.rmap) == {n: r for n, r, _, _ in t.ranges}
     for w in prog:
         assert view.words[w['key']] == t.words.get(w['num']), w['comment']
-        if w['comment'] is not None:
-            n_in, n_out = t.words[w['num']][:2]
-            assert parse_comment(w['comment']) == (None if n_in is None else (n_in, n_out)), w['comment']
     assert [r for _, r in view.pw] == t.pw
     return len(t.words), len(t.pw)
 
 
-law1 = run(open(_HERE + '/law1.hal').read())
-print('law1.hal: %d word declarations, %d program-wide' % agree(law1))
 from forth_harness import forth_on
 B = open(_HERE + '/forthright.fs').read()
-hf = forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read())
-print('ForthRight + law2.fs: %d word declarations, %d program-wide' % agree(hf))
+hf = forth_on(B, ''.join(open(_HERE + '/' + f).read() for f in ('decl.fs', 'parts.fs', 'ivals.fs', 'effects.fs', 'depth.fs', 'term.fs', 'run.fs', 'formula.fs')))
+print('ForthRight + the one-run checker: %d word declarations, %d program-wide' % agree(hf))
 parts = sum(1 for r in d.table(hf).words.values() if (5, 0, 0, 0, 0, 0) in r[3])
 assert parts > 20, parts
 
@@ -198,19 +191,6 @@ for _ in range(400):
     try:
         agree(run(src)); ok += 1
     except DeclError: rej += 1
-print('test_decl_table: meet agrees with sets on all %d arc pairs; %d random declarations: the log table, '
-      'the checkers\' view and law1.hal\'s count agree; %d rejected'
+print('test_decl_table: meet agrees with sets on all %d arc pairs; %d random declarations: the log table '
+      'and the checkers\' view agree; %d rejected'
       % (n, ok, rej))
-
-# law1.hal itself counts a formula as one item: run it on words whose declarations hold formulas
-import law1_hal_harness as L1
-from stack_check import check as l1_check, program as l1_program
-for src in [':aa ([ n -- f:[ n 0 = n 100 u< 0 = or ] ]) " $00000000 = % $00000064 < $00000000 = L| ;',
-            ':bb ([ a b -- c:[ a b + ] ]) + ;  :cc ([ x -- y | where [ x 5 u< ] dec [ x 1 - ] ]) ;',
-            ':dd ([ a b f -- x:[ a b f select ] ]) C? ;  :ee ([ a -- [ a 1 - ] ]) ;']:
-    h = run(src)
-    hal_words, hal_err = L1.hal_check(src)
-    py = l1_check(l1_program(h))
-    for w in l1_program(h):
-        assert hal_words[w['num']] == py[w['key']], (src, w['num'], hal_words[w['num']], py[w['key']])
-print('law1.hal counts formulas as one item each, as the table does')

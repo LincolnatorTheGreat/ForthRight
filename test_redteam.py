@@ -12,7 +12,7 @@ assert q(tool='run', lang='forthright', word='sq', source=': sq ([ n -- n ]) dup
 assert q(tool='attack', lang='hal', word='ss', source=':ss ([ x u:..31 -- y ]) L< ;')['verdict'] == 'no finding'
 a = q(tool='attack', lang='hal', word='pp', source=':pp ([ x a:cell -- ]) ! ;')
 assert a['verdict'] == 'no finding' and a['known_gaps_hit'], a        # Law 5's gap, not a finding
-assert q(tool='crosscheck', lang='hal', source=':ff ([ n -- n ]) $00000001 + ;  :gg ff ff ;') == {'law1': 'agree', 'decl': 'agree'}
+assert q(tool='crosscheck', lang='hal', source=':ff ([ n -- n ]) $00000001 + ;  :gg ff ff ;') ['run'].startswith('agree')
 assert q(tool='nope')['error'].startswith('unknown tool')
 
 # plant a bug: Law 4 accepts every word. The oracle must then report the bad shift.
@@ -37,9 +37,9 @@ assert r['refused_by'] == 'Law 1' and 'body needs 2' in r['message'], r
 r = q(tool='check', lang='forthright', source='([ @$10c..$10f:cell @$10c:=0 ]) : g ([ -- n ]) $10c @ @ ;')  # 3
 assert r['refused_by'] == 'Law 4' and 'declared to start at 0' in r['message'], r
 r = q(tool='crosscheck', lang='hal', source=':a3 ([ a - - b ]) _ _ ;')                          # 4
-assert r['decl'].startswith('agree: both refuse') and 'unknown tag' in r['decl'] and r['law1'].startswith('not compared'), r
-assert q(tool='crosscheck', lang='hal', source=':fg ([ a -- | forever ]) " _ Jfg ;  :cc ([ x -- | forever ]) fg ;') == \
-    {'decl': 'agree', 'law1': 'agree'}
+assert r['decl'].startswith('agree: both refuse') and 'unknown tag' in r['decl'] and r['run'].startswith('not compared'), r
+r = q(tool='crosscheck', lang='hal', source=':fg ([ a -- | forever ]) " _ Jfg ;  :cc ([ x -- | forever ]) fg ;')
+assert r['decl'] == 'agree' and r['run'].startswith('agree'), r
 # a word that never returns is attacked too: run up to the step limit
 a = q(tool='attack', lang='hal', word='fg', source=':fg ([ a b -- | forever ]) % % Jfg ;')
 assert a['verdict'] == 'no finding' and a['runs'] > 0, a
@@ -57,11 +57,14 @@ assert r['refused_by'] == 'Law 4' and 'rec 5 holds only if input 1 is at most 4'
 a = q(tool='attack', lang='hal', word='aa', source=src5.replace('n -- n!', 'n:..4 -- n!'), inputs=[[4], [0]])
 assert a['verdict'] == 'no finding', a
 # issue #6: control bytes are not spaces, in any of the three parsers
-assert q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;') == {'decl': 'agree', 'law1': 'both refused'}
-assert q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) _ $00000001 ;') == {'decl': 'agree', 'law1': 'agree'}
+r = q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;')
+assert r['decl'] == 'agree' and r['run'].startswith('agree: Stack effects both refuse'), r
+r = q(tool='crosscheck', lang='hal', source=':aa ([ a\x0bb -- c ]) _ $00000001 ;')
+assert r['decl'] == 'agree' and r['run'] == 'agree: agree', r
 r = q(tool='crosscheck', lang='hal', source=':aa ([ a\x0b-- b ]) + ;')          # issue #6, shape 2
 assert r['decl'].startswith('agree: both refuse') and 'error 14' in r['decl'], r
-assert q(tool='crosscheck', lang='hal', source=':aa ([ x\x0by -- ]) _ ;') == {'decl': 'agree', 'law1': 'agree'}   # shape 3
+r = q(tool='crosscheck', lang='hal', source=':aa ([ x\x0by -- ]) _ ;')   # shape 3
+assert r['decl'] == 'agree' and r['run'] == 'agree: agree', r
 assert q(tool='check', lang='hal', source=':aa ([ x\x0by -- ]) _ ;')['accepted']
 assert 'declared ( 1 -- 1 ) but body does ( 2 -- 1 )' in q(tool='check', lang='hal', source=':aa ([ a\x0bb -- c ]) + ;')['message']
 # issue #7: may-end and forever excuse loops, not recursion; rec N is proven for every class

@@ -1,5 +1,7 @@
 # The Stack effects Checker, Written in HAL (Draft 1)
 
+> **Retired 2026-12-24 (stage G of one-run-checker-plan.md).** `law1.hal` and its harness and suites left the build; the one-run checker (run-design.md, run_harness.py) replaces it. The file is in git history. This document is kept as a record of the design.
+
 > **Spelling note (2026-11-24):** raw-HAL examples in this document use the original single-character spelling, from before the prefix tables. For example `*` is now `N*`, `&` is `L&`, `R` is `Sr`, `?` is `C?`, and single lowercase names are now two characters (`f` → `ff`). The meanings are unchanged. hal-underlayer-spec §5 has the full table. (The converter, `hal_prefix_convert.py`, was removed on 2026-12-21; it is in git history.)
 
 `law1.hal` is the Stack effects stack-effect checker written in HAL. It's the independent second implementation that the Python prototype (`stack_check.py`) is checked against, and the first step toward a trusted chain with no Python in it.

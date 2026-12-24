@@ -14,8 +14,9 @@ Tools (each takes "lang": "hal" or "forthright", and "source"):
     run        load the source, call one word on given inputs, report what happened
     attack     the oracle: check, then run the word on its own and generated
                inputs that meet its declared input rules; report any FINDING
-    crosscheck the HAL-written Law 1 checker and the Forthright declaration
-               parser against their Python references, on this program
+    crosscheck the on-system checkers, written in Forthright (the declaration
+               table, and the one-run checker with every law module), against
+               their Python references, on this program
     docs / doc list the documentation, read one file
 
 A FINDING is a program the checkers accept that still does something a law
@@ -59,9 +60,11 @@ KNOWN_GAPS = [
     'Code run at top level while a source loads is not checked; only definitions are.',
     'The compiler (HALforth, ForthRight) is untrusted: it may produce bad code, and the laws must '
     'catch that, but a compiler crash on strange input is not a law failure.',
-    'Arenas (Sx): law1.hal, the HAL Law 1 checker, refuses Sx for now, so crosscheck shows a '
-    'disagreement on any program using it; that is expected. Arena reads at a computed index '
-    'are not claimed safe beyond the arena\'s own memory (Law 5).',
+    'Arenas (Sx) are not read by the one-run checker yet; crosscheck may show a disagreement on '
+    'a program using them, which is expected. Arena reads at a computed index are not claimed '
+    'safe beyond the arena\'s own memory (Law 5).',
+    'crosscheck compares the one-run checker only on logs that fit its harness (32 KB): a '
+    'forthright-language program carries all of ForthRight in its log, so use lang "hal" there.',
 ]
 
 
@@ -72,23 +75,24 @@ def forthright_source():
 
 def snapshot_version():
     """The snapshot holds model objects and compiled checkers: it is stale when
-    the model, the HAL checker or the declaration system changes."""
+    the model, ForthRight or the on-system checkers change."""
     import hashlib
     h = hashlib.sha256()
-    for f in ('hal_model.py', 'law1.hal', 'decl.fs', 'parts.fs', 'forthright.fs'):
+    for f in ('hal_model.py', 'forthright.fs', 'decl.fs', 'parts.fs', 'ivals.fs', 'effects.fs', 'depth.fs',
+              'term.fs', 'run.fs', 'formula.fs', 'run_harness.py'):
         h.update(open(os.path.join(HERE, f), 'rb').read())
     return h.hexdigest()
 
 
 def prepare():
     """Compile once, at image build time: ForthRight, the Forthright declaration
-    system used by crosscheck, and the HAL Law 1 checker."""
-    import decl_forth_harness, law1_hal_harness
+    system used by crosscheck, and the one-run checker."""
+    import decl_forth_harness, run_harness
     B = forthright_source()
     h = forth(B)
-    decl_forth_harness.system(); law1_hal_harness.checker()
+    decl_forth_harness.system(); run_harness.system()
     with open(SNAPSHOT, 'wb') as f:
-        pickle.dump((B, h, decl_forth_harness._sys, law1_hal_harness._loaded, snapshot_version()), f)
+        pickle.dump((B, h, decl_forth_harness._sys, run_harness._sys, snapshot_version()), f)
     return 'snapshot saved: %d definitions' % len(h.defs)
 
 
@@ -106,8 +110,8 @@ def base():
         if snap[0] == B and len(snap) > 4 and snap[4] == snapshot_version():
             forth_harness._snap[B] = snap[1]
             if len(snap) > 2:
-                import decl_forth_harness, law1_hal_harness
-                decl_forth_harness._sys, law1_hal_harness._loaded = snap[2], snap[3]
+                import decl_forth_harness, run_harness
+                decl_forth_harness._sys, run_harness._sys = snap[2], snap[3]
     return B
 
 
@@ -341,12 +345,12 @@ def tool_attack(req):
             'known_gaps_hit': gaps[:5], 'check': checked}
 
 
-# ---- crosscheck: the checkers written in HAL and Forthright vs their references --------
+# ---- crosscheck: the checkers written in Forthright vs their references ----------------
 def tool_crosscheck(req):
-    """The declaration table first, in both versions: law1.hal reads
-    declarations only after the table has accepted them, so when both tables
-    refuse a declaration, law1.hal isn't compared."""
-    import decl_table
+    """The declaration table first, in both versions (decl.fs and decl_table.py);
+    then, if it accepts, the one-run checker -- every law module run on this
+    program's log, as the trusted system runs it -- against the Python checkers."""
+    import decl_table, run_harness
     base()
     h = load(req['lang'], req['source'])
     out = {}
@@ -356,36 +360,24 @@ def tool_crosscheck(req):
         if r.startswith('error'):
             code = int(r.split()[1])
             out['decl'] = 'agree: both refuse the declarations, error %d (%s)' % (code, decl_table.ERRORS[code])
-            out['law1'] = ('not compared: law1.hal only checks programs whose declarations the '
-                           'table accepts, and it accepts none here (by design, law1.hal does not '
-                           'validate declarations itself)')
+            out['run'] = ('not compared: the one-run checker reads a program only after the declaration '
+                          'table accepts it')
             return out
         out['decl'] = 'agree'
     except AssertionError as e:
         out['decl'] = 'DISAGREE: %s' % (str(e)[:800],)
     except Exception:
         out['decl'] = 'CROSSCHECK CRASH: ' + traceback.format_exc()[-800:]
+    if len(run_harness.log_of(h)) > run_harness.TAB - run_harness.LOG:
+        out['run'] = 'not compared: the log is longer than the one-run harness takes (%d KB)' % (
+            (run_harness.TAB - run_harness.LOG) // 1024)
+        return out
     try:
-        from law1_hal_harness import hal_check_log
-        words, (code, at) = hal_check_log(h)
-        err = (code, at) if code else None
-        prog = from_log(h)
-        try:
-            py = law1(prog); py_err = None
-        except LAW_ERRORS as e:
-            py, py_err = None, str(e)
-        def same(a, b):
-            if a == DIVERGES or b == DIVERGES:
-                return a == DIVERGES and b == DIVERGES and a.need == b.need
-            return a == b
-        if py is not None and err is None:
-            diff = [w['num'] for w in prog if not same(words.get(w['num']), py[w['key']])]
-            out['law1'] = 'agree' if not diff else 'DISAGREE on definitions %s' % diff[:10]
-        else:
-            out['law1'] = 'both refused' if (py is None) == (err is not None) else \
-                'DISAGREE: python %r, law1.hal %r' % (py_err, err)
+        out['run'] = 'agree: ' + run_harness.judge(req['source'], h, run_harness.model(h))
+    except AssertionError as e:
+        out['run'] = 'DISAGREE: %s' % (str(e)[:800],)
     except Exception:
-        out['law1'] = 'CROSSCHECK CRASH: ' + traceback.format_exc()[-800:]
+        out['run'] = 'CROSSCHECK CRASH: ' + traceback.format_exc()[-800:]
     return out
 
 

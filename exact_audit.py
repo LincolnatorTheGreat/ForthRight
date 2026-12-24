@@ -3,7 +3,7 @@
 The law tests stop at the first refusal; tagging a source, or changing it,
 is quicker with the whole list. A refused word gets 'any value' outputs, so
 its callers are still checked. Run:  python3 exact_audit.py [set ...]
-Sets: decl law3 walker reader arith."""
+Sets: decl run reader arith."""
 import os, sys
 _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, _HERE)
 import range_check as rc
@@ -19,8 +19,9 @@ src = lambda f: open(os.path.join(_HERE, f)).read()
 B = src('forthright.fs')
 SETS = {
     'decl': (lambda: src('decl.fs') + src('parts.fs'), ('decl-table', 'part-table')),
-    'law3': (lambda: src('decl.fs') + src('law3.fs'), ('law3',)),
-    'walker': (lambda: src('decl.fs') + src('arcs.fs') + src('walker.fs'), ('walker',)),
+    'run': (lambda: ''.join(src(f) for f in ('decl.fs', 'parts.fs', 'ivals.fs', 'effects.fs', 'depth.fs', 'term.fs',
+                                             'run.fs', 'formula.fs')),
+            ('rn-regions', 'rn-prog', 'rn-check', 'se-all', 'dp-all', 'te-all', 'fo-all', 'part-table')),
     'reader': (lambda: '', ('rd-blank?', 'rd-span', 'rd-token', 'rd-tok', 'rd-number', 'rd-look', 'rd-find')),
     'arith': (lambda: src('arith.fs'), ('clz', 'um/mod')),
 }

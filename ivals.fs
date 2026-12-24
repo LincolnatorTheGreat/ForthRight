@@ -7,8 +7,8 @@
   bits known zero. An interval never wraps: a result that would is every
   value in its reading, and on a tagged number that is an error, iv-bad.
 
-  Operations read X and Y and write Z, and W for a second result, in the
-  style of arcs.fs. range_check.py is the reference, cell for cell, and
+  Operations read X and Y and write Z, and W for a second result, as the
+  retired arcs.fs did. range_check.py is the reference, cell for cell, and
   test_ivals.py checks both against sampled members. Decided 2026-12-23.  )
 
 MODULE ivals

@@ -3,7 +3,7 @@ hand cases (results and errors), then whole systems built from source.
 Needs a C compiler for rvemu.c; QEMU isn't used here."""
 import rvc, tr_native as T
 from forth_harness import HALFORTH, PRIMS
-import walker_harness as W
+import run_harness as RH
 
 if not rvc.available():
     print('tr_native: skipped (no C compiler for rvemu)'); raise SystemExit
@@ -43,8 +43,8 @@ assert calls(sub) == 6 and calls(inl) == 0, (calls(sub), calls(inl))
 sizes = []
 from build_cache import layered
 sizes = []
-for name, parts in [('HALforth', [HALFORTH + PRIMS]), ('ForthRight', [HALFORTH + PRIMS, W.B]),
-                    ('the walker system', [HALFORTH + PRIMS, W.B, W.D, W.A, W.W + W.DRIVER])]:
+for name, parts in [('HALforth', [HALFORTH + PRIMS]), ('ForthRight', [HALFORTH + PRIMS, RH.B]),
+                    ('the one-run system', RH.SOURCES + [RH.DRIVER])]:
     h = layered(*parts)
     r, n, h, dt = T.compare_system(''.join(parts), h)
     assert r is None, (name, r)
@@ -53,7 +53,7 @@ for name, parts in [('HALforth', [HALFORTH + PRIMS]), ('ForthRight', [HALFORTH +
 r, n2, h, dt = T.compare_system(''.join(parts), h, stdin=''.join(parts).encode('latin-1') + T.EOT)
 assert r is None, ('over the UART', r)
 assert n2.log == n.log
-sizes.append('the walker system over the UART in %.1fs' % dt)
+sizes.append('the one-run system over the UART in %.1fs' % dt)
 
 # the fixed point: the translator the seed built, translating its own source, gives
 # the same code, moved to where it was put

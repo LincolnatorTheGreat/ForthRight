@@ -6,7 +6,6 @@ from stack_check import check as l1, StackLawError
 from depth_check import peaks as l2
 from term_check import check as l3
 from merkle import check_incremental, Store
-from law1_hal_harness import hal_check_log
 
 def run(src): h = forth(src); return signed(h), ''.join(h.out)
 
@@ -59,12 +58,7 @@ try:
 except StackLawError as e:
     assert str(e).startswith('sq: declared ( 1 -- 2 ) but body does ( 1 -- 1 )'), e
 
-# ---- the HAL-written Law 1 checker agrees on every compiled Forth word ------
-words, err = hal_check_log(h)
-for w in prog:
-    assert words[w['num']] == eff[w['key']], (w['fname'], words[w['num']], eff[w['key']])
-print('HALforth: all tests passed; %d compiled Forth words pass Laws 1-3, '
-      'and the HAL Law 1 checker agrees on all of them' % len(prog))
+print('HALforth: all tests passed; %d compiled Forth words pass Laws 1-3' % len(prog))
 
 # a number that doesn't fit 32 bits is an error, never cut down; and raw HAL
 # in hal0 bodies takes #decimal literals too, with the same check

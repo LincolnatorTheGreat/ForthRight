@@ -9,10 +9,12 @@ from forth_harness import HALFORTH, PRIMS
 B = open(_HERE + '/forthright.fs').read()
 D = open(_HERE + '/decl.fs').read()
 P = open(_HERE + '/parts.fs').read()
-# the copy area: a 128 KB log copy (ForthRight + decl.fs + law2.fs is about 72 KB), an
-# index of 2048 definitions, 80 KB of records (that program's fill 48 KB), then the
-# tables
-LOG, INDEX, RECS, PW, RNG, PARENT = 0x20000, 0x40000, 0x42000, 0x56000, 0x57000, 0x58000
+# the copy area, up to HALforth's variables at $70000: a 160 KB log copy (ForthRight
+# with the one-run checker is about 152 KB), an index of 3072 definitions, 124 KB of
+# records (that program's fill about 110 KB), the program-wide records and RANGE
+# names, then the parents (a cell per definition)
+LOG, INDEX, RECS, PW, RNG, PARENT = 0x20000, 0x48000, 0x4b000, 0x6a000, 0x6b000, 0x6c000
+NDEF_MAX = (RECS - INDEX) // 4
 _sys = None
 
 
@@ -34,6 +36,7 @@ def forth_table(prog_h):
     """-> (error code, log cell of the error), the system after the run."""
     log = log_bytes(prog_h)
     assert len(log) <= INDEX - LOG, 'log too long for the copy area'
+    assert prog_h.ld32(SYSVARS + 12) <= NDEF_MAX, 'more definitions than the index holds'
     h = system()
     h.mem[LOG:LOG + len(log)] = log
     h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '
@@ -48,6 +51,7 @@ def forth_parts(prog_h):
     """decl-table, then part-table -> ((decl error, at), (parts error, at)), the system."""
     log = log_bytes(prog_h)
     assert len(log) <= INDEX - LOG, 'log too long for the copy area'
+    assert prog_h.ld32(SYSVARS + 12) <= NDEF_MAX, 'more definitions than the index holds'
     h = system()
     h.mem[LOG:LOG + len(log)] = log
     h.inp += (' halforth $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! '

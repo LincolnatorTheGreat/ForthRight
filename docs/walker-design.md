@@ -1,5 +1,7 @@
 # The merged walker: Termination and Value ranges in one pass (design, 2026-12-19)
 
+> **Retired 2026-12-24 (stage G of one-run-checker-plan.md).** `walker.fs`, with `arcs.fs`, and its harness and suites left the build; the one-run checker (run-design.md, run_harness.py) replaces it. The file is in git history. This document is kept as a record of the design.
+
 One Forthright checker for Termination (Termination) and Value ranges (Value ranges), replacing law3.fs and, later, range_check.py. Written directly in Forthright (design-decisions, 2026-12-19). Its oracles: the soundness fuzzers, which run programs in the model; term_check.py and range_check.py frozen as a regression oracle (whatever they accept, the walker accepts); and hand cases.
 
 ## 1. Operations, by how often they happen

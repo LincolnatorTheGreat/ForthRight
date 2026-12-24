@@ -1,6 +1,6 @@
 """Tests for Law 4 (range_check.py): each value rule, contracts, guards,
-loop invariants, Law 3's rec N obligations, memory invariants, and the two
-real checkers (law1.hal, law2.fs) passing Law 4."""
+loop invariants, Law 3's rec N obligations and memory invariants. The
+on-system checkers' own Law 4 checks are in test_run and test_decl_forth."""
 import os as _os
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 from range_check import check, check_source as _check_source, RangeLawError
@@ -140,28 +140,9 @@ bad(':vv ([ -- | @$3000..$300f:..100 @$3008:cell @$3000..$300f:=0 ]) ; :gg ([ --
 bad(':vv ([ -- | @$3000..$300f:..100 @$3008:cell @$3000..$300f:=0 ]) ; :gg ([ -- ]) $00000104 $00003008 ! ;', '0..100')
 bad(':vv ([ -- | @$3000..$300f:..9 @$3000..$300f:=0 ]) ; :pp ([ c -- ]) $00003004 MB ;', 'byte')
 
-# the real checkers pass Law 4
-info, obl = check(run(open(_HERE + '/law1.hal').read()))
-assert obl and all('needs Law 5' in o for o in obl), obl
-assert {o.split(':')[0] for o in obl} == {'8', 'bb', 'hh', 'ii'}, obl
-print('law1.hal passes Law 4 (%d words); %d store sites left for Law 5' % (len(info), len(obl)))
-
-# law2.fs, with its invariant written in Forthright: 0 VARIABLE log-addr ([ cell ])
 from forth_harness import forth_on, forth, dictionary_names
 from program import from_log
 B = open(_HERE + '/forthright.fs').read()
-first = len(forth_on(B, "").defs); h = forth_on(B, open(_HERE + '/decl.fs').read() + open(_HERE + '/law2.fs').read())
-prog = from_log(h); names = dictionary_names(h)
-by = {w['key']: w for w in prog}
-need = {w['key'] for w in prog if names.get(w['num']) == 'law2'}; todo = list(need)
-while todo:
-    for op in by[todo.pop()]['ops']:
-        if op[0] in ('call', 'tj', 'tjz', 'addr') and op[1] not in need: need.add(op[1]); todo.append(op[1])
-info, obl = check([w for w in prog if w['key'] in need], decls=prog)
-assert obl and all('needs Law 5' in o for o in obl), obl
-sites = {o.split(':')[0] for o in obl}
-print('law2.fs passes Law 4 (%d words); store sites left for Law 5: %d (%d obligations)'
-      % (len(info), len(sites), len(obl)))
 # Forthright declarations: rules and starting values, checked
 def decl(src):
     return check([], decls=from_log(forth_on(B, src)))

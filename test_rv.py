@@ -5,8 +5,8 @@
 2. Every HAL operation, native against the model, on random values.
 3. Random programs (calls, loops, the return stack, memory, A, arenas):
    native against the model, comparing the stack and all of data memory.
-4. law1.hal, the HAL Law 1 checker, run natively on real programs: the same
-   results as in the model.
+4. The one-run checker (run_harness.py) run natively on small programs: the
+   same results as in the model, and as the Python oracles.
 """
 from hal_model import hx
 import os as _os, sys as _sys, random, subprocess, tempfile, shutil
@@ -126,34 +126,21 @@ ARENA = ('$00002040 $00003000 !  $00002140 $00003004 !  :pp { $00003000 Sx } $00
          '  :mv $00003000 Sx { { { $00003000 Sx $00003004 Sx } } } $00003004 Sx ;  :go $00000001 pp $00000002 pp $00000003 pp mv oy oy oy ;')
 assert same(ARENA, 'go', []) == [3, 2, 1]
 
-# ---- 4. law1.hal, natively ---------------------------------------------------------
-import law1_hal_harness as L
-def law1_native(src):
-    p = run(src)
-    end = L.rd(p, 0x108)
-    log = bytes(p.mem[0x80000:end])
-    h = L.checker()
-    h.mem[L.BUF:L.BUF + len(log)] = log
-    n, m = native(h, 'rr', [L.BUF, len(log) // 4], limit=200_000_000)
-    rdn = lambda a: int.from_bytes(m.mem[a:a + 4], 'little')
-    ndefs = L.rd(p, 0x10c)
-    return [(rdn(L.ST + 4 * i), rdn(L.IN + 4 * i), rdn(L.OUT + 4 * i)) for i in range(ndefs)], rdn(0x9024), m
+# ---- 4. the one-run checker, natively ------------------------------------------------
+import native, run_harness as RH
+samples = [':sq ([ x -- y ]) " N* ;  :qq ([ x -- y ]) sq sq ;', ':dd ([ x -- ]) _ ;  :lp ([ x n -- x | dec 1 ]) " Udd { " N* } $00000001 - Jlp ;',
+           ':aa ([ a b -- c ]) + ;  :bb ([ a b c -- d ]) aa aa ;', ':xx ([ x -- x x ]) " ;  :yy ([ x -- x ]) Uxx ;',
+           ':ff ([ -- | forever ]) Jff ;', ':ww ([ x:0..100 -- y ]) $0000000J + ;']
+g = RH.system(); entry = native.entry_of(g, 'one-run')
+hs = [run(s_) for s_ in samples]
+raws = native.run_batch(g, entry, [RH.native_case(h) for h in hs])
+for s_, h, raw in zip(samples, hs, raws):
+    nat, mod = RH.native_result(raw, h), RH.model(h)
+    stages = lambda r: (r.d, r.s, r.p, r.t, r.q, r.k, r.e)
+    assert stages(nat) == stages(mod), (s_, stages(nat), stages(mod))
+    for k in range(nat.n):
+        assert nat.effect(k) == mod.effect(k) and nat.term(k) == mod.term(k), (s_, k)
+    RH.judge(s_, h, nat)
 
-def law1_model(src):
-    words, err = L.hal_check(src)
-    return words, err[0]
-
-samples = [':sq " N* ;  :qq sq sq ;', ':dd _ ;  :lp ([ x n -- x | dec 1 ]) " Udd { " N* } $00000001 - Jlp ;',
-           ':aa + ;  :bb aa aa ;', ':xx " ;  :yy Uxx ;', ':ff ([ -- | forever ]) Jff ;']
-for s in samples:
-    nat, nerr, m = law1_native(s)
-    words, merr = law1_model(s)
-    assert nerr == merr, (s, nerr, merr)
-    for i, (st, i_, o) in enumerate(nat):
-        w = words[i]
-        if st == 1: assert w == (i_, o), (s, i, w, (i_, o))
-        elif st == 2: assert w == 'diverges' and w.need == i_, (s, i, w)
-        else: assert w is None, (s, i, w)
-
-print('rv: %d instructions match llvm-mc; %d operation runs, %d random programs, arenas, and law1.hal on '
-      '%d programs give the model\'s results natively' % (checked_llvm, n_ops, progs, len(samples)))
+print('rv: %d instructions match llvm-mc; %d operation runs, %d random programs, arenas, and the one-run checker on '
+      '%d programs gives the model\'s results natively' % (checked_llvm, n_ops, progs, len(samples)))

@@ -75,13 +75,7 @@ for src, want in [(':ww Ll ;', (2, 1)), (':ww Lr ;', (2, 1)),
 print('new-operation effects pass')
 
 # ---- typed declarations: every item counts; a lone | ends the items ----------------
-from stack_check import parse_comment, split_decl
-assert parse_comment(' x:u32 sh:0..31 -- y:u32 ') == (2, 1)
-assert parse_comment(' 0..9 u8 -- cell ') == (2, 1)
-assert parse_comment(' n -- n! | rec 13 forever ') == (1, 1)
-assert parse_comment(' a | -- b ') is None                  # no -- among the items
-assert parse_comment(' a -- b|c d ') == (1, 2)               # only a LONE | is the bar
-assert parse_comment(' a -- | -- b c ') == (1, 0)            # dashes after the bar don't count
+from stack_check import split_decl
 eff('([ range u32 0..$ffffffff ]) :ww ([ x:u32 sh:0..31 -- y:u32 | a:keep ]) L< ;', 'ww', (2, 1))
 # Law 1 reads the declaration table, so a malformed declaration is an error
 bad(':ww ([ x:u16 -- y ]) ;', "not a range, cell, or a RANGE name: 'u16'")       # RANGE never defined
@@ -89,8 +83,6 @@ bad(':ww ([ x:nope:..3 -- y ]) ;', 'not a tag')                                 
 bad(':ww ([ a--b ]) ;', 'write -- apart')
 
 # ---- red-team issue #2: a word that never returns still takes its inputs --------
-from law1_hal_harness import hal_check_log
-from hal_model import run as _run
 for src in [':fg ([ -- | forever ]) _ " Jfg ;',
             ':fg ([ -- | forever ]) _ " Jfg ;\n',
             ':fg ([ a -- | forever ]) " Sn Jfg ;\n:cc ([ -- | forever ]) fg ;',
@@ -99,9 +91,7 @@ for src in [':fg ([ -- | forever ]) _ " Jfg ;',
             ':fg ([ a b -- | forever ]) % % Jfg ;  :mm ([ n -- n ]) " Ufg ;']:   # the jump side needs 2
     try: check_source(src); raise AssertionError('accepted: ' + src)
     except StackLawError as e: assert 'body needs' in str(e), e
-    assert hal_check_log(_run(src))[1][0] == 7, src                      # law1.hal agrees: error 7
 h, e = check_source(':fg ([ a -- | forever ]) " _ Jfg ;  :ok ([ x -- | forever ]) fg ;')
 assert [v.need for v in e.values()] == [1, 1]
-assert [v.need for v in hal_check_log(_run(':fg ([ a -- | forever ]) " _ Jfg ;  :ok ([ x -- | forever ]) fg ;'))[0].values()] == [1, 1]
 
 print('typed-declaration parsing passes')
