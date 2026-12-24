@@ -33,7 +33,7 @@ def system():
     return copy.deepcopy(_sys)
 
 
-ERR = {'shift amount': 3, 'divisor': 3, 'select flag': 3, 'exact': 4, 'wrap': 4, 'reading': 4, 'read as': 4}
+ERR = {'shift amount': 3, 'divisor': 3, 'select flag': 3, 'must be even': 3, 'exact': 4, 'wrap': 4, 'reading': 4, 'read as': 4}
 
 
 def forth_run(h, key, entry):
@@ -46,15 +46,16 @@ def forth_run(h, key, entry):
     for i, v in enumerate(entry):                       # deepest first; input number counts from the top
         lo, hi, tz, rd = cells(v)
         s.inp += ' $%x $%x %d %d %d rn-input' % (lo, hi, tz, rd, k - 1 - i)
-    s.inp += ' %d lg-def@ %d lg-def@ rn-word rn-err @ rn-sp ' % (key, key + 1)
+    s.inp += ' %d lg-def@ %d lg-def@ rn-word rn-a rn-err @ rn-sp ' % (key, key + 1)
     s.translate_all()
     depth = s.pop(); err = s.pop()
+    ard = s.pop(); atz = s.pop(); ahi = s.pop(); alo = s.pop()
     outs = []
     for j in range(depth):
         s.inp += ' halforth %d rn-out ' % j; s.translate_all()
         rd = s.pop(); tz = s.pop(); hi = s.pop(); lo = s.pop()
         outs.append((lo, hi, tz, rd))
-    return err, outs
+    return err, outs, (alo, ahi, atz, ard)
 
 
 RULES = ['', '0..100', '0..$ff', '1..9', '-5..+5', 's32', 'u32', 'u32:0..1000', 's32:-100..+100',
@@ -70,9 +71,23 @@ def word(r):
     nin = r.randint(0, 3)
     items = ' '.join('x%d%s' % (i, ':' + rl if rl else '') for i, rl in
                      ((i, r.choice(RULES)) for i in range(nin)))
-    d, body = nin, []
+    d, body, rd = nin, [], 0
     for _ in range(r.randint(1, 10)):
         c = r.random()
+        if r.random() < .3:                              # the return stack, A, opaque values
+            x = r.random()
+            if x < .15 and d >= 1: body.append('{'); rd += 1
+            elif x < .3 and rd: body.append(r.choice(['}', 'Sr'])); rd -= body[-1] == '}'
+            elif x < .4 and d >= 1: body.append('A>')
+            elif x < .5: body.append('A<')
+            elif x < .6 and d >= 1: body.append('A+')
+            elif x < .65: body.append('Ab')
+            elif x < .7: body.append(r.choice(['Ik', 'T$']))
+            elif x < .8 and d >= 1: body.append('Mb')
+            elif x < .9 and d >= 1: body.append((lit(0xFFFFFFFE) + ' L& ' if r.random() < .8 else '') + 'Mw')
+            elif d >= 1: body.append('Ie')
+            d = depth(body, nin)
+            continue
         if d == 0 or c < .2:
             body.append(lit(r.choice([0, 1, 2, 3, 7, 31, 32, 100, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF,
                                       r.getrandbits(32)]))); d += 1
@@ -93,13 +108,16 @@ def word(r):
         else:
             body.append(lit(r.randrange(8)))
         d = depth(body, nin)
+    body.append(' '.join(['}'] * rd)); d = depth(body, nin)
     outs = ' '.join('y%d' % j for j in range(d))
     return ':wz ([ %s -- %s ]) %s ;' % (items, outs, ' '.join(body)), nin
 
 
 def depth(body, nin):
     d = nin
-    eff = {'"': (1, 2), '_': (1, 0), '%': (2, 2), 'O': (2, 3), 'Sn': (2, 1), 'L~': (1, 1), 'C?': (3, 1)}
+    eff = {'"': (1, 2), '_': (1, 0), '%': (2, 2), 'O': (2, 3), 'Sn': (2, 1), 'L~': (1, 1), 'C?': (3, 1),
+           '{': (1, 0), '}': (0, 1), 'Sr': (0, 1), 'A>': (1, 0), 'A<': (0, 1), 'A+': (1, 0), 'Ab': (0, 1),
+           'Ik': (0, 1), 'T$': (0, 1), 'Mb': (1, 1), 'Mw': (1, 1), 'Ie': (1, 0)}
     for t in ' '.join(body).split():
         if t[0] in '$#': d += 1
         elif t in eff: d += eff[t][1] - eff[t][0]
@@ -125,7 +143,7 @@ def check(src):
     entry = c.contract_entry(key)
     try:
         r = c.summary(key, ['wz'])
-        want = ('ok', [cells(v) for v in r['outs']])
+        want = ('ok', [cells(v) for v in r['outs']], cells(r['A']))
     except RangeLawError as e:
         m = str(e)
         code = next((v for k, v in ERR.items() if k in m), None)
@@ -142,10 +160,11 @@ if __name__ == '__main__':
         want, ctx = check(src)
         if want is None: tally['skipped'] = tally.get('skipped', 0) + 1; continue
         h, key, entry = ctx
-        err, outs = forth_run(h, key, entry)
+        err, outs, a = forth_run(h, key, entry)
         if want[0] == 'ok':
             assert err == 0, (src, 'run refused', err)
             assert outs == want[1], (src, 'outputs', outs, want[1])
+            assert a == want[2], (src, 'A', a, want[2])
             tally['agree'] = tally.get('agree', 0) + 1
         else:
             assert want[1] is not None, (src, 'unclassified refusal', want[2])

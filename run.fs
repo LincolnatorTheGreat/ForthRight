@@ -28,7 +28,13 @@
               3 a precondition may fail: a shift above 31, a divisor of 0,
                 a select flag other than 0 or 1
               4 + - * or < on a tagged number may not give the true result
-              5 the arena is full     6 the stack is full                )
+              5 the arena is full     6 the stack is full                
+
+  F3a, 2026-12-24: the return stack, A, and the operations whose results
+  are opaque: a key, a byte or 16-bit fetch, the system variables, a new
+  definition, an address taken. Each opaque result is a node of its own,
+  its operation's opcode and a serial number, so no two are the same
+  value. A is a node too: 130 at a word's start, as rn-a! sets it.        )
 
 MODULE run
 IMPORT ivals
@@ -77,7 +83,8 @@ IMPORT logs
 : pops     ([ k -- ]) sp @ over u< IF drop 2 fail ELSE sp @ swap - sp ! THEN ;
 
 ( ---- leaves ---- )
-: rn-lit   ([ v -- ]) dup iv-k 128 swap 0 0 key! z-node push ; export
+: lit-node ([ v -- n ]) dup iv-k 128 swap 0 0 key! z-node ;
+: rn-lit   ([ v -- ]) lit-node push ; export
 ( an input, numbered from 0 at the top )
 : rn-input ([ lo hi tz rd k -- ]) >r iv-z! 129 r> 0 0 key! z-node push ; export
 
@@ -120,20 +127,45 @@ IMPORT logs
 : sel      ([ -- ]) 1 flag? IF 2 pick-n ELSE 0 flag? IF 1 pick-n ELSE joined THEN THEN  3 pops push ;
 
 ( ---- the step: one operation, by its row ---- )
-: step     ([ -- ]) sp @ di u< IF 2 fail ELSE pre-ok? 0 = IF 3 fail THEN
+: step     ([ -- ]) sp @ di u< IF 2 fail ELSE
    rf 255 and CASE 20 OF shuffle ENDOF 19 OF sel ENDOF compute ENDCASE THEN ;
-: rn-op    ([ op -- ]) 63 and op-row rw !  rf 255 and IF step ELSE 1 fail THEN ; export
+: pop1     ([ -- n ]) 0 pick-n 1 pops ;
+
+( ---- the special cases: the return stack, A, opaque values ---- )
+0 1024 BUFFER: rstk   0 VARIABLE rsp   0 VARIABLE areg
+: rpush    ([ n -- ]) rsp @ 256 u< IF rsp @ 4 * rstk + ! 1 rsp +! ELSE drop 6 fail THEN ;
+: rtop     ([ -- n ]) rsp @ 1 - dup 256 u< IF 4 * rstk + @ ELSE drop 2 fail scratch THEN ;
+: rpop     ([ -- n ]) rtop rsp @ IF -1 rsp +! THEN ;
+( an opaque value: lo..hi, a node no other is equal to )
+: opaque   ([ lo hi op -- n ]) >r 0 0 iv-z! r> count @ 0 0 key! z-node ;
+: opq      ([ lo hi -- ]) op# opaque push ;
+( A + n on the machine words, untagged: an address moves, it is not a number )
+: plain    ([ n -- lo hi tz rd ]) >x 0 iv-retag iv-z@ ;
+: a+       ([ n -- ]) dup plain iv-y! >r areg @ plain iv-x! 54 areg @ r> 0 key! iv-add z-node areg ! ;
+: special  ([ -- ]) op# CASE 5 OF pop1 rpush ENDOF 6 OF rpop push ENDOF 7 OF rtop push ENDOF
+   29 OF pop1 areg ! ENDOF 30 OF areg @ push ENDOF 54 OF pop1 a+ ENDOF
+   33 OF 0 -1 opq ENDOF 37 OF 0 -1 opq ENDOF 38 OF 0 -1 opq ENDOF
+   27 OF 1 pops 0 255 opq ENDOF 48 OF 1 pops 0 $ffff opq ENDOF  50 OF 0 255 opq 1 lit-node a+ ENDOF
+   34 OF 1 pops ENDOF 36 OF 1 pops ENDOF 39 OF 1 pops ENDOF 41 OF 1 pops ENDOF
+   40 OF 2 pops ENDOF 42 OF 2 pops ENDOF 1 fail ENDCASE ;
+: rn-op    ([ op -- ]) 63 and op-row rw !  pre-ok? 0 = IF 3 fail THEN
+   rf 255 and IF step ELSE special THEN ; export
 
 ( ---- a straight-line word: its log span, from its DEF head to its end ---- )
 : item     ([ a pay kind -- ]) CASE 3 OF nip rn-op ENDOF 4 OF drop 4 + -4 and @ rn-lit ENDOF
    1 OF drop drop ENDOF 2 OF drop drop ENDOF 8 OF drop drop ENDOF 0 OF drop drop ENDOF
+   9 OF drop drop 0 -1 131 opaque push ENDOF
    >r drop drop 1 fail r> ENDCASE ;
 : rn-word  ([ a0:cell a1 -- ]) over - 2 rshift lg-start
    FOR ([ x1:cell -- y1 ]) dup cur-at ! dup dup lg-item item 4 + NEXT drop ; export
 
 ( ---- a new word: the arena released, the table and stack emptied ---- )
-: rn-start ([ -- ]) 0 top ! 0 count ! 0 sp ! 0 rn-err ! 0 rn-at ! 0 cur-at !
-   rn-hash @ -4 and 1 rn-hbits @ 31 and lshift FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop ; export
+( A at the word's start: a node of its own, with this interval )
+: rn-a!    ([ lo hi tz rd -- ]) iv-z! 130 count @ 0 0 key! z-node areg ! ; export
+: rn-a     ([ -- lo hi tz rd ]) areg @ ival ; export
+: rn-start ([ -- ]) 0 top ! 0 count ! 0 sp ! 0 rsp ! 0 rn-err ! 0 rn-at ! 0 cur-at !
+   rn-hash @ -4 and 1 rn-hbits @ 31 and lshift FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop
+   0 -1 0 0 rn-a! ; export
 ( output k from the top: its interval )
 : rn-out   ([ k -- lo hi tz rd ]) pick-n ival ; export
 ( output k from the top: its node, so equal expressions can be seen to be one )

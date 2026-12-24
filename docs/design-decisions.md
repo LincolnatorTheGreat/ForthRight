@@ -1017,3 +1017,14 @@ A read-only review of the repo (Gemini, in Antigravity) listed bugs; each was ch
 - **run.fs, module `run`.** Nodes are 40 bytes: the operation, three operands, the interval, and the next node in the bucket. They are interned on (operation, operands) in a table of 2^n cells and live in an arena that `rn-start` releases. A second result is its opcode + 64, a constant is 128, and an input is 129. `step` pops by the row, checks the precondition, computes the interval with the row's range function, interns and pushes. A select with a decided flag is a or b itself; otherwise it is their join, keyed by all three operands. Errors: 1 an operation the run doesn't do yet (the special cases, F3), 2 underflow, 3 a precondition, 4 exactness, 5 the arena is full, 6 the stack is full.
 - ivals exports `iv-k` (a constant) and `iv-z!` (a value set directly), for the run's leaves.
 - **Tested** by test_run.py: random straight-line HAL words with typed and tagged input rules. range_check checks each word, and the run then runs it from the same input values. On 1,050 words every output agreed cell for cell, and every refusal matched (precondition → 3, exactness → 4). Equal expressions are one node, and the run's words, with ivals and logs, pass Laws 1–4 (350 words, 3 stores left for Law 5).
+
+## 2026-12-24: Stage F3a, the run's simple special cases
+
+- F3 is built in three steps: F3a the return stack, A and opaque values; F3b `U` tests, narrowing, parts inline and calls by summary; F3c contracts from the declaration table, loop-backs and memory rules.
+- **Narrowing will match range_check first:** from `=` against a constant and from unsigned `<`. Narrowing back through `x+c`, `x−c`, `c−x` and invert (P5, revised 2026-12-22) comes after F3, as a named difference from range_check, so that exact agreement can be tested while F3 is built.
+- **The return stack is a second stack of nodes.** `>r r> r@` move nodes between the two stacks and compute nothing.
+- **A is a node.** At a word's start it is a node of its own (operation 130), set by `rn-a!`. `a+` adds on the machine words, untagged, as range_check's `binop` does: an address moves, it isn't a number. `c@a+` gives 0..255 and adds 1 to A.
+- **Opaque values** (key, the system variables, a new definition, a byte or 16-bit fetch, an address taken) are each a node of their own: their opcode and a serial number, so no two are treated as equal. A 16-bit fetch keeps its even-address precondition from the row.
+- Consumers (emit, `,`, the T operations) only pop.
+- The precondition check moved from the step to `rn-op`, so it covers the special cases too.
+- test_run's generator adds these operations, with the return stack kept balanced, and compares A at the end as well as the outputs. It agreed on all 450 words, with every refusal matching.
