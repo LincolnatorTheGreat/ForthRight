@@ -1,6 +1,6 @@
 # Stage F: the run, design (2026-12-23)
 
-Status: approved 2026-12-24, with the answers in §5. F1 done 2026-12-24 (module `logs`, `gr-span`, crosscheck_logs.py). F2 done 2026-12-24 (rows +24/+28, run.fs's nodes and step, test_run.py). Being built: F3. Stage F of one-run-checker-plan.md. It builds on what stages A–E made: the log's module marks (A), the operation rows (B), the reader kit and vocabularies (C), tags and exact arithmetic (D), and plain intervals, `ivals.fs` (E). It follows decisions P1–P5 (checker-review.md §6) and the producer/verifier split (§10a).
+Status: approved 2026-12-24, with the answers in §5. F1 done 2026-12-24 (module `logs`, `gr-span`, crosscheck_logs.py). F2 done 2026-12-24 (rows +24/+28, run.fs's nodes and step, test_run.py). F3 (a–d: special cases, control, contracts, memory) done 2026-12-24. Being built: F4. Stage F of one-run-checker-plan.md. It builds on what stages A–E made: the log's module marks (A), the operation rows (B), the reader kit and vocabularies (C), tags and exact arithmetic (D), and plain intervals, `ivals.fs` (E). It follows decisions P1–P5 (checker-review.md §6) and the producer/verifier split (§10a).
 
 ## 1. What the run is
 

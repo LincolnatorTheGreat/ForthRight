@@ -36,6 +36,8 @@
               13 at a jump back, the invariant may not hold
               14 A breaks the callee's A rule    15 an output breaks its rule
               16 a rule given by a formula: Law 8
+              17 more than 64 memory rules    18 a store breaks a memory rule
+              19 memory rules with no value in common
 
   F3a, 2026-12-24: the return stack, A, and the operations whose results
   are opaque: a key, a byte or 16-bit fetch, the system variables, a new
@@ -155,8 +157,6 @@ IMPORT logs
    27 OF 1 pops 0 255 opq ENDOF 48 OF 1 pops 0 $ffff opq ENDOF  50 OF 0 255 opq 1 lit-node a+ ENDOF
    34 OF 1 pops ENDOF 36 OF 1 pops ENDOF 39 OF 1 pops ENDOF 41 OF 1 pops ENDOF
    40 OF 2 pops ENDOF 42 OF 2 pops ENDOF 1 fail ENDCASE ;
-: rn-op    ([ op -- ]) 63 and op-row rw !  pre-ok? 0 = IF 3 fail THEN
-   rf 255 and IF step ELSE special THEN ; export
 
 ( ---- F3b: control. A U test splits a path in two, the jump side first,
   then the fall-through, each narrowed by what the test showed. A part run
@@ -297,6 +297,67 @@ IMPORT logs
    ELSE drop 0 -1 0 0 iv-z! THEN iv-z@ fresh push ;
 : by-self  ([ t -- ]) dup cr-set dup n-in pops  n-out 15 and dup FOR dup r@ - self-out NEXT drop
    0 -1 0 0 fresh areg ! ;
+
+( ---- F3d: memory rules, from every record's tags: key 6, a rule on the
+  cells start..end-1, end 0 meaning 2**32. Each region is kept by its last
+  byte, so none needs 33 bits: start, last, then the rule's lo hi tz. A
+  fetch knows what every rule holding all the cells it could read allows;
+  a store must keep every rule it could touch: one it certainly lands in
+  and may break is error 18, one it only might reach is an obligation
+  for Law 5, counted in rn-obl ---- )
+0 1280 BUFFER: regs   0 VARIABLE nregs   0 VARIABLE rn-obl export
+: umin     ([ a b -- m ]) over over u< IF drop ELSE nip THEN ;
+: umax     ([ a b -- m ]) over over u< IF nip ELSE drop THEN ;
+: reg      ([ i off -- a:cell ]) swap 63 and 20 * + regs + -4 and ;
+: reg+     ([ t:cell -- ]) nregs @ 64 u< IF >r nregs @ 0 reg r@ 4 + @ swap !  nregs @ 4 reg r@ 8 + @ 1 - swap !
+   nregs @ 8 reg r@ 12 + @ swap !  nregs @ 12 reg r@ 16 + @ swap !  nregs @ 16 reg r> 20 + @ swap !
+   1 nregs +! ELSE drop 17 fail THEN ;
+: rg-tag   ([ t:cell -- ]) dup @ 6 = IF reg+ ELSE drop THEN ;
+: rg-rec   ([ r -- ]) -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup rg-tag 24 + NEXT drop ELSE drop THEN ;
+: rn-regions ([ -- ]) 0 nregs ! 0 rn-obl !  ndef @ dup FOR dup r@ - record rg-rec NEXT drop
+   dt-pw @ -4 and dup @ FOR dup r@ 4 * + -4 and @ rg-rec NEXT drop ; export
+( the rule of region i, as an untagged arc )
+: rg-rule  ([ i -- lo hi tz tag ]) >r r@ 8 reg @ r@ 12 reg @ r> 16 reg @ 0 ;
+( a fetch: the rules meet, piece by piece; one piece left is an interval,
+  two or more is every value; no piece is error 19 )
+0 64 BUFFER: pa   0 VARIABLE npa   0 64 BUFFER: pb   0 VARIABLE npb   0 VARIABLE ptz
+0 VARIABLE fl   0 VARIABLE fh   0 VARIABLE ql   0 VARIABLE qh
+: pb!      ([ lo hi -- ]) over over swap u< IF drop drop ELSE npb @ 8 u< IF npb @ 8 * pb + -4 and >r r@ 4 + ! r> !
+   1 npb +! ELSE drop drop THEN THEN ;
+: meet1    ([ j -- ]) 7 and 8 * pa + -4 and dup @ ql @ umax swap 4 + @ qh @ umin pb! ;
+: meet-q   ([ lo hi -- ]) qh ! ql ! npa @ dup FOR dup r@ - meet1 NEXT drop ;
+: meet-r   ([ i -- ]) 0 npb !  dup 16 reg @ ptz @ umax ptz !  dup 8 reg @ swap 12 reg @
+   over over swap u< IF 0 swap meet-q -1 meet-q ELSE meet-q THEN
+   npb @ dup npa !  FOR npb @ r@ - 7 and 8 * dup pb + @ swap pa + ! NEXT
+   npb @ FOR npb @ r@ - 7 and 8 * 4 + dup pb + @ swap pa + ! NEXT ;
+: covers?  ([ i -- f ]) dup 0 reg @ fl @ swap u< 0 = >r  4 reg @ fh @ 3 + u< 0 = r> and ;
+: fetched  ([ a -- n ]) uv fh ! fl !  0 pa ! -1 pa 4 + ! 1 npa ! 0 ptz !
+   nregs @ dup FOR dup r@ - dup covers? IF meet-r ELSE drop THEN NEXT drop
+   npa @ 0 = IF 19 fail 0 -1 0 0 ELSE npa @ 1 = IF pa @ pa 4 + @ ptz @ 0 ELSE 1 0 ptz @ 0 THEN THEN
+   iv-entry iv-z@ fresh ;
+( a store of size bytes at a: every region it could touch )
+0 VARIABLE s-n   0 VARIABLE s-size   0 VARIABLE s-last
+: full?    ([ i -- f ]) dup 8 reg @ 0 = over 12 reg @ -1 = and swap 16 reg @ 0 = and ;
+: s-ok?    ([ i -- f ]) s-size @ 4 = IF s-n @ >x rg-rule iv-meets? ELSE full? THEN ;
+: lands?   ([ i -- f ]) dup 0 reg @ fl @ swap u< 0 = swap 4 reg @ s-last @ u< 0 = and ;
+: touches? ([ i -- f ]) dup 0 reg @ s-last @ swap u< 0 = swap 4 reg @ fl @ u< 0 = and ;
+: s-reg    ([ i -- ]) dup touches? IF dup s-ok? IF drop ELSE lands? IF 18 fail ELSE 1 rn-obl +! THEN THEN
+   ELSE drop THEN ;
+: store    ([ a n size -- ]) s-size ! s-n ! uv fh ! fl !  fh @ s-size @ + 1 - s-last !
+   nregs @ dup FOR dup r@ - s-reg NEXT drop ;
+( A must be a multiple of 4 for a cell through A )
+: a-cell   ([ -- ]) areg @ 24 nf @ 2 u< IF 3 fail THEN ;
+: mem      ([ op -- ]) CASE 25 OF pop1 fetched push ENDOF 26 OF pop1 pop1 4 store ENDOF
+   28 OF pop1 pop1 1 store ENDOF 49 OF pop1 pop1 2 store ENDOF
+   31 OF a-cell areg @ fetched push 4 lit-node a+ ENDOF 52 OF a-cell areg @ fetched push ENDOF
+   32 OF a-cell areg @ pop1 4 store 4 lit-node a+ ENDOF 53 OF a-cell areg @ pop1 4 store ENDOF
+   51 OF areg @ pop1 1 store 1 lit-node a+ ENDOF 1 fail ENDCASE ;
+( a memory operation: @ ! c! w! and the cell and byte operations through A )
+: mem-op?  ([ op -- f ]) dup 25 = over 26 = or over 28 = or over 49 = or over 31 = or over 52 = or
+   over 32 = or over 53 = or swap 51 = or ;
+( ---- one operation: by its row, or one of the run's special cases ---- )
+: rn-op    ([ op -- ]) 63 and op-row rw !  pre-ok? 0 = IF 3 fail THEN
+   rf 255 and IF step ELSE op# mem-op? IF op# mem ELSE special THEN THEN ; export
 
 ( ---- calls ---- )
 ( by summary: the callee's inputs replaced by fresh outputs; A as it was if

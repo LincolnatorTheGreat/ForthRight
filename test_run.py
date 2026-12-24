@@ -40,7 +40,7 @@ def system():
 
 
 ERR = {'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
-       'formula': 16, 'shift amount': 3, 'divisor': 3, 'select flag': 3, 'must be even': 3, 'exact': 4, 'wrap': 4,
+       'formula': 16, 'into memory at': 18, 'no value in common': 19, 'multiple of 4': 3, 'shift amount': 3, 'divisor': 3, 'select flag': 3, 'must be even': 3, 'exact': 4, 'wrap': 4,
        'reading': 4, 'read as': 4, 'where paths meet': 4}
 EFF, SUMS, SARENA = 0x58000, 0x5c000, 0x60000
 
@@ -87,7 +87,7 @@ def forth_program(h, prog, c, words):
         for j, v in enumerate((i, o, int(w['key'] in c.inline))): s.st32(EFF + 12 * w['num'] + 4 * j, v)
     s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x rn-eff ! $%x rn-sums ! '
               '$%x rn-sarena ! $10000 rn-ssize ! ' % (LOG, n, TAB, EFF, SUMS, SARENA) +
-              ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table dt-err @ '
+              ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table dt-err @ rn-regions '
               % (LOG, n, INDEX, RECS, PW, RNG))
     s.translate_all()
     assert s.pop() == 0, 'the declaration table refuses what range_check read'
@@ -182,6 +182,12 @@ def word(r):
 L = lit
 ONE = [L(5) + ' +', 'L~', L(0xff) + ' L&', L(3) + ' N*', '" N*', L(2) + ' L>', L(1) + ' L|', '" +',
        L(7) + ' -', L(0) + ' +', L(0x7FFFFFFF) + ' L&', L(100) + ' % -', '" A>', L(1) + ' A+ " A>']
+MEM = [L(0x2000) + ' @ +', L(0x2004) + ' @ +', L(0x2008) + ' @ +', '" %s !' % L(0x2000), '" %s !' % L(0x3000),
+       '" %s MB' % L(0x2001), '" %s MB' % L(0x3001), '%s A> Ac +' % L(0x2004), '" %s A> AC' % L(0x2000),
+       '" %s L& %s + @ +' % (L(4), L(0x2000)), '" %s L& %s + !' % (L(4), L(0x2000)), L(0x2000) + ' A> A@ + A< _',
+       '" %s L& %s +  @ +' % (L(12), L(0x1ff8))]
+# memory rules on $2000..$2007, a starting value inside them
+MEMDECL = ':vv ([ -- | @$2000..$2007:0..100 @$2004:cell @$2000..$2007:=4 ]) ;'
 FLAG = ['" %s <' % L(10), '" %s =' % L(0), '" %s %% <' % L(100), '" %s L& %s =' % (L(5), L(0)),
         '" %s Cs' % L(7), '" %s = %s =' % (L(0), L(0)), '" %s <' % L(200), L(0), L(1)]
 
@@ -197,10 +203,10 @@ def group(r):
     part ez), a U to fa, or a tail jump to fa. HAL names are two letters."""
     rule = lambda: r.choice(RULES)
     item = lambda n: n + (':' + rule() if r.random() < .7 else '')
-    one = lambda: ' '.join(r.choice(ONE) for _ in range(r.randint(0, 2)))
+    one = lambda: ' '.join(r.choice(MEM if r.random() < .2 else ONE) for _ in range(r.randint(0, 2)))
     oitem = lambda n: n + (':' + r.choice(['u32', 's32', 'flag', '0..$ffffffff', rule()]) if r.random() < .4 else '')
     arule = ' | A:%s' % r.choice(['0..$ff', 'cell', '0..$ffffffff']) if r.random() < .15 else ''
-    src = [':no ([ -- ]) ;', ':zz ([ x -- x ]) ;',
+    src = [MEMDECL, ':no ([ -- ]) ;', ':zz ([ x -- x ]) ;',
            ':rc ([ n:0..10 -- m | dec 1 ]) " Uzz %s - rc %s %s ;' % (L(1), one(), L(1) + ' +'),
            ':fa ([ %s -- %s%s ]) %s ;' % (item('x'), oitem('y'), arule, one())]
     body, parts, k = [one()], [], 0
@@ -267,7 +273,7 @@ if __name__ == '__main__':
               '$%x rn-sarena ! $10000 rn-ssize ! ' % (LOG, len(log) // 4, TAB, EFF, SUMS, SARENA) +
               ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table '
               % (LOG, len(log) // 4, INDEX, RECS, PW, RNG) +
-              ' 0 rn-check rn-err @ rn-sp 0 rn-node 1 rn-node')
+              ' rn-regions 0 rn-check rn-err @ rn-sp 0 rn-node 1 rn-node')
     s.translate_all()
     n1, n0, d, e = s.pop(), s.pop(), s.pop(), s.pop()
     assert e == 0 and d == 2 and n0 == n1, ('interning', e, d, hex(n0), hex(n1))

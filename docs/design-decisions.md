@@ -1057,3 +1057,12 @@ A read-only review of the repo (Gemini, in Antigravity) listed bugs; each was ch
 - **With it, an s32 keeps one interval in range_check too.** `narrow` recomputes an s32's unsigned view from its narrowed signed interval, so the view can't drift apart from it. Before, a test such as `s 0 =` being false on s in −5..5 left range_check with an unsigned view of 1..$ffffffff beside the signed −5..5, and a later bit operation read the narrower view. The run keeps one interval per value, so the two checkers now agree by construction.
 - The disagreement found in F3c (seed 7, case 19: `100 < s` unsigned on an s32 in −5..195) is now refused by both. test_run agrees on that seed, and test_range_check, test_ivals (114 tagged refusals agree), fuzz_range_check and test_merkle pass.
 
+
+## 2026-12-24: Stage F3d, the run's memory rules
+
+- **Regions come from every record's tags** (key 6: start, end, then the rule's lo hi tz), words' and program-wide alike, gathered once by `rn-regions` after decl-table. **Each region is kept by its last byte**, not its end, so a region that ends at 2^32 (end 0) needs no 33-bit arithmetic: its last byte is $ffffffff. The run holds up to 64 regions (error 17 past that).
+- **A fetch** (`@`, and the cell fetches through A) meets the rules of every region holding all the cells it could read, piece by piece, as range_check's `Rule.__and__`. One piece left is an interval, more is every value, and none is error 19. The result is a fresh value, as range_check's `fetched` makes it, given by `iv-entry` of the met rule.
+- **A store** (`!`, `c!`, `w!` and the stores through A) must keep every rule it could touch. A cell store must meet the rule, and a byte or 16-bit store is fine only where the rule is every value. One that certainly lands in a region and may break its rule is error 18. One that only might reach it is an obligation for Law 5, counted in `rn-obl`.
+- A cell operation through A needs A to be a multiple of 4: error 3, a precondition.
+- Not yet: checking the starting values against the rules (range_check refuses a program whose rule has no starting value, or one outside the rule), and arenas (Sx, descriptor cells). Both come with F4.
+- **Tested:** test_run's groups add memory rules on $2000..$2007 with a starting value, and fetches and stores at known, partly known and unknown addresses, direct and through A. On 600 programs over four seeds every summary and refusal agreed with range_check, about 100 of them store refusals. The run's words pass Laws 1–4 (733 words, 380 stores left for Law 5).
