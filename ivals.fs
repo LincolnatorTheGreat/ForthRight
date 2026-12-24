@@ -191,4 +191,24 @@ IMPORT HAL
 : n-s      ([ lo hi -- ]) xh umin swap xl umax swap ix-tz @ 0 z!
    iz-hi @ iz-lo @ u< IF 2 iz-rd ! ELSE n-s2 THEN ;
 : iv-narrow ([ lo hi -- ]) ix-rd @ 2 = IF n-s ELSE n-u THEN ; export
+
+( ---- rules, as the declaration table gives them: lo hi tz tag, an arc
+  from lo up to hi that wraps past $ffffffff when lo is above hi. A tag of
+  2, s32, reads it signed: then it is the arc seen with the sign bit
+  flipped, one interval unless it wraps there too. Any other tag reads it
+  unsigned. As range_check's Rule ---- )
+0 VARIABLE r-lo   0 VARIABLE r-hi   0 VARIABLE r-tz   0 VARIABLE r-s
+: r-set    ([ lo hi tz tag -- ]) 2 = r-s ! r-tz ! r-s @ IF $80000000 xor swap $80000000 xor swap THEN r-hi ! r-lo ! ;
+: r-wraps? ([ -- f ]) r-hi @ r-lo @ u< ;
+( the value a word assumes for an input with this rule )
+: e-u      ([ rd -- ]) >r r-wraps? IF 0 -1 r-tz @ ELSE r-lo @ r-hi @ over over = IF over ctz r-tz @ umax
+   ELSE r-tz @ THEN THEN r> z! ;
+: iv-entry ([ lo hi tz tag -- ]) dup >r r-set r> CASE 0 OF 0 e-u ENDOF 2 OF r-wraps? IF 0 -1 ELSE r-lo @ r-hi @ THEN
+   r-tz @ 2 z! ENDOF 1 e-u ENDCASE ; export
+( does X meet the rule: inside one of its pieces, in its reading, aligned as
+  it asks. A signed rule whose pieces touch is every value )
+: piece?   ([ lo hi -- f ]) r-tz @ r-s @ IF 2 ELSE 0 THEN iv-y! iv-keeps? ;
+: whole?   ([ -- f ]) r-s @ r-lo @ r-hi @ 1 + = and ;
+: iv-meets? ([ lo hi tz tag -- f ]) r-set r-wraps? IF whole? IF 0 -1 piece? ELSE 0 r-hi @ piece? r-lo @ -1 piece? or THEN
+   ELSE r-lo @ r-hi @ piece? THEN ; export
 END-MODULE

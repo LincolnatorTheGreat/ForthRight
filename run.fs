@@ -32,6 +32,10 @@
               7 more than 2**20 steps    8 frames or outputs past their room
               9 the saved paths' room is full   10 a callee with no summary
               11 the summaries' room is full
+              12 a call's argument breaks the callee's rule
+              13 at a jump back, the invariant may not hold
+              14 A breaks the callee's A rule    15 an output breaks its rule
+              16 a rule given by a formula: Law 8
 
   F3a, 2026-12-24: the return stack, A, and the operations whose results
   are opaque: a key, a byte or 16-bit fetch, the system variables, a new
@@ -256,12 +260,50 @@ IMPORT logs
    16 FOR nwl @ WHILE -1 nwl +! nwl @ 15 and 8 * wl + -4 and dup @ swap 4 + @ read-f NEXT
    nfacts @ dup FOR dup r@ - apply NEXT drop  substitute  dead @ ;
 
+( ---- F3c: contracts, from the declaration table: decl.fs, with
+  decl-table run on the same log. A record: +0 inputs, -1 with no --,
+  +4 outputs, +8 tags, +12 the items, 4 cells each, lo hi tz tag, in
+  written order: inputs deepest first, then outputs deepest first. An item
+  that is a plain name, untagged, has no rule; one whose tz is -1 is a
+  formula, which needs Law 8, error 16 ---- )
+0 VARIABLE cr ([ cell ])
+: cr-set   ([ t -- ]) record -4 and cr ! ;
+: has?     ([ -- f ]) cr @ IF cr @ @ -1 = 0 = ELSE 0 THEN ;
+: c-in     ([ -- n ]) cr @ @ ;
+: c-item   ([ k -- lo hi tz tag ]) 16 * 12 + cr @ + -4 and acc@ ;
+: no-rule? ([ lo hi tz tag -- f ]) 0 = >r 0 = >r -1 = swap 0 = and r> and r> and ;
+: ruled?   ([ k -- f ]) c-item no-rule? 0 = ;
+: formula? ([ k -- f ]) c-item drop nip nip -1 = ;
+( does node n meet item k's rule )
+: meets?   ([ n k -- f ]) dup formula? IF drop drop 16 fail 1 ELSE dup ruled? IF swap >x c-item iv-meets?
+   ELSE drop drop 1 THEN THEN ;
+( the A rule: the tag A:rule, key 9, its rule in the first three arguments )
+0 VARIABLE ar-lo   0 VARIABLE ar-hi   0 VARIABLE ar-tz   0 VARIABLE ar-has
+: a-tag1   ([ t:cell -- ]) dup @ 9 = IF 1 ar-has ! dup 4 + @ ar-lo ! dup 8 + @ ar-hi ! 12 + @ ar-tz !
+   ELSE drop THEN ;
+: a-rule?  ([ t -- f ]) 0 ar-has ! record -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup a-tag1 24 + NEXT drop
+   ELSE drop THEN ar-has @ ;
+( what a call or a jump hands t must meet t's rules: its inputs, and A. At a
+  jump back to the word itself, that is the loop's invariant ---- )
+0 VARIABLE i-back
+: in-k     ([ k -- ]) dup c-in 1 - swap - pick-n swap meets? 0 = IF i-back @ IF 13 ELSE 12 THEN fail THEN ;
+: a-into   ([ t -- ]) a-rule? IF areg @ >x ar-lo @ ar-hi @ ar-tz @ 0 iv-meets? 0 =
+   IF i-back @ IF 13 ELSE 14 THEN fail THEN THEN ;
+: into     ([ t back -- ]) i-back !  dup cr-set has? IF c-in dup FOR dup r@ - in-k NEXT drop THEN  a-into ;
+( an output's reading, from its rule's tag: 0 none, 1 unsigned, 2 s32 )
+: out-rd   ([ d -- rd ]) has? IF c-in + c-item nip nip nip dup IF 2 = IF 2 ELSE 1 THEN THEN ELSE drop 0 THEN ;
+( a call to the word itself: its outputs as its contract gives them, A any value )
+: self-out ([ d -- ]) has? IF c-in + dup ruled? IF c-item iv-entry ELSE drop 0 -1 0 0 iv-z! THEN
+   ELSE drop 0 -1 0 0 iv-z! THEN iv-z@ fresh push ;
+: by-self  ([ t -- ]) dup cr-set dup n-in pops  n-out 15 and dup FOR dup r@ - self-out NEXT drop
+   0 -1 0 0 fresh areg ! ;
+
 ( ---- calls ---- )
 ( by summary: the callee's inputs replaced by fresh outputs; A as it was if
   the callee keeps A, else a fresh value )
 0 VARIABLE sm ([ cell ])
 : sm-out   ([ j -- ]) 7 and 16 * 24 + sm @ + -4 and acc@ fresh push ;
-: sm-go    ([ t -- ]) n-in pops  sm @ @ 7 and dup FOR dup r@ - sm-out NEXT drop
+: sm-go    ([ t -- ]) n-in pops  sm @ @ 15 and dup FOR dup r@ - sm-out NEXT drop
    sm @ 4 + @ 0 = IF sm @ 8 + acc@ fresh areg ! THEN ;
 : by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! sm-go ELSE drop drop 10 fail THEN ;
 ( a part, inline: a frame in the caller's stack )
@@ -271,8 +313,10 @@ IMPORT logs
    60 fr @ lg-def@ pc !  sp @ 0 fr @ u< IF 2 fail THEN ;
 : enter    ([ t mode -- ]) fp @ 63 u< IF frame! ELSE drop drop 8 fail THEN ;
 : self?    ([ t -- f ]) 60 fr @ = ;
-: do-call  ([ t -- ]) dup self? IF drop 1 fail ELSE dup inline? IF 1 enter ELSE by-sum THEN THEN ;
-: do-tj    ([ t -- ]) dup self? IF drop 1 fail ELSE dup inline? IF 2 enter ELSE by-sum 1 state ! THEN THEN ;
+: do-call  ([ t -- ]) dup 0 into dup self? IF by-self ELSE dup inline? IF 1 enter ELSE by-sum THEN THEN ;
+( a jump back to the word itself ends the path: the invariant holds again )
+: do-tj    ([ t -- ]) dup self? IF 1 into 2 state ! ELSE dup 0 into dup inline? IF 2 enter ELSE by-sum 1 state ! THEN
+   THEN ;
 : do-tjz   ([ t -- ]) pop1 dup save 0 refine IF drop 2 state ! ELSE do-tj THEN ;
 
 ( ---- an exit: its outputs and A joined into the frame's ---- )
@@ -280,22 +324,27 @@ IMPORT logs
 : merge    ([ n a:cell -- ]) dup >r acc@ iv-x! >y 0 iv-bad ! iv-join iv-bad @ IF 4 fail THEN iv-z@ r> acc! ;
 : take     ([ n a:cell -- ]) 24 fr @ IF merge ELSE put THEN ;
 : x-out    ([ j -- n ]) sp @ 8 fr @ - + 255 and 4 * stk + @ ;
+: out-ok   ([ d -- ]) dup c-in + dup ruled? IF swap x-out swap meets? 0 = IF 15 fail THEN ELSE drop drop THEN ;
 : record   ([ -- ]) sp @ 8 fr @ u< IF 2 fail ELSE
-   8 fr @ 7 and dup FOR dup r@ - dup x-out swap acc take NEXT drop
+   60 fr @ cr-set  has? IF 8 fr @ 15 and dup FOR dup r@ - out-ok NEXT drop THEN
+   8 fr @ 15 and dup FOR dup r@ - dup x-out swap acc take NEXT drop
    areg @ 32 fr take  24 fr @ 0 = IF areg @ 48 fr ! THEN
    areg @ root 56 fr @ root = 52 fr @ and 52 fr !  1 24 fr +! THEN ;
 ( the next path of this frame, or the frame is done )
 : next     ([ -- ]) 28 fr @ sv-top @ u< IF restore 1 refine IF 2 ELSE 0 THEN state ! ELSE 3 state ! THEN ;
 ( a frame with no exits: every output, and A, may be any value )
-: none     ([ -- ]) 8 fr @ 7 and dup FOR dup r@ - acc >r 0 -1 0 0 r> acc! NEXT drop  0 -1 0 0 32 fr acc! ;
+: none     ([ -- ]) 8 fr @ 15 and dup FOR dup r@ - acc >r 0 -1 0 0 r> acc! NEXT drop  0 -1 0 0 32 fr acc! ;
 : s,       ([ v -- ]) s-top @ rn-ssize @ u< IF rn-sarena @ s-top @ + -4 and ! 4 s-top +! ELSE drop 11 fail THEN ;
 : s4       ([ a:cell -- ]) dup @ s, dup 4 + @ s, dup 8 + @ s, 12 + @ s, ;
-: summary  ([ -- ]) 24 fr @ 0 = IF none THEN  rn-sarena @ s-top @ + 60 fr @ 4 * rn-sums @ + -4 and !
-   8 fr @ s,  52 fr @ s,  32 fr s4  8 fr @ 7 and dup FOR dup r@ - acc s4 NEXT drop ;
-: f-res    ([ j -- ]) acc acc@ fresh push ;
+( output d as the word gives it: joined, and read as its rule's tag says )
+: res@     ([ d -- lo hi tz rd ]) dup acc acc@ iv-x! dup out-rd dup IF nip iv-retag iv-z@ ELSE drop acc acc@ THEN ;
+: s4v      ([ lo hi tz rd -- ]) >r >r >r s, r> s, r> s, r> s, ;
+: summary  ([ -- ]) 24 fr @ 0 = IF none THEN  60 fr @ cr-set  rn-sarena @ s-top @ + 60 fr @ 4 * rn-sums @ + -4 and !
+   8 fr @ s,  52 fr @ s,  32 fr s4  8 fr @ 15 and dup FOR dup r@ - res@ s4v NEXT drop ;
+: f-res    ([ j -- ]) res@ fresh push ;
 ( a part done: its inputs replaced by its outputs, A by its A, and on in the caller )
-: back     ([ -- ]) 24 fr @ 0 = IF none THEN  0 fr @ sp !  20 fr @ rsp !
-   8 fr @ 7 and dup FOR dup r@ - f-res NEXT drop
+: back     ([ -- ]) 24 fr @ 0 = IF none THEN  60 fr @ cr-set  0 fr @ sp !  20 fr @ rsp !
+   8 fr @ 15 and dup FOR dup r@ - f-res NEXT drop
    24 fr @ 1 = IF 48 fr @ ELSE 32 fr acc@ fresh THEN areg !
    12 fr @ pc !  16 fr @ -1 fp +!  2 = IF 1 ELSE 0 THEN state ! ;
 : finish   ([ -- ]) fp @ 1 = IF summary 4 state ! ELSE back THEN ;
@@ -327,4 +376,10 @@ IMPORT logs
 : rn-out   ([ k -- lo hi tz rd ]) pick-n ival ; export
 ( output k from the top: its node, so equal expressions can be seen to be one )
 : rn-node  ([ k -- n ]) pick-n ; export
+( check word k from its declaration: each input as its rule gives it, A as
+  its A rule does, then the run )
+: e-one    ([ j -- ]) has? IF dup formula? IF 16 fail THEN dup ruled? IF dup c-item iv-entry ELSE 0 -1 0 0 iv-z! THEN
+   ELSE 0 -1 0 0 iv-z! THEN 129 swap 0 0 key! z-node push ;
+: rn-check ([ k -- ]) rn-start dup cr-set  dup n-in dup FOR dup r@ - e-one NEXT drop
+   dup a-rule? IF ar-lo @ ar-hi @ ar-tz @ 0 iv-entry iv-z@ rn-a! THEN rn-run ; export
 END-MODULE

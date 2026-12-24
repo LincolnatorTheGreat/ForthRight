@@ -19,7 +19,12 @@ from test_ivals import cells
 B = open(_HERE + '/forthright.fs').read()
 I = open(_HERE + '/ivals.fs').read()
 R = open(_HERE + '/run.fs').read()
-LOG, TAB, ARENA, HASH = 0x30000, 0x38000, 0x40000, 0x50000
+D = open(_HERE + '/decl.fs').read()
+# the copy area: the log, its definition index, the declaration table (index,
+# records, program-wide, RANGE), the arena and its interning table, the
+# stack effects, the summaries. decl.fs's term store is at $6e000
+LOG, TAB, INDEX, RECS, ARENA, HASH = 0x30000, 0x38000, 0x3a000, 0x3c000, 0x40000, 0x50000
+PW, RNG = 0x52000, 0x53000
 DRIVER = ''' IMPORT run IMPORT logs
 $%x rn-arena !  $10000 rn-size !  $%x rn-hash !  10 rn-hbits ! ''' % (ARENA, HASH)
 _sys = None
@@ -28,12 +33,14 @@ _sys = None
 def system():
     global _sys
     if _sys is None:
-        _sys = layered(HALFORTH + PRIMS, B, I, R)
+        _sys = layered(HALFORTH + PRIMS, B, D, I, R)
         assert _sys.ld32(0x7000c) < LOG, 'data space has grown into the copy area'
+        assert ''.join(_sys.out).strip() == '', ''.join(_sys.out)
     return copy.deepcopy(_sys)
 
 
-ERR = {'shift amount': 3, 'divisor': 3, 'select flag': 3, 'must be even': 3, 'exact': 4, 'wrap': 4,
+ERR = {'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
+       'formula': 16, 'shift amount': 3, 'divisor': 3, 'select flag': 3, 'must be even': 3, 'exact': 4, 'wrap': 4,
        'reading': 4, 'read as': 4, 'where paths meet': 4}
 EFF, SUMS, SARENA = 0x58000, 0x5c000, 0x60000
 
@@ -79,16 +86,14 @@ def forth_program(h, prog, c, words):
         i, o = c.effects[w['key']]
         for j, v in enumerate((i, o, int(w['key'] in c.inline))): s.st32(EFF + 12 * w['num'] + 4 * j, v)
     s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x rn-eff ! $%x rn-sums ! '
-              '$%x rn-sarena ! $10000 rn-ssize ! ' % (LOG, n, TAB, EFF, SUMS, SARENA))
+              '$%x rn-sarena ! $10000 rn-ssize ! ' % (LOG, n, TAB, EFF, SUMS, SARENA) +
+              ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table dt-err @ '
+              % (LOG, n, INDEX, RECS, PW, RNG))
     s.translate_all()
-    key = {w['num']: w['key'] for w in prog}
+    assert s.pop() == 0, 'the declaration table refuses what range_check read'
     got = []
-    for num, _ in words:
-        entry = c.contract_entry(key[num])
-        s.inp += ' halforth rn-start'
-        for i, v in enumerate(entry):
-            s.inp += ' $%x $%x %d %d %d rn-input' % (cells(v) + (len(entry) - 1 - i,))
-        s.inp += ' %d rn-run rn-err @ ' % num
+    for num, _ in words:                  # each from its own declaration, read by the run
+        s.inp += ' halforth %d rn-check rn-err @ ' % num
         s.translate_all()
         err = s.pop()
         if err: got.append((err, None, None)); break
@@ -105,12 +110,6 @@ def compare(src, tally):
     if ref is None: tally['skipped'] = tally.get('skipped', 0) + 1; return
     h, prog, c, words = ref
     got = forth_program(h, prog, c, words)
-    if words[-1][1][0] == 'err' and words[-1][1][1] is None and ('with argument' in words[-1][1][2]
-                                                               or 'contract says' in words[-1][1][2]):
-        words = words[:-1]                       # a contract refusal: Value ranges, F4
-        tally['contract refusal (F4)'] = tally.get('contract refusal (F4)', 0) + 1
-        if not words: return
-        got = got[:len(words)]
     for (num, want), (err, outs, a) in zip(words, got):
         if want[0] == 'ok':
             assert err == 0, (src, num, 'run refused', err)
@@ -182,29 +181,43 @@ def word(r):
 
 L = lit
 ONE = [L(5) + ' +', 'L~', L(0xff) + ' L&', L(3) + ' N*', '" N*', L(2) + ' L>', L(1) + ' L|', '" +',
-       L(7) + ' -', L(0) + ' +', L(0x7FFFFFFF) + ' L&', L(100) + ' % -']
+       L(7) + ' -', L(0) + ' +', L(0x7FFFFFFF) + ' L&', L(100) + ' % -', '" A>', L(1) + ' A+ " A>']
 FLAG = ['" %s <' % L(10), '" %s =' % L(0), '" %s %% <' % L(100), '" %s L& %s =' % (L(5), L(0)),
         '" %s Cs' % L(7), '" %s = %s =' % (L(0), L(0)), '" %s <' % L(200), L(0), L(1)]
 
 
 def group(r):
-    """A program of a normal word fa, then a group: IF parts and their parent
-    ww, as ForthRight compiles them: a called selector qX (U to its else
-    part pX, then the then part), a call to fa, and at the end a tail IF (U
-    to an else part ez), a U to fa, or a tail jump to fa. HAL names are two
-    letters."""
-    rule = r.choice(RULES)
+    """A program of normal words, then a group: parts and their parent ww, as
+    ForthRight compiles them. Normal words: fa (x -- y), with rules on its
+    input, its output and sometimes A; no, an empty word; zz, x -- x; rc, a
+    recursion. The group: called selectors qX (U to an else part pX, then the
+    then part), a FOR-style loop part lp with an invariant (as ForthRight's
+    FOR helper: U to no, the pass with the count on the return stack, 1 -,
+    jump back), calls to fa and rc, and at the end a tail IF (U to an else
+    part ez), a U to fa, or a tail jump to fa. HAL names are two letters."""
+    rule = lambda: r.choice(RULES)
+    item = lambda n: n + (':' + rule() if r.random() < .7 else '')
     one = lambda: ' '.join(r.choice(ONE) for _ in range(r.randint(0, 2)))
-    src = [':fa ([ x%s -- y ]) %s ;' % (':' + rule if rule else '', one())]
+    oitem = lambda n: n + (':' + r.choice(['u32', 's32', 'flag', '0..$ffffffff', rule()]) if r.random() < .4 else '')
+    arule = ' | A:%s' % r.choice(['0..$ff', 'cell', '0..$ffffffff']) if r.random() < .15 else ''
+    src = [':no ([ -- ]) ;', ':zz ([ x -- x ]) ;',
+           ':rc ([ n:0..10 -- m | dec 1 ]) " Uzz %s - rc %s %s ;' % (L(1), one(), L(1) + ' +'),
+           ':fa ([ %s -- %s%s ]) %s ;' % (item('x'), oitem('y'), arule, one())]
     body, parts, k = [one()], [], 0
     for _ in range(r.randint(1, 3)):
         c = r.random()
-        if c < .45:
+        if c < .35:
             x = 'abc'[k]
             parts.append(':p%s ([ | part ]) %s ;' % (x, one()))
             parts.append(':q%s ([ | part ]) Up%s %s ;' % (x, x, one()))
             body.append('%s q%s %s' % (r.choice(FLAG), x, one())); k += 1
-        elif c < .75: body.append('fa ' + one())
+        elif c < .55: body.append('fa ' + one())
+        elif c < .65: body.append('%s L& rc %s' % (L(7), one()))
+        elif c < .8 and 'lp' not in ' '.join(parts):
+            inv = r.choice(['0..100', '0..$ff', 'u32', 's32:-100..+100', ''])
+            parts.insert(0, ':lp ([ s%s c -- s c | part dec 1 ]) " Uno { %s } %s - Jlp ;'
+                         % (':' + inv if inv else '', one(), L(1)))
+            body.append('%s L& %s lp _ %s' % (L(r.choice([63, 100, 255])), L(r.randrange(5)), one()))
         else: body.append(one())
     tail = r.random()
     if tail < .4:
@@ -212,8 +225,7 @@ def group(r):
         body.append('%s Uez %s' % (r.choice(FLAG), one()))
     elif tail < .6: body.append('%s Ufa %s' % (r.choice(FLAG), one()))
     elif tail < .7: body.append('Jfa')
-    rule = r.choice(RULES)
-    src += parts + [':ww ([ x%s -- y ]) %s ;' % (':' + rule if rule else '', ' '.join(body))]
+    src += parts + [':ww ([ %s -- %s ]) %s ;' % (item('x'), oitem('y'), ' '.join(body))]
     return '  '.join(src)
 
 
@@ -231,14 +243,19 @@ def depth(body, nin):
 
 
 if __name__ == '__main__':
-    r = random.Random(int(sys.argv[1]) if len(sys.argv) > 1 else 24)
+    from shard import mine, case_seed, first
+    seed = int(sys.argv[1]) if len(sys.argv) > 1 else 24
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 150
-    tally = {}
+    r = random.Random()
+    tally, gt = {}, {}
     for case in range(n):
-        compare(word(r)[0], tally)
-    gt = {}
-    for case in range(n):
-        compare(group(r), gt)
+        if not mine(case): continue
+        r.seed(case_seed(seed, case)); compare(word(r)[0], tally)
+        r.seed(case_seed(seed, case) + 500009); compare(group(r), gt)
+    if not first:
+        print('run: straight-line words %s; with branches, parts and calls %s' % (dict(sorted(tally.items())),
+                                                                              dict(sorted(gt.items()))))
+        sys.exit(0)
 
     # equal expressions are one node: x0 3 + computed twice
     h = run(':wz ([ x0:0..9 -- y0 y1 ]) " #03 + % #03 + ;')
@@ -247,8 +264,10 @@ if __name__ == '__main__':
     s.mem[LOG:LOG + len(log)] = log
     for j, v in enumerate((1, 2, 0)): s.st32(EFF + 4 * j, v)
     s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x rn-eff ! $%x rn-sums ! '
-              '$%x rn-sarena ! $10000 rn-ssize ! rn-start 0 9 0 0 0 rn-input'
-              ' 0 rn-run rn-err @ rn-sp 0 rn-node 1 rn-node' % (LOG, len(log) // 4, TAB, EFF, SUMS, SARENA))
+              '$%x rn-sarena ! $10000 rn-ssize ! ' % (LOG, len(log) // 4, TAB, EFF, SUMS, SARENA) +
+              ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table '
+              % (LOG, len(log) // 4, INDEX, RECS, PW, RNG) +
+              ' 0 rn-check rn-err @ rn-sp 0 rn-node 1 rn-node')
     s.translate_all()
     n1, n0, d, e = s.pop(), s.pop(), s.pop(), s.pop()
     assert e == 0 and d == 2 and n0 == n1, ('interning', e, d, hex(n0), hex(n1))

@@ -30,12 +30,12 @@ FULL = ['test_build_cache', 'crosscheck_law1', 'crosscheck_law2', 'crosscheck_de
 
 # Suites that run independent random cases: these can be split into shards.
 # The number is each one's relative cost, which sets how many shards it gets.
-SHARDABLE = {'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_logs': 2, 'crosscheck_decl': 3, 'crosscheck_law2': 3,
+SHARDABLE = {'test_run': 3, 'fuzz_range_check': 4, 'crosscheck_parts': 3, 'crosscheck_logs': 2, 'crosscheck_decl': 3, 'crosscheck_law2': 3,
              'fuzz_term_check': 1, 'crosscheck_law1': 1, 'native_law2': 4, 'native_law3': 4, 'crosscheck_law3': 2, 'crosscheck_walker': 3, 'crosscheck_walker3': 2, 'native_walker': 4, 'fuzz_stack_check': 1, 'fuzz_depth_check': 1}
 
 
 # Suites with once-per-suite work big enough to deserve its own shard.
-EXTRAS = {'crosscheck_decl', 'crosscheck_parts', 'crosscheck_logs'}
+EXTRAS = {'test_run', 'crosscheck_decl', 'crosscheck_parts', 'crosscheck_logs'}
 
 
 def one(job):

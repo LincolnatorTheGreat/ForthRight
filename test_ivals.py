@@ -32,14 +32,15 @@ $40000 CONSTANT tc   $50000 CONSTANT tr
    10 OF iv-slt 0 ENDOF 11 OF iv-lsh 0 ENDOF 12 OF iv-rsh 0 ENDOF 13 OF iv-ash 0 ENDOF 14 OF iv-rotl 0 ENDOF
    15 OF iv-rotr 0 ENDOF 16 OF iv-umul 0 ENDOF 17 OF iv-uadd 0 ENDOF 18 OF iv-umod 0 ENDOF
    19 OF iv-join 0 ENDOF 20 OF iv-keeps? ENDOF 21 OF 8 c@4 iv-retag 0 ENDOF
-   22 OF 5 c@4 6 c@4 iv-narrow 0 ENDOF 0 swap ENDCASE ;
+   22 OF 5 c@4 6 c@4 iv-narrow 0 ENDOF 23 OF 5 c@4 6 c@4 7 c@4 8 c@4 iv-entry 0 ENDOF
+   24 OF 5 c@4 6 c@4 7 c@4 8 c@4 iv-meets? ENDOF 0 swap ENDCASE ;
 : t-case ([ i -- ]) dup 64 * tc + case-a !  48 * tr + res-a !
    1 c@4 2 c@4 3 c@4 4 c@4 iv-x!  5 c@4 6 c@4 7 c@4 8 c@4 iv-y!  0 iv-bad !
    0 c@4 t-op 10 r!4  iv-z@ 3 r!4 2 r!4 1 r!4 0 r!4  iv-w@ 7 r!4 6 r!4 5 r!4 4 r!4  iv-bad @ 8 r!4 ;
 : t-run ([ n -- ]) dup FOR dup r@ - t-case NEXT drop ;
 '''
 OPS = ['add', 'sub', 'mul', 'and', 'or', 'xor', 'inv', 'eq', 'ult', 'slt', 'lsh', 'rsh', 'ash', 'rotl',
-       'rotr', 'umul', 'uadd', 'umod', 'join', 'keeps', 'retag', 'narrow']
+       'rotr', 'umul', 'uadd', 'umod', 'join', 'keeps', 'retag', 'narrow', 'entry', 'meets']
 TWO = ('umul', 'uadd', 'umod')
 RD = {None: 0, 'u': 1, 's': 2}
 BIAS = (0, 0, 1 << 31)
@@ -100,6 +101,11 @@ def ref(op, xc, yc):
         elif op == 'umod': w, z = rc.umod(a, b); return cells(z), cells(w), 0, 0
         elif op == 'join': z = rc.join(a, b)
         elif op == 'retag': z = rc.retag(a, (None, 'u', 's')[yc[3]])
+        elif op in ('entry', 'meets'):          # Y's cells are a rule: an arc lo hi, tz, tag
+            rule = rc.arc_rule(yc)
+            if op == 'meets': return None, None, 0, int(rule.meets(a))
+            z = rule.entry()
+            return (None if z.lo > z.hi else cells(z)), None, 0, 0
         elif op == 'narrow':                      # Y's cells are the unsigned bounds of the test
             z = rc.narrow(a, yc[0], yc[1])
             return (None if z.lo > z.hi else cells(z)), None, 0, 0
@@ -196,6 +202,11 @@ if __name__ == '__main__':
             if op in ('lsh', 'rsh', 'ash'):
                 a = r.randrange(32); b = a if r.random() < .6 else r.randrange(a, 32)
                 y = cells(V(a, b))
+            if op in ('entry', 'meets'):
+                lo = r.choice([0, 1, 5, 100, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFB, M32, r.getrandbits(32)])
+                hi = r.choice([0, 5, 100, 0x7FFFFFFF, 0x80000000, M32, lo, (lo + r.randrange(1 << 20)) & M32,
+                               r.getrandbits(32)])
+                y = (lo, hi, r.choice((0, 0, 1, 2, 2)), r.choice((0, 0, 1, 2, 2, 3)))
             if op == 'narrow':
                 a = r.getrandbits(32) if r.random() < .5 else to_v(x).lo + r.randrange(-3, 4)
                 a = max(0, min(a, M32))
@@ -212,15 +223,14 @@ if __name__ == '__main__':
         what = (op, x, y, z, w, bad, flag, (rz, rw, rbad, rflag))
         assert bad == rbad, ('error flag differs', what)
         if bad: bad_seen += 1; continue
-        if op == 'keeps': assert flag == rflag, ('keeps? differs', what)
+        if op in ('keeps', 'meets'): assert flag == rflag, (op + ' differs', what)
         else:
             assert norm(z) == rz, ('Z differs from range_check', what)
             if op in TWO: assert norm(w) == rw, ('W differs from range_check', what)
         agree += 1
         # soundness on sampled members
-        for xv in sample(r, x):
+        for xv in (sample(r, x) if op not in ('join', 'keeps', 'retag', 'narrow', 'entry', 'meets') else []):
             for yv in sample(r, y):
-                if op in ('join', 'keeps', 'retag', 'narrow'): continue
                 if op == 'umod' and yv == 0: continue
                 ez, ew = exact(op, xv, yv)
                 assert z[0] > z[1] or member(ez, z), ('Z misses a result', op, xv, yv, ez, what)
