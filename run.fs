@@ -38,6 +38,13 @@
               16 a rule given by a formula: Law 8
               17 more than 64 memory rules    18 a store breaks a memory rule
               19 memory rules with no value in common
+              20 tagged a:keep, but it may leave A changed
+  F4d, the program-wide part, rn-prog:
+              21 a where tag: Law 8     22 two starting values for one cell
+              23 a memory rule with no starting value for some cell
+              24 a starting value outside its memory rule
+              25 rec N bounds a recursion only if its measure's input rule
+                 allows no more than the limit
 
   F3a, 2026-12-24: the return stack, A, and the operations whose results
   are opaque: a key, a byte or 16-bit fetch, the system variables, a new
@@ -49,6 +56,7 @@ MODULE run
 IMPORT ivals
 IMPORT logs
 IMPORT effects
+IMPORT term
 
 0 VARIABLE rn-arena export   0 VARIABLE rn-size export
 0 VARIABLE rn-hash export    0 VARIABLE rn-hbits export
@@ -389,7 +397,7 @@ IMPORT effects
 : take     ([ n a:cell -- ]) 24 fr @ IF merge ELSE put THEN ;
 : x-out    ([ j -- n ]) sp @ 8 fr @ - + 255 and 4 * stk + @ ;
 : out-ok   ([ d -- ]) dup c-in + dup ruled? IF swap x-out swap meets? 0 = IF 15 fail THEN ELSE drop drop THEN ;
-: record   ([ -- ]) sp @ 8 fr @ u< IF 2 fail ELSE
+: exit!    ([ -- ]) sp @ 8 fr @ u< IF 2 fail ELSE
    60 fr @ cr-set  has? IF 8 fr @ 15 and dup FOR dup r@ - out-ok NEXT drop THEN
    8 fr @ 15 and dup FOR dup r@ - dup x-out swap acc take NEXT drop
    areg @ 32 fr take  24 fr @ 0 = IF areg @ 48 fr ! THEN
@@ -411,14 +419,15 @@ IMPORT effects
    8 fr @ 15 and dup FOR dup r@ - f-res NEXT drop
    24 fr @ 1 = IF 48 fr @ ELSE 32 fr acc@ fresh THEN areg !
    12 fr @ pc !  16 fr @ -1 fp +!  2 = IF 1 ELSE 0 THEN state ! ;
-: finish   ([ -- ]) fp @ 1 = IF summary 4 state ! ELSE back THEN ;
+: keeps?   ([ -- ]) 60 fr @ record 4 find-tag nip 52 fr @ 0 = and IF 20 fail THEN ;
+: finish   ([ -- ]) keeps?  fp @ 1 = IF summary 4 state ! ELSE back THEN ;
 
 ( ---- one item of the log, at pc ---- )
 : item     ([ pay kind -- ]) CASE 3 OF rn-op ENDOF 4 OF drop cur-at @ 4 + -4 and @ rn-lit ENDOF
    5 OF do-call ENDOF 6 OF do-tj ENDOF 7 OF do-tjz ENDOF 8 OF drop 1 state ! ENDOF
    9 OF drop 0 -1 131 opaque push ENDOF 1 OF drop ENDOF 2 OF drop ENDOF >r drop 1 fail r> ENDCASE ;
 : run1     ([ -- ]) pc @ -4 and dup cur-at ! lg-next >r >r pc ! r> r> item ;
-: one      ([ -- ]) state @ CASE 0 OF run1 ENDOF 1 OF record 2 state ! ENDOF 2 OF next ENDOF 3 OF finish ENDOF
+: one      ([ -- ]) state @ CASE 0 OF run1 ENDOF 1 OF exit! 2 state ! ENDOF 2 OF next ENDOF 3 OF finish ENDOF
    ENDCASE ;
 : going?   ([ -- f ]) state @ 4 = 0 = rn-err @ 0 = and ;
 ( run word k, its inputs pushed and A set; its summary is written. A run
@@ -446,4 +455,55 @@ IMPORT effects
    ELSE 0 -1 0 0 iv-z! THEN 129 swap 0 0 key! z-node push ;
 : rn-check ([ k -- ]) rn-start dup cr-set  dup n-in dup FOR dup r@ - e-one NEXT drop
    dup a-rule? IF ar-lo @ ar-hi @ ar-tz @ 0 iv-entry iv-z@ rn-a! THEN rn-run ; export
+
+( ---- F4d: the program-wide part of Value ranges, in range_check's order:
+  a where tag in any word, a rule given by a formula in any word, starting
+  values for the memory rules, and each bounded recursion's limit, which
+  must be in its measure's own input rule. Needs decl-table, rn-regions, and
+  Termination's table ---- )
+: has-tag? ([ k key -- f ]) swap record swap find-tag nip ;
+: p-where  ([ -- ]) ndef @ dup FOR dup r@ - 10 has-tag? IF 21 fail THEN NEXT drop ;
+: f-word   ([ k -- ]) cr-set has? IF c-in cr @ 4 + @ + dup FOR dup r@ - formula? IF 16 fail THEN NEXT drop THEN ;
+: p-formula ([ -- ]) ndef @ dup FOR dup r@ - f-word NEXT drop ;
+( starting values, tag key 7: first, end, value. Kept as first, last byte,
+  value; a second one for a cell already given a different value is error 22 )
+0 1024 BUFFER: sts   0 VARIABLE nsts   0 VARIABLE n-st   0 VARIABLE n-l   0 VARIABLE n-v
+: st@      ([ i off -- a:cell ]) swap 63 and 16 * + sts + -4 and ;
+: dup1     ([ i -- ]) dup 8 st@ @ n-v @ = IF drop ELSE dup 0 st@ @ n-st @ - 3 and IF drop ELSE
+   dup 0 st@ @ n-st @ umax swap 4 st@ @ n-l @ umin swap u< 0 = IF 22 fail THEN THEN THEN ;
+: st+      ([ t:cell -- ]) dup 4 + @ n-st !  dup 8 + @ 1 - n-l !  12 + @ n-v !
+   nsts @ dup FOR dup r@ - dup1 NEXT drop
+   nsts @ 64 u< IF n-st @ nsts @ 0 st@ !  n-l @ nsts @ 4 st@ !  n-v @ nsts @ 8 st@ !  1 nsts +! ELSE 17 fail THEN ;
+: st-tag   ([ t:cell -- ]) dup @ 7 = IF st+ ELSE drop THEN ;
+: st-rec   ([ r -- ]) -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup st-tag 24 + NEXT drop ELSE drop THEN ;
+: starts   ([ -- ]) 0 nsts !  ndef @ dup FOR dup r@ - record st-rec NEXT drop
+   dt-pw @ -4 and dup @ FOR dup r@ 4 * + -4 and @ st-rec NEXT drop ;
+( every cell of region i must be given a starting value that keeps its rule:
+  the starts on its cells, lowest first, must leave no gap )
+0 VARIABLE ri   0 VARIABLE cv-c   0 VARIABLE cv-done   0 VARIABLE cv-stop   0 64 BUFFER: used   0 VARIABLE best
+: u@       ([ j -- a ]) 63 and used + ;
+: on-reg?  ([ j -- f ]) dup 0 st@ @ ri @ 0 reg @ - 3 and 0 =  over 0 st@ @ ri @ 4 reg @ swap u< 0 = and
+   swap 4 st@ @ ri @ 0 reg @ u< 0 = and ;
+: better?  ([ j -- f ]) best @ -1 = IF drop 1 ELSE 0 st@ @ best @ 0 st@ @ u< THEN ;
+: pick1    ([ j -- ]) dup u@ c@ 0 = over on-reg? and IF dup better? IF best ! ELSE drop THEN ELSE drop THEN ;
+: lowest   ([ -- j ]) -1 best !  nsts @ dup FOR dup r@ - pick1 NEXT drop best @ ;
+( the cell after start j's last: 33 bits, so reaching 2**32 is done )
+: s-end    ([ j -- ]) dup 4 st@ @ -1 = IF drop 1 cv-done ! ELSE dup 4 st@ @ 1 + over 0 st@ @ - 3 um+ swap
+   IF drop drop 1 cv-done ! ELSE -4 and swap 0 st@ @ um+ swap IF drop 1 cv-done ! ELSE cv-c @ umax cv-c ! THEN THEN
+   THEN ;
+: s-ok     ([ j -- ]) 8 st@ @ iv-k iv-z@ iv-x!  ri @ rg-rule iv-meets? 0 = IF 24 fail THEN ;
+: s-step   ([ -- ]) lowest dup -1 = IF drop 1 cv-stop ! ELSE dup 0 st@ @ cv-c @ swap u< IF drop 1 cv-stop ! ELSE
+   1 over u@ c!  dup s-ok  s-end  cv-c @ ri @ 4 reg @ swap u< IF 1 cv-done ! THEN THEN THEN ;
+: cover    ([ i -- ]) ri !  ri @ 0 reg @ cv-c !  0 cv-done !  0 cv-stop !  64 FOR 0 r@ 1 - u@ c! NEXT
+   64 FOR cv-done @ cv-stop @ or 0 = WHILE s-step NEXT  cv-done @ 0 = IF 23 fail THEN ;
+: p-memory ([ -- ]) starts  nregs @ dup FOR dup r@ - cover NEXT drop ;
+( a bounded recursion: its measure's input rule must allow at most the limit )
+0 VARIABLE nk
+: n-ok     ([ idx -- ]) dup ruled? IF c-item iv-entry iv-z@ iv-x! iv-u@ nip nk @ 8 te@ swap u< IF 25 fail THEN
+   ELSE drop 25 fail THEN ;
+: p-need   ([ k -- ]) dup nk !  4 te@ dup -1 = IF drop ELSE nk @ cr-set has? IF c-in 1 - swap - n-ok
+   ELSE drop 25 fail THEN THEN ;
+: p-needs  ([ -- ]) ndef @ dup FOR dup r@ - p-need NEXT drop ;
+: rn-prog  ([ -- ]) 0 rn-err ! 0 rn-at !  p-where  rn-err @ 0 = IF p-formula THEN  rn-err @ 0 = IF p-memory THEN
+   rn-err @ 0 = IF p-needs THEN ; export
 END-MODULE

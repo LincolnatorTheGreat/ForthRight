@@ -40,6 +40,8 @@ IMPORT effects
 : fail     ([ code -- ]) te-err @ IF drop ELSE te-err ! sk @ te-at ! THEN ;
 : tab@     ([ t k -- v ]) swap 12 * + te-tab @ + -4 and @ ;
 : tab!     ([ v t k -- ]) swap 12 * + te-tab @ + -4 and ! ;
+( a word's entry, for Value ranges: 0 finishes, 4 a recursion's measure or -1, 8 its limit )
+: te@      ([ t k -- v ]) tab@ ; export
 : umin     ([ a b -- m ]) over over u< IF drop ELSE nip THEN ;
 
 ( ---- terms, 16 bytes: kind, a, b, the next in its bucket. Kinds: an opcode

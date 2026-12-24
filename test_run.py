@@ -43,7 +43,9 @@ def system():
     return copy.deepcopy(_sys)
 
 
-ERR = {'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
+PREP = {'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
+        'outside its rule': 24, 'holds only if': 25}
+ERR = {'is tagged a:keep': 20, 'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
        'formula': 16, 'into memory at': 18, 'no value in common': 19, 'multiple of 4': 3, 'shift amount': 3, 'divisor': 3, 'select flag': 3, 'must be even': 3, 'exact': 4, 'wrap': 4,
        'reading': 4, 'read as': 4, 'where paths meet': 4}
 EFF, SUMS, SARENA = 0x58000, 0x5c000, 0x60000
@@ -66,11 +68,10 @@ def reference(src):
         return None
     try: effects = check_effects(prog, tab, {})
     except StackLawError as e: return 'law1', h, prog, str(e)
-    try:
-        term, _ = check_term(prog, tab)
-        c = rc.prepare(prog, tab, effects, term)
-    except Exception:
-        return None
+    try: term, _ = check_term(prog, tab)
+    except Exception: return None
+    try: c = rc.prepare(prog, tab, effects, term)
+    except RangeLawError as e: return 'prep', h, prog, str(e)
     out = []
     for w in prog:
         k = w['key']
@@ -94,11 +95,17 @@ def forth_program(h, prog, c, words):
     s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x se-eff ! $%x rn-sums ! '
               '$%x rn-sarena ! $8000 rn-ssize ! ' % (LOG, n, TAB, EFF, SUMS, SARENA) +
               ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table dt-err @ rn-regions ndef @ se-all se-err @ '
-              % (LOG, n, INDEX, RECS, PW, RNG))
+              % (LOG, n, INDEX, RECS, PW, RNG) +
+              ' $%x te-tab ! $%x te-arena ! $5000 te-size ! $%x te-hash ! ' % (TTAB, TARENA, THASH))
     s.translate_all()
     se = s.pop()
     assert s.pop() == 0, 'the declaration table refuses what range_check read'
-    if c is None: return se, None
+    if se: return se, None
+    s.inp += ' halforth ndef @ te-all te-err @ rn-prog rn-err @ '; s.translate_all()
+    pe = s.pop(); te = s.pop()
+    assert te == 0, ('Termination refuses what term_check accepts', te)
+    if c is None: return se, pe
+    assert pe == 0, ('the program-wide check refuses what range_check accepts', pe)
     assert se == 0, ('Stack effects refuses what stack_check accepts', se)
     for w in prog:                        # the run's effects and inline parts, against stack_check and range_check
         e = c.effects[w['key']]
@@ -127,6 +134,14 @@ L1ERR = {'paths leave different': 1, 'loop changes': 2, 'self-call needs': 3, 'b
 def compare(src, tally):
     ref = reference(src)
     if ref is None: tally['skipped'] = tally.get('skipped', 0) + 1; return
+    if ref[0] == 'prep':                  # the program-wide part of Value ranges refuses
+        _, h, prog, msg = ref
+        _, pe = forth_program(h, prog, None, [])
+        want = next((v for k, v in PREP.items() if k in msg), None)
+        assert want is not None, ('unclassified program-wide refusal', msg)
+        assert pe == want, (src, 'program-wide', pe, msg)
+        k = 'program both refuse %d' % pe; tally[k] = tally.get(k, 0) + 1
+        return
     if ref[0] == 'law1':                  # Stack effects refuses: the run's must too, for the same reason
         _, h, prog, msg = ref
         se, _ = forth_program(h, prog, None, [])
@@ -215,6 +230,11 @@ MEM = [L(0x2000) + ' @ +', L(0x2004) + ' @ +', L(0x2008) + ' @ +', '" %s !' % L(
        '" %s L& %s +  @ +' % (L(12), L(0x1ff8))]
 # memory rules on $2000..$2007, a starting value inside them
 MEMDECL = ':vv ([ -- | @$2000..$2007:0..100 @$2004:cell @$2000..$2007:=4 ]) ;'
+MEMBAD = [':vv ([ -- | @$2000..$2007:0..100 @$2000:=4 ]) ;',                  # $2004 has no starting value
+          ':vv ([ -- | @$2000..$2007:0..100 @$2000..$2007:=400 ]) ;',         # a start outside the rule
+          ':vv ([ -- | @$2000..$2007:0..100 @$2000..$2007:=4 @$2004:=5 ]) ;',  # two starts for one cell
+          ':vv ([ -- | @$2000..$2007:0..100 @$2000..$2003:=4 @$2004..$2007:=5 ]) ;',   # two, and fine
+          ':vv ([ -- | @$1ffe..$2007:0..100 @$1ffc..$2007:=4 ]) ;']           # a start on cells, around
 FLAG = ['" %s <' % L(10), '" %s =' % L(0), '" %s %% <' % L(100), '" %s L& %s =' % (L(5), L(0)),
         '" %s Cs' % L(7), '" %s = %s =' % (L(0), L(0)), '" %s <' % L(200), L(0), L(1)]
 
@@ -233,9 +253,12 @@ def group(r):
     one = lambda: ' '.join(r.choice(MEM if r.random() < .2 else ONE) for _ in range(r.randint(0, 2)))
     oitem = lambda n: n + (':' + r.choice(['u32', 's32', 'flag', '0..$ffffffff', rule()]) if r.random() < .4 else '')
     arule = ' | A:%s' % r.choice(['0..$ff', 'cell', '0..$ffffffff']) if r.random() < .15 else ''
-    src = [MEMDECL, ':no ([ -- ]) ;', ':zz ([ x -- x ]) ;',
-           ':rc ([ n:0..10 -- m | dec 1 ]) " Uzz %s - rc %s %s ;' % (L(1), one(), L(1) + ' +'),
-           ':fa ([ %s -- %s%s ]) %s ;' % (item('x'), oitem('y'), arule, one())]
+    rec = r.choice(['', '', ' rec 11', ' rec 20', ' rec 5'])
+    keep = ' a:keep' if r.random() < .1 else ''
+    tags = (arule + keep) if arule else (' |' + keep if keep else '')
+    src = [r.choice(MEMBAD) if r.random() < .2 else MEMDECL, ':no ([ -- ]) ;', ':zz ([ x -- x ]) ;',
+           ':rc ([ n:0..10 -- m | dec 1%s ]) " Uzz %s - rc %s %s ;' % (rec, L(1), one(), L(1) + ' +'),
+           ':fa ([ %s -- %s%s ]) %s ;' % (item('x'), oitem('y'), tags, one())]
     body, parts, k = [one()], [], 0
     for _ in range(r.randint(1, 3)):
         c = r.random()
