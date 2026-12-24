@@ -13,19 +13,20 @@ from forth_harness import HALFORTH, PRIMS
 from build_cache import layered
 from hal_model import run, lit, LOG_LO, SYSVARS, TranslateError
 import range_check as rc
-from range_check import RangeLawError
+from range_check import RangeLawError, DIVERGES
 from test_ivals import cells
 
 B = open(_HERE + '/forthright.fs').read()
 I = open(_HERE + '/ivals.fs').read()
 R = open(_HERE + '/run.fs').read()
 D = open(_HERE + '/decl.fs').read()
+E = open(_HERE + '/effects.fs').read()
 # the copy area: the log, its definition index, the declaration table (index,
 # records, program-wide, RANGE), the arena and its interning table, the
 # stack effects, the summaries. decl.fs's term store is at $6e000
 LOG, TAB, INDEX, RECS, ARENA, HASH = 0x30000, 0x38000, 0x3a000, 0x3c000, 0x40000, 0x50000
 PW, RNG = 0x52000, 0x53000
-DRIVER = ''' IMPORT run IMPORT logs
+DRIVER = ''' IMPORT run IMPORT logs IMPORT effects
 $%x rn-arena !  $10000 rn-size !  $%x rn-hash !  10 rn-hbits ! ''' % (ARENA, HASH)
 _sys = None
 
@@ -33,7 +34,7 @@ _sys = None
 def system():
     global _sys
     if _sys is None:
-        _sys = layered(HALFORTH + PRIMS, B, D, I, R)
+        _sys = layered(HALFORTH + PRIMS, B, D, I, E, R)
         assert _sys.ld32(0x7000c) < LOG, 'data space has grown into the copy area'
         assert ''.join(_sys.out).strip() == '', ''.join(_sys.out)
     return copy.deepcopy(_sys)
@@ -55,13 +56,18 @@ def reference(src):
     from stack_check import program
     from range_check import check_effects, check_term, DIVERGES
     from decl_table import decls_for
+    from stack_check import StackLawError
     try:
         prog = program(h); tab = decls_for(prog, RangeLawError)
-        effects = check_effects(prog, tab, {}); term, _ = check_term(prog, tab)
+    except Exception:
+        return None
+    try: effects = check_effects(prog, tab, {})
+    except StackLawError as e: return 'law1', h, prog, str(e)
+    try:
+        term, _ = check_term(prog, tab)
         c = rc.prepare(prog, tab, effects, term)
     except Exception:
         return None
-    if any(effects[w['key']] == DIVERGES for w in prog): return None
     out = []
     for w in prog:
         k = w['key']
@@ -82,15 +88,21 @@ def forth_program(h, prog, c, words):
     first, A)]"""
     log = bytes(h.mem[LOG_LO:h.ld32(SYSVARS + 8)]); n = len(log) // 4
     s = system(); s.mem[LOG:LOG + len(log)] = log
-    for w in prog:
-        i, o = c.effects[w['key']]
-        for j, v in enumerate((i, o, int(w['key'] in c.inline))): s.st32(EFF + 12 * w['num'] + 4 * j, v)
-    s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x rn-eff ! $%x rn-sums ! '
+    s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x se-eff ! $%x rn-sums ! '
               '$%x rn-sarena ! $10000 rn-ssize ! ' % (LOG, n, TAB, EFF, SUMS, SARENA) +
-              ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table dt-err @ rn-regions '
+              ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table dt-err @ rn-regions ndef @ se-all se-err @ '
               % (LOG, n, INDEX, RECS, PW, RNG))
     s.translate_all()
+    se = s.pop()
     assert s.pop() == 0, 'the declaration table refuses what range_check read'
+    if c is None: return se, None
+    assert se == 0, ('Stack effects refuses what stack_check accepts', se)
+    for w in prog:                        # the run's effects and inline parts, against stack_check and range_check
+        e = c.effects[w['key']]
+        want = (e.need, 0, 2) if e == DIVERGES else (e[0], e[1], 0)
+        want = want[:2] + (want[2] | int(w['key'] in c.inline),)
+        got = tuple(s.ld32(EFF + 12 * w['num'] + 4 * j) for j in range(3))
+        assert got == want, ('effects of', w['num'], got, want)
     got = []
     for num, _ in words:                  # each from its own declaration, read by the run
         s.inp += ' halforth %d rn-check rn-err @ ' % num
@@ -105,9 +117,21 @@ def forth_program(h, prog, c, words):
     return got
 
 
+L1ERR = {'paths leave different': 1, 'loop changes': 2, 'self-call needs': 3, 'but body does': 4,
+         'but body needs': 5, "'X'": 6, 'unchecked': 7}
+
+
 def compare(src, tally):
     ref = reference(src)
     if ref is None: tally['skipped'] = tally.get('skipped', 0) + 1; return
+    if ref[0] == 'law1':                  # Stack effects refuses: the run's must too, for the same reason
+        _, h, prog, msg = ref
+        se, _ = forth_program(h, prog, None, [])
+        want = next((v for k, v in L1ERR.items() if k in msg), None)
+        assert want is not None, ('unclassified Law 1 refusal', msg)
+        assert se == want, (src, 'Stack effects', se, msg)
+        k = 'Law 1 both refuse %d' % se; tally[k] = tally.get(k, 0) + 1
+        return
     h, prog, c, words = ref
     got = forth_program(h, prog, c, words)
     for (num, want), (err, outs, a) in zip(words, got):
@@ -268,12 +292,11 @@ if __name__ == '__main__':
     s = system()
     log = bytes(h.mem[LOG_LO:h.ld32(SYSVARS + 8)])
     s.mem[LOG:LOG + len(log)] = log
-    for j, v in enumerate((1, 2, 0)): s.st32(EFF + 4 * j, v)
-    s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x rn-eff ! $%x rn-sums ! '
+    s.inp += (' halforth ' + DRIVER + ' $%x %d $%x lg-index drop rn-program $%x se-eff ! $%x rn-sums ! '
               '$%x rn-sarena ! $10000 rn-ssize ! ' % (LOG, len(log) // 4, TAB, EFF, SUMS, SARENA) +
               ' $%x dt-log ! %d dt-n ! $%x dt-index ! $%x dt-recs ! $%x dt-pw ! $%x dt-rng ! decl-table '
               % (LOG, len(log) // 4, INDEX, RECS, PW, RNG) +
-              ' rn-regions 0 rn-check rn-err @ rn-sp 0 rn-node 1 rn-node')
+              ' rn-regions ndef @ se-all 0 rn-check rn-err @ rn-sp 0 rn-node 1 rn-node')
     s.translate_all()
     n1, n0, d, e = s.pop(), s.pop(), s.pop(), s.pop()
     assert e == 0 and d == 2 and n0 == n1, ('interning', e, d, hex(n0), hex(n1))
@@ -292,7 +315,7 @@ if __name__ == '__main__':
     from forth_harness import dictionary_names
     g = system(); prog = from_log(g); names = dictionary_names(g)
     by = {w['key']: w for w in prog}
-    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith('rn-')}; todo = list(need)
+    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith(('rn-', 'se-'))}; todo = list(need)
     while todo:
         for op_ in by[todo.pop()]['ops']:
             if op_[0] in ('call', 'tj', 'tjz', 'addr') and op_[1] not in need: need.add(op_[1]); todo.append(op_[1])

@@ -48,6 +48,7 @@
 MODULE run
 IMPORT ivals
 IMPORT logs
+IMPORT effects
 
 0 VARIABLE rn-arena export   0 VARIABLE rn-size export
 0 VARIABLE rn-hash export    0 VARIABLE rn-hbits export
@@ -164,16 +165,17 @@ IMPORT logs
   joined where it returns, and its outputs are fresh values. A call to any
   other word takes the callee's summary. All as range_check.
 
-  Inputs: rn-eff, 3 cells per definition: inputs, outputs, 1 if a part run
-  inline. rn-sums, a cell per definition: its summary, written when the
+  The stack effects come from effects.fs's table, se-eff: inputs, outputs,
+  flags: 1 a part run inline, 2 it never returns. rn-sums, a cell per definition: its summary, written when the
   word is run, in rn-sarena, rn-ssize bytes. A summary: its outputs, 1 if
   it keeps A, A's interval, then each output's interval, deepest first ---- )
-0 VARIABLE rn-eff export   0 VARIABLE rn-sums export
+0 VARIABLE rn-sums export
 0 VARIABLE rn-sarena export   0 VARIABLE rn-ssize export   0 VARIABLE s-top
-: eff@     ([ t k -- v ]) swap 12 * + rn-eff @ + -4 and @ ;
+: eff@     ([ t k -- v ]) swap 12 * + se-eff @ + -4 and @ ;
 : n-in     ([ t -- n ]) 0 eff@ ;
 : n-out    ([ t -- n ]) 4 eff@ ;
-: inline?  ([ t -- f ]) 8 eff@ ;
+: inline?  ([ t -- f ]) 8 eff@ 1 and ;
+: diverges? ([ t -- f ]) 8 eff@ 2 and ;
 : sum@     ([ t -- a ]) 4 * rn-sums @ + -4 and @ ;
 ( a value with this interval and an identity of its own )
 : fresh    ([ lo hi tz rd -- n ]) iv-z! 132 count @ 0 0 key! z-node ;
@@ -374,10 +376,11 @@ IMPORT logs
    60 fr @ lg-def@ pc !  sp @ 0 fr @ u< IF 2 fail THEN ;
 : enter    ([ t mode -- ]) fp @ 63 u< IF frame! ELSE drop drop 8 fail THEN ;
 : self?    ([ t -- f ]) 60 fr @ = ;
-: do-call  ([ t -- ]) dup 0 into dup self? IF by-self ELSE dup inline? IF 1 enter ELSE by-sum THEN THEN ;
+: do-call  ([ t -- ]) dup 0 into dup self? IF by-self ELSE dup diverges? IF drop 2 state ! ELSE
+   dup inline? IF 1 enter ELSE by-sum THEN THEN THEN ;
 ( a jump back to the word itself ends the path: the invariant holds again )
-: do-tj    ([ t -- ]) dup self? IF 1 into 2 state ! ELSE dup 0 into dup inline? IF 2 enter ELSE by-sum 1 state ! THEN
-   THEN ;
+: do-tj    ([ t -- ]) dup self? IF 1 into 2 state ! ELSE dup 0 into dup diverges? IF drop 2 state ! ELSE
+   dup inline? IF 2 enter ELSE by-sum 1 state ! THEN THEN THEN ;
 : do-tjz   ([ t -- ]) pop1 dup save 0 refine IF drop 2 state ! ELSE do-tj THEN ;
 
 ( ---- an exit: its outputs and A joined into the frame's ---- )
