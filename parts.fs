@@ -31,16 +31,22 @@
    waiting @ ndef @ u< IF 1 waiting @ pfail THEN ;
 
 ( ---- every reference to a part: from its own group, and never by address ---- )
-0 VARIABLE pcur   0 VARIABLE pskip
+0 VARIABLE pcur
 : in-part?  ([ t -- f ]) dup par@ = 0 = ;
 : ref-part  ([ t kind -- ]) 9 = IF drop 3 pcur @ pfail ELSE par@ pcur @ par@ = 0 = IF 2 pcur @ pfail THEN THEN ;
 : ref       ([ t kind -- ]) over in-part? IF ref-part ELSE drop drop THEN ;
-: p-cell    ([ c -- ]) dup 28 rshift CASE 1 OF $fffff and pcur ! ENDOF 4 OF drop 1 pskip ! ENDOF
-   2 OF $fffffff and 3 + 2 rshift pskip ! ENDOF  5 OF $fffffff and 5 ref ENDOF
-   6 OF $fffffff and 6 ref ENDOF  7 OF $fffffff and 7 ref ENDOF  9 OF $fffffff and 9 ref ENDOF
-   >r drop r> ENDCASE ;
-: p-step    ([ a:cell -- ]) pskip @ IF drop -1 pskip +! ELSE @ p-cell THEN ;
-: check-refs ([ -- ]) 0 pskip ! dt-log @ dt-n @ FOR ([ x1:cell -- y1 ]) dup p-step 4 + NEXT drop ;
+( a reference: CALL 5, TJ 6, TJZ 7, ADDR 9 )
+: ref-kind? ([ kind -- f ]) dup 5 u< 0 = over 8 = 0 = and swap 10 u< and ;
+: p-item    ([ pay kind -- ]) dup 1 = IF drop $fffff and pcur ! ELSE dup ref-kind? IF ref ELSE drop drop THEN THEN ;
+: check-refs ([ -- ]) lg-start dt-log @ dt-n @ FOR ([ x1:cell -- y1 ]) dup lg-item p-item 4 + NEXT drop ;
 
 
 : part-table ([ -- ]) 0 pt-err ! 0 pt-at ! 0 dt-bad ! group-all pt-err @ 0 = IF check-refs THEN ;
+
+( ---- the group reader ----
+  A group is a parent with its parts, which come just before it, so groups
+  follow each other in the log. Given a group's first definition s, gr-span
+  gives the log span from s's DEF head to the end of its parent p, and p;
+  the next group starts at p+1. Needs part-table, and lg-index run on the
+  same log. )
+: gr-span   ([ s -- a0 a1 p ]) dup lg-def@ swap par@ dup 1 + lg-def@ swap ;

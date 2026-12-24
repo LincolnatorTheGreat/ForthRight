@@ -273,6 +273,20 @@ tag-words 4 + @ CONSTANT tag-root
 - **Misused words report instead of crashing:** `'` of an unknown name; `IMPORT`, `REEXPORT` and `UNLOAD` of something that isn't a module (found by its name entry on the module list, never by running the name); importing a module that hasn't ended, which includes itself; `END-MODULE` with no module open; `export` with nothing defined since `MODULE` or `END-MODULE`; a `ROW:` entry used in a definition, or compiled by any other path.
 - A duplicate name is reported, and the second definition is abandoned. Defining words other than `:` and `HLPR:` still make the duplicate entry after the report; the error count marks the build as failed.
 
+## 6j. The log reader: module `logs` (2026-12-24)
+
+The emission log's kinds are declared once, for every checker written in Forthright. The log is a run of items. Each starts with a head cell: its kind in the top 4 bits (1 DEF, 2 NOTE, 3 OP, 4 LIT, 5 CALL, 6 TJ, 7 TJZ, 8 END, 9 ADDR) and a payload below. A LIT head is followed by one value cell, and a NOTE head by its text, the payload's bytes rounded up to cells.
+
+| Word | Effect | |
+|---|---|---|
+| `lg-start` | `( -- )` | before a walk |
+| `lg-item` | `( a -- pay kind )` | call on each cell in turn: a head gives its payload and kind, a cell inside an item gives kind 0 |
+| `lg-ok` | `( -- f )` | every head was a known kind, and the log didn't end inside an item |
+| `lg-index` | `( log n tab -- nd )` | writes each definition's DEF head address, then the log's end |
+| `lg-def@` | `( k -- a )` | from that index: definitions j..k are the span `j lg-def@` to `k+1 lg-def@` |
+
+A walk is a `FOR` over the log's cells that calls `lg-item` on each and acts on the kind, as decl.fs's `walk` and parts.fs's `check-refs` do. parts.fs adds the group reader, `gr-span ( s -- a0 a1 p )`: given a group's first definition, its span in the log and its parent. The next group starts at p+1.
+
 ## 7. `CASE … OF … ENDOF … ENDCASE`
 
 ```

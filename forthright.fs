@@ -870,3 +870,33 @@ MODULE reader
 : rd-look   ([ a n root -- en ]) >r $70070 ! $7006c ! r> cb-look ; export
 : rd-find   ([ ctx:cell root -- en ]) >r rd-tok r> rd-look ; export
 END-MODULE
+
+( ---- the log reader: the log's kinds, declared once ----
+  The log is a run of items. Each starts with a head cell, its kind in the
+  top 4 bits and a payload below: 1 DEF 2 NOTE 3 OP 4 LIT 5 CALL 6 TJ 7 TJZ
+  8 END 9 ADDR. A LIT head is followed by its value, a NOTE head by its text,
+  the payload's bytes rounded up to cells; every other item is its head.
+  lg-item, given each cell in turn after lg-start, gives the payload and
+  kind for a head, and kind 0 for a cell inside an item. lg-ok says every
+  head was a known kind and the log did not end inside an item.
+  lg-index writes where each definition's DEF head is, one cell per
+  definition, then where the log ends, so definitions j..k are the span
+  from j lg-def@ to k+1 lg-def@. Definitions must be numbered 0, 1, 2 ...
+  in the log's order, or lg-ok fails. )
+: +!       ([ n a:cell -- ]) swap over @ + swap ! ;
+MODULE logs
+0 VARIABLE lg-in   0 VARIABLE lg-bad   0 VARIABLE lg-nd   0 VARIABLE lg-tab
+: lg-start ([ -- ]) 0 lg-in ! 0 lg-bad ! ; export
+: lg-ok    ([ -- f ]) lg-in @ lg-bad @ or 0 = ; export
+: lg-after ([ pay kind -- n ]) dup 4 = IF drop drop 1 ELSE 2 = IF 3 + 2 rshift ELSE drop 0 THEN THEN ;
+: lg-known ([ kind -- f ]) dup 0 = 0 = swap 10 u< and ;
+: lg-head  ([ c -- pay kind ]) dup $fffffff and swap 28 rshift
+   dup lg-known IF over over lg-after lg-in ! ELSE drop 0 1 lg-bad ! THEN ;
+: lg-item  ([ a:cell -- pay kind ]) lg-in @ IF drop -1 lg-in +! 0 0 ELSE @ lg-head THEN ; export
+: lg-at    ([ k -- a:cell ]) 4 * lg-tab @ + -4 and ;
+: lg-def@  ([ k -- a ]) lg-at @ ; export
+: lg-def   ([ a pay -- ]) dup lg-nd @ = IF lg-at ! 1 lg-nd +! ELSE drop drop 1 lg-bad ! THEN ;
+: lg-ix1   ([ a:cell -- ]) dup lg-item 1 = IF lg-def ELSE drop drop THEN ;
+: lg-index ([ log:cell n tab -- nd ]) lg-tab ! 0 lg-nd ! lg-start
+   FOR ([ x1:cell -- y1 ]) dup lg-ix1 4 + NEXT  lg-nd @ lg-at !  lg-nd @ ; export
+END-MODULE

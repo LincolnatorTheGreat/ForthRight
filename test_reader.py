@@ -99,10 +99,12 @@ def laws(names):
             if op[0] in ('call', 'tj', 'tjz', 'addr') and op[1] not in need: need.add(op[1]); todo.append(op[1])
     try:
         hs, certs, n, obl = check_incremental([w for w in prog if w['key'] in need], Store(), decls=prog)
-        return 'ok' if not obl else str(obl)
+        return 'ok' if not obl else 'ok, %d stores left for Law 5' % len(obl) if all('needs Law 5' in o for o in obl) else str(obl)
     except Exception as e:
         return str(e)
 KIT = ('rd-blank?', 'rd-span', 'rd-token', 'rd-tok', 'rd-number', 'rd-look', 'rd-find')
 assert laws(KIT) == 'ok', laws(KIT)
+LOGS = ('lg-start', 'lg-ok', 'lg-item', 'lg-def@', 'lg-index', '+!')     # the log reader, trusted too
+LOGS_OK = laws(LOGS); assert LOGS_OK.startswith('ok'), LOGS_OK
 print('reader: %d tokens in 60 random texts match the reference; %d numbers agree on value, sign and error; '
-      'rd-find searches the tree it is given; ROW: vocabularies read back with >row; every word of the kit passes Laws 1-4' % (ntok, len(toks)))
+      'rd-find searches the tree it is given; ROW: vocabularies read back with >row; every word of the kit and of the log reader passes Laws 1-4 (log reader: %s)' % (ntok, len(toks), LOGS_OK))

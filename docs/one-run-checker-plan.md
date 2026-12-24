@@ -29,7 +29,7 @@ Each stage is tested on its own, and the old checkers keep running until the las
 
 **E. Plain intervals (P2),** *built 2026-12-23 as ivals.fs, biased intervals with a reading, cross-checked cell for cell against range_check; the walker stays on arcs until G.* replacing arcs: lo..hi in the tag's reading, plus alignment bits. Tested against brute force at small widths, as arcs are.
 
-**F. The run.** One generic step per operation, driven by the table, over nodes kept in arenas released at each word's end (P4); interning sized per word; narrowing direct and back through ±c, c−x and invert, with a bounded worklist (P5). Law modules read what the run recorded: Stack effects, Max stack depth, Termination, Value ranges. Cross-checked against the Python oracles and against the old checkers on the same programs, until they agree everywhere.
+**F. The run (designed in run-design.md, approved 2026-12-24; F1, the log and group readers, done 2026-12-24).** One generic step per operation, driven by the table, over nodes kept in arenas released at each word's end (P4); interning sized per word; narrowing direct and back through ±c, c−x and invert, with a bounded worklist (P5). Law modules read what the run recorded: Stack effects, Max stack depth, Termination, Value ranges. Cross-checked against the Python oracles and against the old checkers on the same programs, until they agree everywhere.
 
 **G. Retirement.** law1.hal, law2.fs, law3.fs, walker.fs, decl.fs's parser and arcs.fs leave the build, with their harnesses and the version 1 converter.
 

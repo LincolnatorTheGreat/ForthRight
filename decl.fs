@@ -23,13 +23,13 @@
   operations are vocabularies, modules of rows found with rd-look.        )
 
 IMPORT reader
+IMPORT logs
 
 ( ---- inputs and outputs ---- )
 0 VARIABLE dt-log ([ cell ])   0 VARIABLE dt-n   0 VARIABLE dt-index ([ cell ])
 0 VARIABLE dt-recs ([ cell ])  0 VARIABLE dt-pw ([ cell ])   0 VARIABLE dt-rng ([ cell ])
 0 VARIABLE dt-err   0 VARIABLE dt-at   0 VARIABLE dt-here ([ cell ])
 
-: +!    ([ n a:cell -- ]) swap over @ + swap ! ;
 : umax  ([ a b -- m ]) over over u< IF swap THEN drop ;
 
 ( the first error wins, with the log cell of its declaration )
@@ -349,19 +349,18 @@ formula-words 4 + @ CONSTANT fop-root
    ndash @ IF nin @ nout @ ELSE -1 0 THEN hd @ 4 + ! hd @ !  ntg @ hd @ 8 + ! ;
 
 ( ---- the log, one cell at a time ---- )
-0 VARIABLE pass   0 VARIABLE ndef   0 VARIABLE skip
+0 VARIABLE pass   0 VARIABLE ndef
 : text!     ([ a n -- ]) swap 4 + dup ts ! + te ! ;
 : is-range? ([ -- f ]) 0 is-r ! 1 scan is-r @ ;
 : note1     ([ -- ]) owned? 0 = IF is-range? IF range-decl THEN THEN ;
 : note2     ([ -- ]) owned? IF decl ELSE is-range? 0 = IF decl THEN THEN ;
-: note-at   ([ a n -- ]) over dt-log @ - 2 rshift cur-at !  dup 3 + 2 rshift skip !  text!
+: note-at   ([ a n -- ]) over dt-log @ - 2 rshift cur-at !  text!
    pass @ 1 = IF note1 ELSE pass @ 2 = IF note2 THEN THEN ;
 : k-def     ([ c -- ]) $fffff and dup cur ! 1 + dup ndef @ u< IF drop ELSE ndef ! THEN ;
-: k-cell    ([ a c -- ]) dup 28 rshift CASE 1 OF nip k-def ENDOF 8 OF drop drop -1 cur ! ENDOF
-   4 OF drop drop 1 skip ! ENDOF 2 OF $fffffff and note-at ENDOF >r drop drop r> ENDCASE ;
-: walk-cell ([ a:cell -- ]) skip @ IF drop -1 skip +! ELSE dup @ k-cell THEN ;
-: walk      ([ p -- ]) pass ! -1 cur ! 0 skip ! dt-log @ dt-n @
-   FOR ([ x1:cell -- y1 ]) dup walk-cell 4 + NEXT drop ;
+: k-item    ([ a pay kind -- ]) CASE 1 OF nip k-def ENDOF 8 OF drop drop -1 cur ! ENDOF
+   2 OF note-at ENDOF >r drop drop r> ENDCASE ;
+: walk      ([ p -- ]) pass ! -1 cur ! lg-start dt-log @ dt-n @
+   FOR ([ x1:cell -- y1 ]) dup dup lg-item k-item 4 + NEXT drop ;
 : zero-index ([ -- ]) dt-index @ ndef @ FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop ;
 
 ( pass 0 counts definitions, pass 1 reads RANGE names, pass 2 the rest )
