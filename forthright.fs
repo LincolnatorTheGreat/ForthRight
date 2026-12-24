@@ -889,6 +889,7 @@ END-MODULE
   lg-item, given each cell in turn after lg-start, gives the payload and
   kind for a head, and kind 0 for a cell inside an item. lg-ok says every
   head was a known kind and the log did not end inside an item.
+  lg-next decodes the item at any head, for a reader that jumps.
   lg-index writes where each definition's DEF head is, one cell per
   definition, then where the log ends, so definitions j..k are the span
   from j lg-def@ to k+1 lg-def@. Definitions must be numbered 0, 1, 2 ...
@@ -905,6 +906,11 @@ MODULE logs
 : lg-item  ([ a:cell -- pay kind ]) lg-in @ IF drop -1 lg-in +! 0 0 ELSE @ lg-head THEN ; export
 : lg-at    ([ k -- a:cell ]) 4 * lg-tab @ + -4 and ;
 : lg-def@  ([ k -- a ]) lg-at @ ; export
+( the item whose head is at a, for a reader that jumps: the next head's
+  address, the payload and the kind )
+0 VARIABLE lg-p   0 VARIABLE lg-k
+: lg-next  ([ a:cell -- a2 pay kind ]) dup @ 28 rshift lg-k !  dup @ $fffffff and lg-p !
+   lg-p @ lg-k @ lg-after 1 + 4 * +  lg-p @ lg-k @ ; export
 : lg-def   ([ a pay -- ]) dup lg-nd @ = IF lg-at ! 1 lg-nd +! ELSE drop drop 1 lg-bad ! THEN ;
 : lg-ix1   ([ a:cell -- ]) dup lg-item 1 = IF lg-def ELSE drop drop THEN ;
 : lg-index ([ log:cell n tab -- nd ]) lg-tab ! 0 lg-nd ! lg-start

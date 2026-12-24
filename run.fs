@@ -28,7 +28,10 @@
               3 a precondition may fail: a shift above 31, a divisor of 0,
                 a select flag other than 0 or 1
               4 + - * or < on a tagged number may not give the true result
-              5 the arena is full     6 the stack is full                
+              5 the arena is full     6 the stack is full
+              7 more than 2**20 steps    8 frames or outputs past their room
+              9 the saved paths' room is full   10 a callee with no summary
+              11 the summaries' room is full
 
   F3a, 2026-12-24: the return stack, A, and the operations whose results
   are opaque: a key, a byte or 16-bit fetch, the system variables, a new
@@ -151,13 +154,167 @@ IMPORT logs
 : rn-op    ([ op -- ]) 63 and op-row rw !  pre-ok? 0 = IF 3 fail THEN
    rf 255 and IF step ELSE special THEN ; export
 
-( ---- a straight-line word: its log span, from its DEF head to its end ---- )
-: item     ([ a pay kind -- ]) CASE 3 OF nip rn-op ENDOF 4 OF drop 4 + -4 and @ rn-lit ENDOF
-   1 OF drop drop ENDOF 2 OF drop drop ENDOF 8 OF drop drop ENDOF 0 OF drop drop ENDOF
-   9 OF drop drop 0 -1 131 opaque push ENDOF
-   >r drop drop 1 fail r> ENDCASE ;
-: rn-word  ([ a0:cell a1 -- ]) over - 2 rshift lg-start
-   FOR ([ x1:cell -- y1 ]) dup cur-at ! dup dup lg-item item 4 + NEXT drop ; export
+( ---- F3b: control. A U test splits a path in two, the jump side first,
+  then the fall-through, each narrowed by what the test showed. A part run
+  inline is a frame of its own, run in its caller's stack; its exits are
+  joined where it returns, and its outputs are fresh values. A call to any
+  other word takes the callee's summary. All as range_check.
+
+  Inputs: rn-eff, 3 cells per definition: inputs, outputs, 1 if a part run
+  inline. rn-sums, a cell per definition: its summary, written when the
+  word is run, in rn-sarena, rn-ssize bytes. A summary: its outputs, 1 if
+  it keeps A, A's interval, then each output's interval, deepest first ---- )
+0 VARIABLE rn-eff export   0 VARIABLE rn-sums export
+0 VARIABLE rn-sarena export   0 VARIABLE rn-ssize export   0 VARIABLE s-top
+: eff@     ([ t k -- v ]) swap 12 * + rn-eff @ + -4 and @ ;
+: n-in     ([ t -- n ]) 0 eff@ ;
+: n-out    ([ t -- n ]) 4 eff@ ;
+: inline?  ([ t -- f ]) 8 eff@ ;
+: sum@     ([ t -- a ]) 4 * rn-sums @ + -4 and @ ;
+( a value with this interval and an identity of its own )
+: fresh    ([ lo hi tz rd -- n ]) iv-z! 132 count @ 0 0 key! z-node ;
+: root     ([ n -- r ]) dup 0 nf @ 133 = IF 4 nf @ THEN ;
+: empty?   ([ n -- f ]) dup 20 nf @ swap 16 nf @ u< ;
+: acc!     ([ lo hi tz rd a:cell -- ]) >r r@ 12 + ! r@ 8 + ! r@ 4 + ! r> ! ;
+: acc@     ([ a:cell -- lo hi tz rd ]) >r r@ @ r@ 4 + @ r@ 8 + @ r> 12 + @ ;
+
+( ---- frames: 64, of 192 bytes. +0 the stack's base, below the inputs
+  +4 inputs  +8 outputs, at most 8  +12 where the caller goes on  +16 how
+  it was entered: 0 the word, 1 a call, 2 a jump  +20 the return stack's
+  base  +24 exits so far  +28 the saved paths' height at entry  +32 A,
+  joined over the exits  +48 A at the first exit  +52 1 while every exit
+  keeps A  +56 A at entry  +60 the definition  +64 the outputs, joined ---- )
+0 12288 BUFFER: frames   0 VARIABLE fp   0 VARIABLE pc   0 VARIABLE state
+: fr       ([ off -- a:cell ]) fp @ 1 - 63 and 192 * + frames + -4 and ;
+: acc      ([ j -- a:cell ]) 7 and 16 * 64 + fr ;
+
+( ---- saved paths: each U test's fall-through, until the jump side is done.
+  The stack, the return stack, then their depths, A, where to go on, and
+  the flag ---- )
+0 16384 BUFFER: saves   0 VARIABLE sv-top   0 VARIABLE sv-f
+: sv!      ([ v -- ]) sv-top @ 16380 u< IF sv-top @ saves + -4 and ! 4 sv-top +! ELSE drop 9 fail THEN ;
+: sv@      ([ -- v ]) sv-top @ IF -4 sv-top +! sv-top @ saves + -4 and @ ELSE 9 fail 0 THEN ;
+: save     ([ f -- ]) sv-f !  sp @ dup FOR dup r@ - 255 and 4 * stk + @ sv! NEXT drop
+   rsp @ dup FOR dup r@ - 255 and 4 * rstk + @ sv! NEXT drop
+   rsp @ sv! sp @ sv! areg @ sv! pc @ sv! sv-f @ sv! ;
+: restore  ([ -- f ]) sv@ sv-f ! sv@ pc ! sv@ areg ! sv@ 255 and sp ! sv@ 255 and rsp !
+   rsp @ FOR sv@ r@ 1 - 255 and 4 * rstk + ! NEXT  sp @ FOR sv@ r@ 1 - 255 and 4 * stk + ! NEXT  sv-f @ ;
+
+( ---- narrowing at a U test: what f = 0, or f <> 0, shows, as range_check's
+  facts: from = against a constant, and from an unsigned < . Each fact
+  narrows every slot of the frame with the same identity ---- )
+0 512 BUFFER: facts   0 VARIABLE nfacts   0 128 BUFFER: wl   0 VARIABLE nwl
+0 256 BUFFER: news    0 VARIABLE nnew     0 VARIABLE dead
+0 VARIABLE want   0 VARIABLE hitn   0 VARIABLE found
+: fact!    ([ n lo hi -- ]) nfacts @ 32 u< IF nfacts @ 16 * facts + -4 and >r r@ 8 + ! r@ 4 + ! r> !
+   1 nfacts +! ELSE drop drop drop THEN ;
+: wl!      ([ n pol -- ]) nwl @ 16 u< IF nwl @ 8 * wl + -4 and >r r@ 4 + ! r> ! 1 nwl +! ELSE drop drop THEN ;
+: uv       ([ n -- lo hi ]) >x iv-u@ ;
+: ulo      ([ n -- v ]) uv drop ;
+: uhi      ([ n -- v ]) uv nip ;
+: const?   ([ n -- f ]) uv = ;
+( how a flag was made: 1 by =, 2 by an unsigned <, or a < that reads so; 0 unknown )
+: lt-ok?   ([ n -- f ]) dup 28 nf @ 2 = 0 = swap uhi $80000000 u< and ;
+: why      ([ n -- k ]) dup const? IF drop 0 ELSE dup 0 nf @ CASE 21 OF drop 1 ENDOF 22 OF drop 2 ENDOF
+   23 OF dup 4 nf @ lt-ok? swap 8 nf @ lt-ok? and IF 2 ELSE 0 THEN ENDOF >r drop 0 r> ENDCASE THEN ;
+0 VARIABLE rf-n   0 VARIABLE rf-p   0 VARIABLE fa   0 VARIABLE fb   0 VARIABLE cc
+: base-f   ([ -- ]) rf-n @ rf-p @ IF 1 -1 ELSE 0 0 THEN fact! ;
+: eq-1     ([ -- ]) fa @ cc @ cc @ fact!  cc @ 0 = fa @ why 0 = 0 = and IF fa @ 0 wl! THEN ;
+: eq-0     ([ -- ]) cc @ fa @ ulo = IF fa @ cc @ 1 + -1 fact! THEN  cc @ fa @ uhi = IF fa @ 0 cc @ 1 - fact! THEN
+   cc @ 0 = fa @ why 0 = 0 = and IF fa @ 1 wl! THEN ;
+: eq-facts ([ -- ]) fb @ const? IF fb @ ulo cc ! rf-p @ IF eq-1 ELSE eq-0 THEN THEN
+   fa @ const? rf-p @ and IF fb @ fa @ ulo dup fact! THEN ;
+: lt-facts ([ -- ]) rf-p @ IF fa @ 0 fb @ uhi 1 - fact!  fb @ fa @ ulo 1 + -1 fact!
+   ELSE fa @ fb @ ulo -1 fact!  fb @ 0 fa @ uhi fact! THEN ;
+: read-f   ([ n pol -- ]) rf-p ! dup rf-n ! base-f  dup 4 nf @ fa ! dup 8 nf @ fb !
+   why CASE 1 OF eq-facts ENDOF 2 OF lt-facts ENDOF ENDCASE ;
+( the narrowed node for an identity, if this test made one )
+: nw1      ([ a:cell -- ]) dup @ want @ = IF 4 + @ hitn ! ELSE drop THEN ;
+: new-of   ([ r -- n ]) want ! 0 hitn ! nnew @ dup FOR dup r@ - 31 and 8 * news + -4 and nw1 NEXT drop hitn @ ;
+: nw2      ([ a:cell -- ]) dup @ want @ = IF 4 + hitn @ swap ! 1 found ! ELSE drop THEN ;
+: new!     ([ r n -- ]) hitn ! want ! 0 found ! nnew @ dup FOR dup r@ - 31 and 8 * news + -4 and nw2 NEXT drop
+   found @ 0 = nnew @ 32 u< and IF nnew @ 8 * news + -4 and dup want @ swap ! 4 + hitn @ swap ! 1 nnew +! THEN ;
+( a slot of the frame with that identity, as the path holds it now )
+: sn1      ([ n -- ]) dup root want @ = IF hitn ! ELSE drop THEN ;
+: d-span   ([ -- n ]) sp @ 0 fr @ - 255 and ;
+: r-span   ([ -- n ]) rsp @ 20 fr @ - 255 and ;
+: d-slot   ([ j -- a:cell ]) 0 fr @ + 255 and 4 * stk + -4 and ;
+: r-slot   ([ j -- a:cell ]) 20 fr @ + 255 and 4 * rstk + -4 and ;
+: seen-of  ([ r -- n ]) want ! 0 hitn !  d-span dup FOR dup r@ - d-slot @ sn1 NEXT drop
+   r-span dup FOR dup r@ - r-slot @ sn1 NEXT drop  areg @ sn1 hitn @ ;
+0 VARIABLE ap-a   0 VARIABLE ap-r   0 VARIABLE ap-c
+: cur-of   ([ -- n ]) ap-r @ new-of dup IF ELSE drop ap-r @ seen-of dup IF ELSE drop ap-a @ -4 and @ THEN THEN ;
+: fa@      ([ off -- v ]) ap-a @ + -4 and @ ;
+: apply    ([ i -- ]) 31 and 16 * facts + ap-a !  0 fa@ root ap-r !  cur-of >x
+   4 fa@ 8 fa@ iv-narrow  133 ap-r @ count @ 0 key! z-node
+   dup empty? IF 1 dead ! THEN  ap-r @ swap new! ;
+: subst1   ([ a:cell -- ]) dup @ root new-of dup IF swap ! ELSE drop drop THEN ;
+: substitute ([ -- ]) d-span dup FOR dup r@ - d-slot subst1 NEXT drop
+   r-span dup FOR dup r@ - r-slot subst1 NEXT drop  areg @ root new-of dup IF areg ! ELSE drop THEN ;
+( narrow the path by f, as it is 0 or not: whether that path can't happen )
+: refine   ([ f pol -- dead ]) 0 nfacts ! 0 nwl ! 0 nnew ! 0 dead !  wl!
+   16 FOR nwl @ WHILE -1 nwl +! nwl @ 15 and 8 * wl + -4 and dup @ swap 4 + @ read-f NEXT
+   nfacts @ dup FOR dup r@ - apply NEXT drop  substitute  dead @ ;
+
+( ---- calls ---- )
+( by summary: the callee's inputs replaced by fresh outputs; A as it was if
+  the callee keeps A, else a fresh value )
+0 VARIABLE sm ([ cell ])
+: sm-out   ([ j -- ]) 7 and 16 * 24 + sm @ + -4 and acc@ fresh push ;
+: sm-go    ([ t -- ]) n-in pops  sm @ @ 7 and dup FOR dup r@ - sm-out NEXT drop
+   sm @ 4 + @ 0 = IF sm @ 8 + acc@ fresh areg ! THEN ;
+: by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! sm-go ELSE drop drop 10 fail THEN ;
+( a part, inline: a frame in the caller's stack )
+: frame!   ([ t mode -- ]) 1 fp +!  16 fr !  dup 60 fr !  dup n-in sp @ swap - 0 fr !  dup n-in 4 fr !
+   n-out dup 9 u< 0 = IF drop 8 8 fail THEN 8 fr !
+   pc @ 12 fr !  rsp @ 20 fr !  0 24 fr !  sv-top @ 28 fr !  areg @ 56 fr !  1 52 fr !
+   60 fr @ lg-def@ pc !  sp @ 0 fr @ u< IF 2 fail THEN ;
+: enter    ([ t mode -- ]) fp @ 63 u< IF frame! ELSE drop drop 8 fail THEN ;
+: self?    ([ t -- f ]) 60 fr @ = ;
+: do-call  ([ t -- ]) dup self? IF drop 1 fail ELSE dup inline? IF 1 enter ELSE by-sum THEN THEN ;
+: do-tj    ([ t -- ]) dup self? IF drop 1 fail ELSE dup inline? IF 2 enter ELSE by-sum 1 state ! THEN THEN ;
+: do-tjz   ([ t -- ]) pop1 dup save 0 refine IF drop 2 state ! ELSE do-tj THEN ;
+
+( ---- an exit: its outputs and A joined into the frame's ---- )
+: put      ([ n a:cell -- ]) >r ival r> acc! ;
+: merge    ([ n a:cell -- ]) dup >r acc@ iv-x! >y 0 iv-bad ! iv-join iv-bad @ IF 4 fail THEN iv-z@ r> acc! ;
+: take     ([ n a:cell -- ]) 24 fr @ IF merge ELSE put THEN ;
+: x-out    ([ j -- n ]) sp @ 8 fr @ - + 255 and 4 * stk + @ ;
+: record   ([ -- ]) sp @ 8 fr @ u< IF 2 fail ELSE
+   8 fr @ 7 and dup FOR dup r@ - dup x-out swap acc take NEXT drop
+   areg @ 32 fr take  24 fr @ 0 = IF areg @ 48 fr ! THEN
+   areg @ root 56 fr @ root = 52 fr @ and 52 fr !  1 24 fr +! THEN ;
+( the next path of this frame, or the frame is done )
+: next     ([ -- ]) 28 fr @ sv-top @ u< IF restore 1 refine IF 2 ELSE 0 THEN state ! ELSE 3 state ! THEN ;
+( a frame with no exits: every output, and A, may be any value )
+: none     ([ -- ]) 8 fr @ 7 and dup FOR dup r@ - acc >r 0 -1 0 0 r> acc! NEXT drop  0 -1 0 0 32 fr acc! ;
+: s,       ([ v -- ]) s-top @ rn-ssize @ u< IF rn-sarena @ s-top @ + -4 and ! 4 s-top +! ELSE drop 11 fail THEN ;
+: s4       ([ a:cell -- ]) dup @ s, dup 4 + @ s, dup 8 + @ s, 12 + @ s, ;
+: summary  ([ -- ]) 24 fr @ 0 = IF none THEN  rn-sarena @ s-top @ + 60 fr @ 4 * rn-sums @ + -4 and !
+   8 fr @ s,  52 fr @ s,  32 fr s4  8 fr @ 7 and dup FOR dup r@ - acc s4 NEXT drop ;
+: f-res    ([ j -- ]) acc acc@ fresh push ;
+( a part done: its inputs replaced by its outputs, A by its A, and on in the caller )
+: back     ([ -- ]) 24 fr @ 0 = IF none THEN  0 fr @ sp !  20 fr @ rsp !
+   8 fr @ 7 and dup FOR dup r@ - f-res NEXT drop
+   24 fr @ 1 = IF 48 fr @ ELSE 32 fr acc@ fresh THEN areg !
+   12 fr @ pc !  16 fr @ -1 fp +!  2 = IF 1 ELSE 0 THEN state ! ;
+: finish   ([ -- ]) fp @ 1 = IF summary 4 state ! ELSE back THEN ;
+
+( ---- one item of the log, at pc ---- )
+: item     ([ pay kind -- ]) CASE 3 OF rn-op ENDOF 4 OF drop cur-at @ 4 + -4 and @ rn-lit ENDOF
+   5 OF do-call ENDOF 6 OF do-tj ENDOF 7 OF do-tjz ENDOF 8 OF drop 1 state ! ENDOF
+   9 OF drop 0 -1 131 opaque push ENDOF 1 OF drop ENDOF 2 OF drop ENDOF >r drop 1 fail r> ENDCASE ;
+: run1     ([ -- ]) pc @ -4 and dup cur-at ! lg-next >r >r pc ! r> r> item ;
+: one      ([ -- ]) state @ CASE 0 OF run1 ENDOF 1 OF record 2 state ! ENDOF 2 OF next ENDOF 3 OF finish ENDOF
+   ENDCASE ;
+: going?   ([ -- f ]) state @ 4 = 0 = rn-err @ 0 = and ;
+( run word k, its inputs pushed and A set; its summary is written. A run
+  that needs more than 2**20 steps is error 7 )
+: rn-run   ([ k -- ]) 0 fp ! 0 sv-top ! 0 state ! 0 frame!
+   $100000 FOR going? WHILE one NEXT  going? IF 7 fail THEN ; export
+: rn-sum   ([ k -- a ]) sum@ ; export
+( a new program: no summaries yet )
+: rn-program ([ -- ]) 0 s-top ! ; export
 
 ( ---- a new word: the arena released, the table and stack emptied ---- )
 ( A at the word's start: a node of its own, with this interval )

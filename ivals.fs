@@ -180,4 +180,15 @@ IMPORT HAL
    iy-rd @ 2 = IF xs ELSE xu THEN inside? and ; export
 ( X read as rd: its interval in that reading )
 : iv-retag ([ rd -- ]) dup iz-rd ! 2 = IF xs ELSE xu THEN ix-tz @ iz-rd @ z! ; export
+( X's unsigned view, as a U test reads it )
+: iv-u@    ([ -- lo hi ]) xu ; export
+( X after an unsigned test kept it inside lo..hi, as range_check's narrow:
+  the unsigned view is narrowed and tightened; an s32 keeps the part of its
+  signed interval that view allows, or all of it if none )
+: n-u      ([ lo hi -- ]) xh umin swap xl umax swap ix-tz @ ix-rd @ z! ;
+: n-s2     ([ -- ]) iz-lo @ iz-hi @ flip ix-hi @ umin swap ix-lo @ umax swap
+   over over swap u< IF drop drop ix-lo @ ix-hi @ THEN ix-tz @ 2 z! ;
+: n-s      ([ lo hi -- ]) xh umin swap xl umax swap ix-tz @ 0 z!
+   iz-hi @ iz-lo @ u< IF 2 iz-rd ! ELSE n-s2 THEN ;
+: iv-narrow ([ lo hi -- ]) ix-rd @ 2 = IF n-s ELSE n-u THEN ; export
 END-MODULE
