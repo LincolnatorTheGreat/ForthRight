@@ -96,3 +96,28 @@ for sp, op in SIMPLE.items():
         except (SpecViolation, IndexError): pass
 print('ops: %d rows name their primitives; %d model runs agree on data and return cells and on memory, A, '
       'input and output effects; every operation with inputs underflows with one fewer' % (len(SIMPLE) - len(RETIRED & set(SIMPLE.values())), checked))
+
+# the range function and precondition (+24, +28) against range_check, which
+# treats each of these operations as below, and the shuffles against the model
+RANGE = {'add': 1, 'sub': 2, 'mul': 3, 'and': 4, 'or': 5, 'xor': 6, 'inv': 7, 'eq': 8, 'ult': 9, 'slt': 10,
+         'lsh': 11, 'rsh': 12, 'ash': 13, 'rotl': 14, 'rotr': 15, 'umul': 16, 'uadd': 17, 'umod': 18,
+         'select': 19, 'dup': 20, 'drop': 20, 'swap': 20, 'over': 20, 'nip': 20}
+PRE = {'lsh': 1, 'rsh': 1, 'ash': 1, 'umod': 2, 'select': 3, 'fetch': 4, 'store': 4, 'wfetch': 5, 'wstore': 5}
+nshuf = 0
+for sp, op in SIMPLE.items():
+    if op in RETIRED: continue
+    a = ROWS + 32 * OPCODE[op]
+    rf, pre = h0.ld32(a + 24), h0.ld32(a + 28)
+    assert rf & 0xFF == RANGE.get(op, 0), (op, 'range function', rf)
+    assert pre == PRE.get(op, 0), (op, 'precondition', pre)
+    if rf & 0xFF == 20:
+        _, (di, do, _ri, _ro, _fx) = row(OPCODE[op])
+        m = hm.HAL('')
+        for k in range(di): m.push(100 + k)               # input k from the top is 100 + di - 1 - k
+        getattr(m, 'x_' + op)()
+        outs = [m.pop() for _ in range(do)][::-1]           # deepest first
+        assert outs == [100 + di - 1 - ((rf >> (8 + 4 * j)) & 15) for j in range(do)], (op, 'picks', outs)
+        assert rf >> (8 + 4 * do) == 0, (op, 'extra picks')
+        nshuf += 1
+print('ops: the range function and precondition of every row agree with range_check; '
+      'the %d shuffles\' picks agree with the model' % nshuf)

@@ -765,71 +765,81 @@ md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
      32 output   64 the translator   128 transfers control, X   256 switches
      stacks, Sx   512 reads the return stack in place, Sr and Sp
   Cells:  +0 the entry that names it  +4 +8 data taken, given  +12 +16 return
-  taken, given  +20 effects  +24 +28 left for the range function and the
-  formula operator, stages E and F. test_ops.py checks every row against the
-  HAL model. A primitive's row is found from its opcode, as the log gives it,
+  taken, given  +20 effects  +24 the range function  +28 the precondition.
+  The range function, stage F, decided 2026-12-24: 0 none, the operation is
+  one of the run's special cases; 1 + 2 - 3 * 4 and 5 or 6 xor 7 invert 8 =
+  9 u< 10 < 11 lshift 12 rshift 13 arshift 14 rotl 15 rotr 16 um* 17 um+
+  18 um/mod 19 select, each done by its ivals word; 20 a shuffle, whose
+  outputs are copies of its inputs: output j, counted from the deepest, is
+  input k, counted from the top, with k in bits 8+4j to 11+4j. A number, not
+  the ivals word's address: the run calls each ivals word directly, since
+  X can't be checked until Law 6. The precondition, on the top input:
+  0 none 1 at most 31 2 at least 1 3 0 or 1 4 a multiple of 4 5 even.
+  test_ops.py checks every row against the HAL model, and the range
+  function and precondition against range_check. A primitive's row is found from its opcode, as the log gives it,
   or from its name, by the entry the row records )
 0 2048 BUFFER: op-rows
 0 VARIABLE rw-a
 : op-row   ([ op:0..63 -- a ]) 32 * op-rows + ;
-: row      ([ op:0..63 di do ri ro fx -- ]) >r >r >r >r >r op-row rw-a !  latest @ rw-a @ !
-   r> rw-a @ 4 + !  r> rw-a @ 8 + !  r> rw-a @ 12 + !  r> rw-a @ 16 + !  r> rw-a @ 20 + ! ;
+: row      ([ op:0..63 di do ri ro fx rf pre -- ]) >r >r >r >r >r >r >r op-row rw-a !  latest @ rw-a @ !
+   r> rw-a @ 4 + !  r> rw-a @ 8 + !  r> rw-a @ 12 + !  r> rw-a @ 16 + !  r> rw-a @ 20 + !
+   r> rw-a @ 24 + !  r> rw-a @ 28 + ! ;
 MODULE HAL
-hal0-inline: "   ([ a -- a a ]) " ;hal0 export  0 1 2 0 0 0 row
-hal0-inline: _   ([ a -- ]) _ ;hal0 export  1 1 0 0 0 0 row
-hal0-inline: %   ([ a b -- b a ]) % ;hal0 export  2 2 2 0 0 0 row
-hal0-inline: O   ([ a b -- a b a ]) O ;hal0 export  3 2 3 0 0 0 row
-hal0-inline: Sn  ([ a b -- b ]) Sn ;hal0 export  4 2 1 0 0 0 row
-hal0-inline: {   ([ x -- ]) { ;hal0 export  5 1 0 0 1 0 row
-hal0-inline: }   ([ -- x ]) } ;hal0 export  6 0 1 1 0 0 row
-hal0-inline: Sr  ([ -- x ]) Sr ;hal0 export  7 0 1 0 0 512 row
-hal0-inline: +   ([ a b -- c ]) + ;hal0 export  8 2 1 0 0 0 row
-hal0-inline: -   ([ a b -- c ]) - ;hal0 export  9 2 1 0 0 0 row
-hal0-inline: N*  ([ a b -- c ]) N* ;hal0 export  10 2 1 0 0 0 row
-hal0-inline: N/  ([ a b -- r q ]) N/ ;hal0 export  13 2 2 0 0 0 row
-hal0-inline: L&  ([ a b -- c ]) L& ;hal0 export  14 2 1 0 0 0 row
-hal0-inline: L|  ([ a b -- c ]) L| ;hal0 export  15 2 1 0 0 0 row
-hal0-inline: L^  ([ a b -- c ]) L^ ;hal0 export  16 2 1 0 0 0 row
-hal0-inline: L~  ([ a -- b ]) L~ ;hal0 export  17 1 1 0 0 0 row
-hal0-inline: L<  ([ a b -- c ]) L< ;hal0 export  18 2 1 0 0 0 row
-hal0-inline: L>  ([ a b -- c ]) L> ;hal0 export  19 2 1 0 0 0 row
-hal0-inline: Ls  ([ a b -- c ]) Ls ;hal0 export  20 2 1 0 0 0 row
-hal0-inline: =   ([ a b -- c ]) = ;hal0 export  21 2 1 0 0 0 row
-hal0-inline: <   ([ a b -- c ]) < ;hal0 export  22 2 1 0 0 0 row
-hal0-inline: Cs  ([ a b -- c ]) Cs ;hal0 export  23 2 1 0 0 0 row
-hal0-inline: C?  ([ a b f -- x ]) C? ;hal0 export  24 3 1 0 0 0 row
-hal0-inline: @   ([ a -- x ]) @ ;hal0 export  25 1 1 0 0 1 row
-hal0-inline: !   ([ x a -- ]) ! ;hal0 export  26 2 0 0 0 2 row
-hal0-inline: Mb  ([ a -- c ]) Mb ;hal0 export  27 1 1 0 0 1 row
-hal0-inline: MB  ([ c a -- ]) MB ;hal0 export  28 2 0 0 0 2 row
-hal0-inline: A>  ([ a -- ]) A> ;hal0 export  29 1 0 0 0 8 row
-hal0-inline: A<  ([ -- a ]) A< ;hal0 export  30 0 1 0 0 4 row
-hal0-inline: A@  ([ -- x ]) A@ ;hal0 export  31 0 1 0 0 13 row
-hal0-inline: A!  ([ x -- ]) A! ;hal0 export  32 1 0 0 0 14 row
-hal0-inline: Ik  ([ -- c ]) Ik ;hal0 export  33 0 1 0 0 16 row
-hal0-inline: Ie  ([ c -- ]) Ie ;hal0 export  34 1 0 0 0 32 row
-hal0-inline: X   ([ xt -- ]) X ;hal0 export  35 1 0 0 0 128 row
-hal0-inline: T,  ([ x -- ]) T, ;hal0 export  36 1 0 0 0 66 row
-hal0-inline: T$  ([ -- a ]) T$ ;hal0 export  37 0 1 0 0 64 row
-hal0-inline: Td  ([ -- xt ]) Td ;hal0 export  38 0 1 0 0 64 row
-hal0-inline: Tl  ([ n -- ]) Tl ;hal0 export  39 1 0 0 0 64 row
-hal0-inline: Tr  ([ xt k -- ]) Tr ;hal0 export  40 2 0 0 0 64 row
-hal0-inline: Th  ([ c -- ]) Th ;hal0 export  41 1 0 0 0 64 row
-hal0-inline: Tw  ([ a n -- ]) Tw ;hal0 export  42 2 0 0 0 64 row
-hal0-inline: Ll  ([ a b -- c ]) Ll ;hal0 export  45 2 1 0 0 0 row
-hal0-inline: Lr  ([ a b -- c ]) Lr ;hal0 export  46 2 1 0 0 0 row
-hal0-inline: Mw  ([ a -- w ]) Mw ;hal0 export  48 1 1 0 0 1 row
-hal0-inline: MW  ([ w a -- ]) MW ;hal0 export  49 2 0 0 0 2 row
-hal0-inline: Ab  ([ -- c ]) Ab ;hal0 export  50 0 1 0 0 13 row
-hal0-inline: AB  ([ c -- ]) AB ;hal0 export  51 1 0 0 0 14 row
-hal0-inline: Ac  ([ -- x ]) Ac ;hal0 export  52 0 1 0 0 5 row
-hal0-inline: AC  ([ x -- ]) AC ;hal0 export  53 1 0 0 0 6 row
-hal0-inline: A+  ([ n -- ]) A+ ;hal0 export  54 1 0 0 0 12 row
-hal0-inline: Sx  ([ -- ]) Sx ;hal0 export  55 0 0 0 0 259 row
-hal0-inline: Sp  ([ k -- x ]) Sp ;hal0 export  56 1 1 0 0 512 row
-hal0-inline: Nm  ([ a b -- hi lo ]) Nm ;hal0 export  57 2 2 0 0 0 row
-hal0-inline: Nc  ([ a b -- carry sum ]) Nc ;hal0 export  58 2 2 0 0 0 row
-hal0-inline: Tu  ([ a -- ]) Tu ;hal0 export  59 1 0 0 0 64 row
+hal0-inline: "   ([ a -- a a ]) " ;hal0 export  0 1 2 0 0 0 $14 0 row
+hal0-inline: _   ([ a -- ]) _ ;hal0 export  1 1 0 0 0 0 $14 0 row
+hal0-inline: %   ([ a b -- b a ]) % ;hal0 export  2 2 2 0 0 0 $1014 0 row
+hal0-inline: O   ([ a b -- a b a ]) O ;hal0 export  3 2 3 0 0 0 $10114 0 row
+hal0-inline: Sn  ([ a b -- b ]) Sn ;hal0 export  4 2 1 0 0 0 $14 0 row
+hal0-inline: {   ([ x -- ]) { ;hal0 export  5 1 0 0 1 0 0 0 row
+hal0-inline: }   ([ -- x ]) } ;hal0 export  6 0 1 1 0 0 0 0 row
+hal0-inline: Sr  ([ -- x ]) Sr ;hal0 export  7 0 1 0 0 512 0 0 row
+hal0-inline: +   ([ a b -- c ]) + ;hal0 export  8 2 1 0 0 0 1 0 row
+hal0-inline: -   ([ a b -- c ]) - ;hal0 export  9 2 1 0 0 0 2 0 row
+hal0-inline: N*  ([ a b -- c ]) N* ;hal0 export  10 2 1 0 0 0 3 0 row
+hal0-inline: N/  ([ a b -- r q ]) N/ ;hal0 export  13 2 2 0 0 0 18 2 row
+hal0-inline: L&  ([ a b -- c ]) L& ;hal0 export  14 2 1 0 0 0 4 0 row
+hal0-inline: L|  ([ a b -- c ]) L| ;hal0 export  15 2 1 0 0 0 5 0 row
+hal0-inline: L^  ([ a b -- c ]) L^ ;hal0 export  16 2 1 0 0 0 6 0 row
+hal0-inline: L~  ([ a -- b ]) L~ ;hal0 export  17 1 1 0 0 0 7 0 row
+hal0-inline: L<  ([ a b -- c ]) L< ;hal0 export  18 2 1 0 0 0 11 1 row
+hal0-inline: L>  ([ a b -- c ]) L> ;hal0 export  19 2 1 0 0 0 12 1 row
+hal0-inline: Ls  ([ a b -- c ]) Ls ;hal0 export  20 2 1 0 0 0 13 1 row
+hal0-inline: =   ([ a b -- c ]) = ;hal0 export  21 2 1 0 0 0 8 0 row
+hal0-inline: <   ([ a b -- c ]) < ;hal0 export  22 2 1 0 0 0 9 0 row
+hal0-inline: Cs  ([ a b -- c ]) Cs ;hal0 export  23 2 1 0 0 0 10 0 row
+hal0-inline: C?  ([ a b f -- x ]) C? ;hal0 export  24 3 1 0 0 0 19 3 row
+hal0-inline: @   ([ a -- x ]) @ ;hal0 export  25 1 1 0 0 1 0 4 row
+hal0-inline: !   ([ x a -- ]) ! ;hal0 export  26 2 0 0 0 2 0 4 row
+hal0-inline: Mb  ([ a -- c ]) Mb ;hal0 export  27 1 1 0 0 1 0 0 row
+hal0-inline: MB  ([ c a -- ]) MB ;hal0 export  28 2 0 0 0 2 0 0 row
+hal0-inline: A>  ([ a -- ]) A> ;hal0 export  29 1 0 0 0 8 0 0 row
+hal0-inline: A<  ([ -- a ]) A< ;hal0 export  30 0 1 0 0 4 0 0 row
+hal0-inline: A@  ([ -- x ]) A@ ;hal0 export  31 0 1 0 0 13 0 0 row
+hal0-inline: A!  ([ x -- ]) A! ;hal0 export  32 1 0 0 0 14 0 0 row
+hal0-inline: Ik  ([ -- c ]) Ik ;hal0 export  33 0 1 0 0 16 0 0 row
+hal0-inline: Ie  ([ c -- ]) Ie ;hal0 export  34 1 0 0 0 32 0 0 row
+hal0-inline: X   ([ xt -- ]) X ;hal0 export  35 1 0 0 0 128 0 0 row
+hal0-inline: T,  ([ x -- ]) T, ;hal0 export  36 1 0 0 0 66 0 0 row
+hal0-inline: T$  ([ -- a ]) T$ ;hal0 export  37 0 1 0 0 64 0 0 row
+hal0-inline: Td  ([ -- xt ]) Td ;hal0 export  38 0 1 0 0 64 0 0 row
+hal0-inline: Tl  ([ n -- ]) Tl ;hal0 export  39 1 0 0 0 64 0 0 row
+hal0-inline: Tr  ([ xt k -- ]) Tr ;hal0 export  40 2 0 0 0 64 0 0 row
+hal0-inline: Th  ([ c -- ]) Th ;hal0 export  41 1 0 0 0 64 0 0 row
+hal0-inline: Tw  ([ a n -- ]) Tw ;hal0 export  42 2 0 0 0 64 0 0 row
+hal0-inline: Ll  ([ a b -- c ]) Ll ;hal0 export  45 2 1 0 0 0 14 0 row
+hal0-inline: Lr  ([ a b -- c ]) Lr ;hal0 export  46 2 1 0 0 0 15 0 row
+hal0-inline: Mw  ([ a -- w ]) Mw ;hal0 export  48 1 1 0 0 1 0 5 row
+hal0-inline: MW  ([ w a -- ]) MW ;hal0 export  49 2 0 0 0 2 0 5 row
+hal0-inline: Ab  ([ -- c ]) Ab ;hal0 export  50 0 1 0 0 13 0 0 row
+hal0-inline: AB  ([ c -- ]) AB ;hal0 export  51 1 0 0 0 14 0 0 row
+hal0-inline: Ac  ([ -- x ]) Ac ;hal0 export  52 0 1 0 0 5 0 0 row
+hal0-inline: AC  ([ x -- ]) AC ;hal0 export  53 1 0 0 0 6 0 0 row
+hal0-inline: A+  ([ n -- ]) A+ ;hal0 export  54 1 0 0 0 12 0 0 row
+hal0-inline: Sx  ([ -- ]) Sx ;hal0 export  55 0 0 0 0 259 0 0 row
+hal0-inline: Sp  ([ k -- x ]) Sp ;hal0 export  56 1 1 0 0 512 0 0 row
+hal0-inline: Nm  ([ a b -- hi lo ]) Nm ;hal0 export  57 2 2 0 0 0 16 0 row
+hal0-inline: Nc  ([ a b -- carry sum ]) Nc ;hal0 export  58 2 2 0 0 0 17 0 row
+hal0-inline: Tu  ([ a -- ]) Tu ;hal0 export  59 1 0 0 0 64 0 0 row
 END-MODULE
 
 

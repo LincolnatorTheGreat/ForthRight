@@ -46,6 +46,9 @@ IMPORT HAL
 : iv-z@    ([ -- lo hi tz rd ]) iz-lo @ iz-hi @ iz-tz @ iz-rd @ ; export
 : iv-w@    ([ -- lo hi tz rd ]) iw-lo @ iw-hi @ iw-tz @ iw-rd @ ; export
 : k!       ([ v -- ]) dup dup ctz 0 z! ;
+( for the run: a constant, and a value set directly, tightened as every result is )
+: iv-k     ([ v -- ]) k! ; export
+: iv-z!    ([ lo hi tz rd -- ]) z! ; export
 : any!     ([ tz rd -- ]) >r >r 0 -1 r> r> z! ;
 : flag!    ([ -- ]) 0 1 0 0 z! ;
 
