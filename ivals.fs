@@ -142,7 +142,9 @@ IMPORT HAL
 : lt       ([ lx hx ly hy -- ]) c-hy ! c-ly ! c-hx ! c-lx !
    c-hx @ c-ly @ u< IF 1 k! ELSE c-lx @ c-hy @ u< IF flag! ELSE 0 k! THEN THEN ;
 : iv-eq    ([ -- ]) both-k? IF xl yl = k! ELSE xh yl u< yh xl u< or IF 0 k! ELSE flag! THEN THEN ; export
-: iv-ult   ([ -- ]) xl xh yl yh lt ; export
+( an s32 read as unsigned must be 0..2**31-1, decided 2026-12-24 )
+: nneg?    ([ lo rd -- f ]) 2 = IF $80000000 u< 0 = ELSE drop 1 THEN ;
+: iv-ult   ([ -- ]) ix-lo @ ix-rd @ nneg? iy-lo @ iy-rd @ nneg? and 0 = IF 1 iv-bad ! THEN xl xh yl yh lt ; export
 ( an untagged < reads unsigned when both are non-negative, else it can't decide )
 : iv-slt   ([ -- ]) rd 2 = IF u-fits? IF xs ys lt ELSE 1 iv-bad ! flag! THEN ELSE $7fffffff xh u< $7fffffff yh u< or IF flag! ELSE iv-ult THEN THEN ; export
 

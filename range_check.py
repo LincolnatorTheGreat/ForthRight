@@ -142,6 +142,13 @@ def as_signed(v, fail, what):
         fail('%s: a tagged unsigned %r read as an s32 must lie in 0..2147483647' % (what, v))
 
 
+def as_unsigned(v, fail, what):
+    """An s32 read as unsigned, by u<, must mean the same number there: 0..2**31-1
+    (decided 2026-12-24, the mirror of as_signed)."""
+    if v.t == 's' and sview(v)[0] < 0:
+        fail('%s: an s32 %r read as unsigned must lie in 0..2147483647' % (what, v))
+
+
 def exact(k, a, b, fail):
     """+ - * on a tagged operand: the true result must fit the reading, signed
     if either operand is an s32, else unsigned; the result has that tag."""
@@ -215,6 +222,8 @@ def compare(k, a, b, fail=_raise):
         if x2 < y1: return K(1)
         if x1 >= y2: return K(0)
         return FLAG((k, a, b))
+    if k == 'ult':
+        for v in (a, b): as_unsigned(v, fail, 'u<')
     if k == 'slt':                                # signed: same as unsigned if both
         if a.hi > 0x7FFFFFFF or b.hi > 0x7FFFFFFF:  # are non-negative, else unknown
             return FLAG()
@@ -281,6 +290,8 @@ def narrow(v, lo=None, hi=None):
         a, b = sview(n)                             # n has no interval of its own yet
         n.s = (max(v.s[0], a), min(v.s[1], b)) if v.s is not None else (a, b)
         if n.s[0] > n.s[1]: n.s = v.s
+        u = SV(n.s[0], n.s[1], v.tz)                # one interval: the unsigned view is
+        n.lo, n.hi = u.lo, u.hi                     # the signed one's (decided 2026-12-24)
     return n
 
 
