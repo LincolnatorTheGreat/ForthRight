@@ -183,7 +183,11 @@ $50000 CONSTANT wk-st     $51000 CONSTANT wk-in      $52000 CONSTANT wk-out
 : arith?   ([ -- f ]) o-op @ dup 8 = over 9 = or swap 10 = or ;
 ( + - *: the result's reading is the stronger of the operands', s32 first; on
   a tagged number the true result must fit it )
-: ex-arith ([ -- ]) o-a @ nd-sg o-b @ nd-sg umax  dup z-sg !
+( mixed readings, by value: a tagged unsigned in s32 arithmetic must lie in 0..2**31-1 )
+: x-big?   ([ -- f ]) $7fffffff xu nip u< ;
+: y-big?   ([ -- f ]) $7fffffff yu nip u< ;
+: ex-mixed ([ r -- ]) 2 = IF o-a @ nd-sg 1 = x-big? and  o-b @ nd-sg 1 = y-big? and  or IF 48 wk-bad THEN THEN ;
+: ex-arith ([ -- ]) o-a @ nd-sg o-b @ nd-sg umax  dup z-sg !  dup ex-mixed
    dup IF o-op @ swap 2 = ar-fits? 0 = IF 48 wk-bad THEN ELSE drop THEN ;
 ( the range: a signed product that fits comes from its corners; the rest from arcs.fs )
 : s-mul?   ([ -- f ]) o-op @ 10 = z-sg @ 2 = and  10 1 ar-fits? and ;

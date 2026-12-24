@@ -112,12 +112,21 @@ IMPORT HAL
 : es-mul   ([ -- ]) s-fits? IF sxl syl corner c1 !  sxl syh corner c2 !  sxh syl corner c3 !  sxh syh corner c4 !
    c1 @ c2 @ umin c3 @ umin c4 @ umin  c1 @ c2 @ umax c3 @ umax c4 @ umax  tz-sum 2 z! ELSE bad! THEN ;
 
+( mixed readings, by value: a tagged unsigned read as an s32 must mean the
+  same number there, 0..2**31-1. Untagged values are bits, read as they are )
+: x-fits?  ([ -- f ]) ix-rd @ 1 = IF $7fffffff ix-hi @ u< 0 = ELSE 1 THEN ;
+: y-fits?  ([ -- f ]) iy-rd @ 1 = IF $7fffffff iy-hi @ u< 0 = ELSE 1 THEN ;
+: u-fits?  ([ -- f ]) x-fits? y-fits? and ;
+: s-add    ([ -- ]) u-fits? IF es-add ELSE bad! THEN ;
+: s-sub    ([ -- ]) u-fits? IF es-sub ELSE bad! THEN ;
+: s-mul    ([ -- ]) u-fits? IF es-mul ELSE bad! THEN ;
+
 ( ---- + - *: tagged if either is, exact in the stronger reading; a pair of
   constants that are both untagged folds, wrapping ---- )
 : both-k?  ([ -- f ]) xk? yk? and ;
-: iv-add   ([ -- ]) rd CASE 0 OF both-k? IF xl yl + k! ELSE u-add THEN ENDOF 1 OF eu-add ENDOF es-add ENDCASE ; export
-: iv-sub   ([ -- ]) rd CASE 0 OF both-k? IF xl yl - k! ELSE u-sub THEN ENDOF 1 OF eu-sub ENDOF es-sub ENDCASE ; export
-: iv-mul   ([ -- ]) rd CASE 0 OF both-k? IF xl yl * k! ELSE u-mul THEN ENDOF 1 OF eu-mul ENDOF es-mul ENDCASE ; export
+: iv-add   ([ -- ]) rd CASE 0 OF both-k? IF xl yl + k! ELSE u-add THEN ENDOF 1 OF eu-add ENDOF s-add ENDCASE ; export
+: iv-sub   ([ -- ]) rd CASE 0 OF both-k? IF xl yl - k! ELSE u-sub THEN ENDOF 1 OF eu-sub ENDOF s-sub ENDCASE ; export
+: iv-mul   ([ -- ]) rd CASE 0 OF both-k? IF xl yl * k! ELSE u-mul THEN ENDOF 1 OF eu-mul ENDOF s-mul ENDCASE ; export
 
 ( ---- bit operations, on the unsigned views; results are untagged ---- )
 : iv-and   ([ -- ]) both-k? IF xl yl and k! ELSE 0 xh yh umin ix-tz @ iy-tz @ umax 0 z! THEN ; export
@@ -132,7 +141,7 @@ IMPORT HAL
 : iv-eq    ([ -- ]) both-k? IF xl yl = k! ELSE xh yl u< yh xl u< or IF 0 k! ELSE flag! THEN THEN ; export
 : iv-ult   ([ -- ]) xl xh yl yh lt ; export
 ( an untagged < reads unsigned when both are non-negative, else it can't decide )
-: iv-slt   ([ -- ]) rd 2 = IF xs ys lt ELSE $7fffffff xh u< $7fffffff yh u< or IF flag! ELSE iv-ult THEN THEN ; export
+: iv-slt   ([ -- ]) rd 2 = IF u-fits? IF xs ys lt ELSE 1 iv-bad ! flag! THEN ELSE $7fffffff xh u< $7fffffff yh u< or IF flag! ELSE iv-ult THEN THEN ; export
 
 ( ---- shifts: the amount is Y, at most 31, which the caller has checked ---- )
 : sh-k     ([ -- c:..31 ]) yl 31 and ;
@@ -159,7 +168,7 @@ IMPORT HAL
 : iv-umod  ([ -- ]) 0 xh yh 1 - umin 0 0 w!  xl yh nz N/ nip xh yl nz N/ nip 0 0 z! ; export
 
 ( ---- join: either value, in the stronger reading ---- )
-: iv-join  ([ -- ]) rd 2 = IF sxl syl umin sxh syh umax tz-min 2 z!
+: iv-join  ([ -- ]) rd 2 = IF u-fits? 0 = IF 1 iv-bad ! THEN sxl syl umin sxh syh umax tz-min 2 z!
    ELSE xl yl umin xh yh umax tz-min rd z! THEN ; export
 ( does X meet the rule Y, an interval in its reading: inside it, in that
   reading, and aligned at least as Y asks )

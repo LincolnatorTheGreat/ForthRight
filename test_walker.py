@@ -118,6 +118,7 @@ TAGS = [(':aa ([ x -- y ]) $00000001 - ;', True), (':aa ([ x:u32 -- y ]) $000000
         (':aa ([ x:s32:-100..+100 y:s32:-100..+100 -- z:s32:-10000..+10000 ]) N* ;', True),
         (':aa ([ x:s32:..100 -- y:s32 ]) $00000002 N* ;', False), (':aa ([ x:u32 -- y ]) $00000001 Nc Sn ;', True),
         (':aa ([ p:addr -- q ]) $00000008 + ;', True),
+        (':aa ([ n:u32 x:s32:-5..+5 -- y ]) + ;', False), (':aa ([ n:u32:..1000 x:s32:-5..+5 -- y:s32:-5..+1005 ]) + ;', True),
         (':aa ([ x:u32:..10 -- y:u32 ]) $00000005 + ; :bb ([ x:u32:..10 -- y ]) aa $OOOOOOOO + ;', False)]
 for src, want in TAGS:
     h = run(src); (err, ew), _ = W.walk(h, l1(from_log(h)))

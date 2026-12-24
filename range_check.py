@@ -131,11 +131,23 @@ def sview(v):
     return (S_MIN, S_MAX)
 
 
+def _raise(msg): raise RangeLawError(msg)
+
+
+def as_signed(v, fail, what):
+    """A tagged unsigned value read as an s32 must mean the same number there:
+    0..2**31-1 (mixed readings, decided 2026-12-23). Untagged values are bits,
+    and are read as they are."""
+    if v.t == 'u' and v.hi > S_MAX:
+        fail('%s: a tagged unsigned %r read as an s32 must lie in 0..2147483647' % (what, v))
+
+
 def exact(k, a, b, fail):
     """+ - * on a tagged operand: the true result must fit the reading, signed
     if either operand is an s32, else unsigned; the result has that tag."""
     t = min(a.tz, b.tz) if k != 'mul' else a.tz + b.tz
     if 's' in (a.t, b.t):                                  # signed reading
+        for v in (a, b): as_signed(v, fail, {'add': '+', 'sub': '-', 'mul': '*'}[k])
         (x1, x2), (y1, y2) = sview(a), sview(b)
         if k == 'add': lo, hi = x1 + y1, x2 + y2
         elif k == 'sub': lo, hi = x1 - y2, x2 - y1
@@ -163,9 +175,11 @@ def FLAG(why=None): return V(0, 1, 0, why)
 def mask_of(h): return (1 << h.bit_length()) - 1
 
 
-def join(a, b):
-    """Either value; a tag on either side is kept, s32 first."""
+def join(a, b, fail=_raise):
+    """Either value; a tag on either side is kept, s32 first. A tagged unsigned
+    meeting an s32 must mean the same number as one."""
     if 's' in (a.t, b.t):
+        for v in (a, b): as_signed(v, fail, 'where paths meet')
         (x1, x2), (y1, y2) = sview(a), sview(b)
         return SV(min(x1, y1), max(x2, y2), min(a.tz, b.tz))
     v = V(min(a.lo, b.lo), max(a.hi, b.hi), min(a.tz, b.tz))
@@ -193,9 +207,10 @@ def binop(k, a, b):
     raise AssertionError(k)
 
 
-def compare(k, a, b):
+def compare(k, a, b, fail=_raise):
     """= < T : always a flag; decided outright when the ranges allow."""
     if k == 'slt' and 's' in (a.t, b.t):
+        for v in (a, b): as_signed(v, fail, '<')
         (x1, x2), (y1, y2) = sview(a), sview(b)
         if x2 < y1: return K(1)
         if x1 >= y2: return K(0)
@@ -736,7 +751,7 @@ class Checker:
             elif k in ('and', 'or', 'xor'):
                 b = pop(); a = pop(); st.append(binop(k, a, b))
             elif k in ('eq', 'ult', 'slt'):
-                b = pop(); a = pop(); st.append(compare(k, a, b))
+                b = pop(); a = pop(); st.append(compare(k, a, b, fail))
             elif k in ('lsh', 'rsh', 'ash'):
                 u = pop(); a = pop()
                 need(u, u.hi <= 31, 'shift amount must be <= 31')
