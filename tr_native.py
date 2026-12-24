@@ -133,10 +133,18 @@ def _diff(h, n):
         return 'logs differ at byte %#x (model %d bytes, native %d)' % (i, len(mlog), len(n.log))
     seen, back = {}, {}
     code_addr = lambda nv: TR_CODE <= nv < CODE_END
+    # A module descriptor's code marks, +8 and +32, are "code here" at the
+    # module's start and end: code addresses, but not where a definition
+    # starts, since natively Td starts one after its header. They need only
+    # lie in the code area. Descriptors are linked from $7008c through +44.
+    marks, d = set(), h.ld32(0x7008C) if 0x7008C < LOG_LO else 0
+    while d and len(marks) < 4096:
+        marks |= {d + 8, d + 32}; d = h.ld32(d + 44)
     for a in range(0, LOG_LO, 4):
         if a == SYSVARS + 4: continue
         mv, nv = h.ld32(a), int.from_bytes(n.data[a:a + 4], 'little')
         if mv == nv: continue
+        if a in marks and code_addr(nv): continue
         if mv in h.addr2def and code_addr(nv) and seen.setdefault(mv, nv) == nv and back.setdefault(nv, mv) == mv:
             continue
         return 'data differs at %#x: model %#x, native %#x' % (a, mv, nv)
