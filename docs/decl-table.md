@@ -202,6 +202,8 @@ Step 2 is complete: no checker parses declaration text any more, except law1.hal
 
 ## 13. Formulas and the term store (decided and built 2026-12-20)
 
+*Superseded 2026-12-24 (stage F5): the term store, the operator table and the parser are gone. The table only marks each formula, as start end -1 t (an item) or key start end t (a tag): the first byte after its `[`, its `]`, and the declaration's text. formula.fs reads it into the run's nodes; decl_table.py's `formulas()` is the reference. Errors 22, 23 and 2 for a formula now come from that pass; 25 is retired; 27 (an input named like a formula word) and 28 (no room in the run) are new. See design-decisions.md, 2026-12-24.*
+
 **Notation** (Forth names, for readability):
 1. A formula is `[ … ]`, tokens separated by spaces; `]` and `])` stay distinct.
 2. Inside: input names, numbers (`$` hex, `#` decimal), and operations by their primitive names: `+ - * and or xor invert lshift rshift arshift = < u< select`. No stack shuffles: inputs are named, so a formula is a pure expression leaving one value. `0=` is written `0 =`.

@@ -11,7 +11,7 @@ D = open(_HERE + '/decl.fs').read()
 P = open(_HERE + '/parts.fs').read()
 # the copy area: a 128 KB log copy (ForthRight + decl.fs + law2.fs is about 72 KB), an
 # index of 2048 definitions, 80 KB of records (that program's fill 48 KB), then the
-# tables. decl.fs's term store is at $6e000
+# tables
 LOG, INDEX, RECS, PW, RNG, PARENT = 0x20000, 0x40000, 0x42000, 0x56000, 0x57000, 0x58000
 _sys = None
 

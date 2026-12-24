@@ -89,15 +89,20 @@ assert d.declaration(' -- | @$9000..$9004:cell ', R)[3] == [(6, 0x9000, 0x9008, 
 assert d.declaration(' x n:..9 -- y | dec n ', R)[3] == [(2, 1, 0, 0, 0, 0)]      # dec by name
 assert d.declaration(' a b n -- | dec a ', R)[3] == [(2, 3, 0, 0, 0, 0)]
 assert d.declaration(' n n -- | dec n ', R)[3] == [(2, 1, 0, 0, 0, 0)]             # the top-most
-# formulas: interned postfix nodes in one store; an output item points at its root
-T = d.Terms()
-assert d.declaration(' n -- f:[ n 0 = n 100 u< 0 = or ] ', R, T) == (1, 1, [AI, (6, 0, d.FORMULA, 0)], [])
-assert T.nodes == [(1, 0, 0), (0, 0, 0), (37, 0, 1), (0, 100, 0), (38, 0, 3), (37, 4, 1), (31, 2, 5)]
-T = d.Terms()
-assert d.declaration(' src dst n -- | where [ src dst u< ] dec [ n 1 - ] ', R, T)[3] == \
-    [(d.WHERE, 2, 0, 0, 0, 0), (d.DECF, 5, 0, 0, 0, 0)]
-T = d.Terms(); d.declaration(' a b f -- x:[ a b f select ] ', R, T)
-assert T.nodes[-2:] == [(5, 1, 2), (40, 0, 3)]                                   # select: x, then (y f)
+# formulas: only marked here -- start (after the [ token), end (the ] token), offsets
+# into the text -- and read by formulas(), as formula.fs does
+F1 = ' n -- f:[ n 0 = n 100 u< 0 = or ] '
+assert d.declaration(F1, R) == (1, 1, [AI, (9, 32, d.FORMULA, 0)], [])
+assert F1[9:32] == ' n 0 = n 100 u< 0 = or '
+F2 = ' src dst n -- | where [ src dst u< ] dec [ n 1 - ] '
+r2 = d.declaration(F2, R)
+assert r2[3] == [(d.WHERE, 23, 35, 0, 0, 0), (d.DECF, 42, 49, 0, 0, 0)] and F2[23:35] == ' src dst u< ' and F2[42:49] == ' n 1 - ', r2
+for text in (F1, F2, ' a b f -- x:[ a b f select ] '): d.formulas(text, d.declaration(text, R), R)
+for text, code in [(' n -- f:[ m ] ', 22), (' n -- f:[ n n ] ', 23), (' n -- f:[ = ] ', 23),
+                   (' n -- f:[ $100000000 ] ', 2), (' A -- f:[ 1 ] ', 27), (' and -- | dec [ 1 ] ', 27),
+                   (' n -- | where [ 1 2 ] ', 23)]:
+    err(lambda t, R: d.formulas(t, d.declaration(t, R), R), code, text, R)
+assert d.input_names(' a u8 b:0..9 -- | x ', R) == ['a', None, 'b'] and d.input_names(' | a -- ', R) == []
 err(d.declaration, 9, ' n -- | dec 1 dec [ n ] ', R)                              # one dec, either form
 assert d.declaration(' n -- | dec 1 a:keep ', R)[3] == [(2, 1, 0, 0, 0, 0), (4, 0, 0, 0, 0, 0)]
 assert d.declaration(' n -- | A:cell may-end ', R)[3] == [(9, 0, d.M32, 2, 0, 0), (8, 0, 0, 0, 0, 0)]
@@ -107,9 +112,9 @@ for text, code in [(' a--b ', 14), (' a -- b -- c ', 15), (' cell ', 7), (' -- |
                    (' @$2002:..9 ', 11), (' @$2004..$2000:..9 ', 12), (' @$2000 ', 10), (' @:..9 ', 10),
                    (' @$2000: ', 10), (' @-4:=0 ', 1), (' @$fffffffc..$1ffffffff:=0 ', 2),
                    (' @$2000+$10:..9 ', 19), (' n -- | dec m ', 8),
-                   (' n -- f:[ n 0 = ', 21), (' n -- f:[ m ] ', 22), (' n -- f:[ n n ] ', 23), (' n -- f:[ = ] ', 23),
+                   (' n -- f:[ n 0 = ', 21),
                    (' x:[ 1 ] -- ', 24), (' n -- | where n ', 24), (' n -- | where ', 24), (' n -- | rec [ 1 ] ', 24),
-                   (' n -- f:[ $100000000 ] ', 2), (' n -- | [ 1 ] ', 24), (' -- | @$2000:[ 1 ] ', 24),
+                   (' n -- | [ 1 ] ', 24), (' -- | @$2000:[ 1 ] ', 24),
                    (' x:..1f -- ', 1), (' -- y:5..2 ', 3)]:
     err(d.declaration, code, text, R)
 

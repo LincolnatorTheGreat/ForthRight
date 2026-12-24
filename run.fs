@@ -453,6 +453,10 @@ IMPORT term
   its A rule does, then the run )
 : e-one    ([ j -- ]) has? IF dup formula? IF 16 fail THEN dup ruled? IF dup c-item iv-entry ELSE 0 -1 0 0 iv-z! THEN
    ELSE 0 -1 0 0 iv-z! THEN 129 swap 0 0 key! z-node push ;
+( for the formula reader [formula.fs]: A's node, and the step alone -- an
+  operation by its row, with no precondition: a formula is read, not run )
+: rn-areg  ([ -- ]) areg @ push ; export
+: rn-step  ([ op -- ]) 63 and op-row rw !  step ; export
 : rn-check ([ k -- ]) rn-start dup cr-set  dup n-in dup FOR dup r@ - e-one NEXT drop
    dup a-rule? IF ar-lo @ ar-hi @ ar-tz @ 0 iv-entry iv-z@ rn-a! THEN rn-run ; export
 

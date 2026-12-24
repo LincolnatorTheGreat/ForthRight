@@ -1,6 +1,6 @@
 # Stage F: the run, design (2026-12-23)
 
-Status: approved 2026-12-24, with the answers in §5. F1 done 2026-12-24 (module `logs`, `gr-span`, crosscheck_logs.py). F2 done 2026-12-24 (rows +24/+28, run.fs's nodes and step, test_run.py). F3 (a–d: special cases, control, contracts, memory) done 2026-12-24. F4 (Stack effects, Max stack depth and Termination as law modules; Value ranges' program-wide part) done 2026-12-24. Being built: F5. Stage F of one-run-checker-plan.md. It builds on what stages A–E made: the log's module marks (A), the operation rows (B), the reader kit and vocabularies (C), tags and exact arithmetic (D), and plain intervals, `ivals.fs` (E). It follows decisions P1–P5 (checker-review.md §6) and the producer/verifier split (§10a).
+Status: approved 2026-12-24, with the answers in §5. F1 done 2026-12-24 (module `logs`, `gr-span`, crosscheck_logs.py). F2 done 2026-12-24 (rows +24/+28, run.fs's nodes and step, test_run.py). F3 (a–d: special cases, control, contracts, memory) done 2026-12-24. F4 (Stack effects, Max stack depth and Termination as law modules; Value ranges' program-wide part) done 2026-12-24. F5 (the formula reader, formula.fs; formulas still refused as needing Law 8) done 2026-12-24. Being built: F6. Stage F of one-run-checker-plan.md. It builds on what stages A–E made: the log's module marks (A), the operation rows (B), the reader kit and vocabularies (C), tags and exact arithmetic (D), and plain intervals, `ivals.fs` (E). It follows decisions P1–P5 (checker-review.md §6) and the producer/verifier split (§10a).
 
 ## 1. What the run is
 
@@ -55,7 +55,7 @@ Each step is tested before the next. The old checkers keep running throughout.
 2. **F2, the rows' +24 and +28, and the step for pure operations.** Straight-line words must agree with range_check's summaries.
 3. **F3, control:** `U` tests and narrowing, tail jumps, loop-backs with contracts as invariants, calls by summary, and parts run inline.
 4. **F4, the law modules:** Stack effects and Max stack depth from the rows, Termination (measures, `rec`, `forever`, `may-end`), and Value ranges (contracts, preconditions, exactness by tag).
-5. **F5, the formula reader,** and with it output formulas and `dec [ … ]` measures. decl.fs's formula parser, operator table and term store then go.
+5. **F5, the formula reader,** and with it output formulas and `dec [ … ]` measures. decl.fs's formula parser, operator table and term store then go. *Built 2026-12-24 as reader only (decided that day): formulas are read into the run's nodes and checked for form, and every checker still refuses using one as needing Law 8. Checking output formulas by node equality (with commutative operands in a fixed order, as decided the same day) and formula measures come with Law 8.*
 6. **F6, the cross-check suites:** crosscheck_run against the oracles and against the old checkers, and native_run.
 
 Then stage G retires law1.hal, law2.fs, law3.fs, walker.fs, arcs.fs and decl.fs's parser.

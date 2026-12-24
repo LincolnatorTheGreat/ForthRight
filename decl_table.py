@@ -14,18 +14,23 @@ M32 = 0xFFFFFFFF
 BLANKS = ' \t\n\r'       # the only separators, as in the HAL translator, decl.fs and law1.hal
 
 
-def tokens(text):
-    """Split on BLANKS only. Python's own split() also treats other control
-    bytes (vertical tab, form feed, 0x1c-0x1f, 0x85, 0xa0) as spaces, which the
-    Forthright and HAL readers don't: red-team issue #6."""
-    out, cur = [], []
-    for ch in text:
+def tokens_at(text):
+    """Split on BLANKS only -> [(token, its first byte's offset)]. Python's own
+    split() also treats other control bytes (vertical tab, form feed,
+    0x1c-0x1f, 0x85, 0xa0) as spaces, which the Forthright and HAL readers
+    don't: red-team issue #6."""
+    out, start = [], None
+    for k, ch in enumerate(text):
         if ch in BLANKS:
-            if cur: out.append(''.join(cur)); cur = []
-        else:
-            cur.append(ch)
-    if cur: out.append(''.join(cur))
+            if start is not None: out.append((text[start:k], start)); start = None
+        elif start is None:
+            start = k
+    if start is not None: out.append((text[start:], start))
     return out
+
+
+def tokens(text):
+    return [t for t, _ in tokens_at(text)]
 ANY = (0, M32, 0)
 CELL = (0, M32, 2)
 # built-in tags (stage D, 2026-12-23): number -> name, and each one's own rule
@@ -62,15 +67,17 @@ ERRORS = {
     22: 'in a formula: not an input name, a number or an operation',
     23: 'a formula must leave exactly one value',
     24: 'a formula where none may go',
-    25: 'the term store is full',
+    25: '(retired: the term store; formulas are read into the run\'s nodes)',
     26: 'not a tag: the middle of name:tag:rule',
+    27: 'an input named like a formula word: an operation or A',
+    28: 'no room in the run for the formula',
 }
 
 # tag keys
 REC, DEC, FOREVER, KEEP, PART = 1, 2, 3, 4, 5
 MEM_RULE, MEM_START = 6, 7
-WHERE, DECF = 10, 11            # where [ ... ], and dec [ ... ]: a tag whose argument is a formula's root
-FORMULA = 0xFFFFFFFF            # in an item's tz cell: the item is a formula, its root in the lo cell
+WHERE, DECF = 10, 11            # where [ ... ], and dec [ ... ]: a formula's start, end, and text start
+FORMULA = 0xFFFFFFFF            # in an item's tz cell: the item is a formula: start end -1 text-start
 MAY_END = 8
 A_RULE = 9      # A:rule  -- the rule on the A register; its argument is a rule
 # tags: keyword -> (key, takes a number)
@@ -210,77 +217,81 @@ def item_name(tok, ranges):
     return tok
 
 
-# ---- formulas: RPN in Forth names, stored as interned postfix nodes (decl-table.md §13) ----
+# ---- formulas (stage F5, 2026-12-24) ---------------------------------------------
+# A formula, [ ... ], is only marked while the table is built: its start (the
+# first byte after the [ token), its end (the ] token's first byte), and the
+# start of the declaration's text, where the input names are; offsets into
+# the text, made addresses by Table.image. formulas() then reads each one, as
+# formula.fs does into the run's nodes. Using one still needs Law 8.
 FOPS = {'+': (8, 2), '-': (9, 2), '*': (10, 2), 'and': (14, 2), 'or': (15, 2), 'xor': (16, 2),
         'invert': (17, 1), 'lshift': (18, 2), 'rshift': (19, 2), 'arshift': (20, 2), '=': (21, 2),
         'u<': (22, 2), '<': (23, 2), 'select': (24, 3)}
-TERM_MAX = 680            # nodes in the term store
 FDEPTH = 32               # values a formula may hold at once
-
-
-class Terms:
-    """The term store: nodes (tag, a, b) in postfix order, interned. Tags: 0 a
-    constant a; 1 input a (0 = top); 3 the A register; 5 a pair (a, b), for
-    select's last two operands; 16 + opcode an operation on nodes a and b
-    (b = $ffffffff for invert)."""
-    def __init__(self): self.nodes = []
-
-    def intern(self, tag, a, b):
-        n = (tag, a & M32, b & M32)
-        if n in self.nodes: return self.nodes.index(n)
-        if len(self.nodes) >= TERM_MAX: raise DeclError(25)
-        self.nodes.append(n)
-        return len(self.nodes) - 1
 
 
 class Formula:
     """[ ... ] in a declaration, grouped as one token: what came before the
-    [ (e.g. 'f:'), and the tokens inside."""
-    def __init__(self, head, toks): self.head, self.toks = head, toks
+    [ (e.g. 'f:'), the tokens inside, and where they are in the text."""
+    def __init__(self, head, toks, start, end): self.head, self.toks, self.start, self.end = head, toks, start, end
 
 
 def group(toks):
-    """Tokens with every [ ... ] made one Formula. A formula opens with a
-    token ending in [ and closes with the token ] (no nesting)."""
+    """[(token, offset)] -> tokens, with every [ ... ] made one Formula. A
+    formula opens with a token ending in [ and closes with the token ] (no
+    nesting)."""
     out, i = [], 0
     while i < len(toks):
-        t = toks[i]
+        t, at = toks[i]
         if t.endswith('['):
             j = i + 1
-            while j < len(toks) and toks[j] != ']': j += 1
+            while j < len(toks) and toks[j][0] != ']': j += 1
             if j == len(toks): raise DeclError(21, t)
-            out.append(Formula(t[:-1], toks[i + 1:j])); i = j + 1
+            out.append(Formula(t[:-1], [x for x, _ in toks[i + 1:j]], at + len(t), toks[j][1])); i = j + 1
         else:
             out.append(t); i += 1
     return out
 
 
-def formula(toks, names, store):
-    """RPN over the inputs' names -> the root node."""
-    st = []
-    def push(n):
-        if len(st) >= FDEPTH: raise DeclError(23)
-        st.append(n)
+def input_names(text, ranges):
+    """The input names of a declaration, deepest first: the tokens before the
+    first --, unless a | or a formula comes first; then there are none."""
+    names = []
+    for t in tokens(text):
+        if t == '--': return [item_name(x, ranges) for x in names]
+        if t == '|' or t.endswith('['): return []
+        names.append(t)
+    return []
+
+
+def read_formula(toks, names):
+    """RPN over the inputs' names, A, numbers and FOPS: exactly one value
+    must be left."""
+    for n in names:
+        if n is not None and (n in FOPS or n == 'A'): raise DeclError(27, n)
+    depth = 0
     for t in toks:
-        hits = [k for k, n in enumerate(names) if n == t]
-        if hits: push(store.intern(1, len(names) - 1 - hits[-1], 0)); continue
-        if t == 'A': push(store.intern(3, 0, 0)); continue
-        if t in FOPS:
-            op, k = FOPS[t]
-            if len(st) < k: raise DeclError(23, t)
-            args = st[-k:]; del st[-k:]
-            if k == 1: push(store.intern(16 + op, args[0], M32))
-            elif k == 2: push(store.intern(16 + op, args[0], args[1]))
-            else: p = store.intern(5, args[1], args[2]); push(store.intern(16 + op, args[0], p))
-            continue
-        try: v, sign = number(t)
-        except DeclError as e: raise DeclError(2 if e.code == 2 else 22, t)
-        push(store.intern(0, (-v if sign == 2 else v) & M32, 0))
-    if len(st) != 1: raise DeclError(23)
-    return st[0]
+        if t in names or t == 'A': k, o = 0, 1
+        elif t in FOPS: k, o = FOPS[t][1], 1
+        else:
+            try: number(t)
+            except DeclError as e: raise DeclError(2 if e.code == 2 else 22, t)
+            k, o = 0, 1
+        if depth < k: raise DeclError(23, t)
+        depth -= k
+        if depth >= FDEPTH: raise DeclError(23, t)
+        depth += o
+    if depth != 1: raise DeclError(23)
 
 
-def tags(toks, ranges, names=(), store=None):
+def formulas(text, record, ranges):
+    """Read every formula of one declaration: output items, then tags."""
+    names = input_names(text, ranges)
+    spans = [(it[0], it[1]) for it in record[2] if it[2] == FORMULA]
+    spans += [(t[1], t[2]) for t in record[3] if t[0] in (DECF, WHERE)]
+    for a, b in spans: read_formula(tokens(text[a:b]), names)
+
+
+def tags(toks, ranges, names=()):
     """`names`: the input items' names, deepest first, so `dec n` can name one."""
     out, seen, i = [], set(), 0
     while i < len(toks):
@@ -300,7 +311,7 @@ def tags(toks, ranges, names=(), store=None):
             t2 = toks[i]; i += 1
             if isinstance(t2, Formula):
                 if key not in (DEC, WHERE): raise DeclError(24, t)
-                out.append((DECF if key == DEC else WHERE, formula(t2.toks, names, store), 0, 0, 0, 0)); continue
+                out.append((DECF if key == DEC else WHERE, t2.start, t2.end, 0, 0, 0)); continue
             if key == WHERE: raise DeclError(24, t2)
             hits = [k for k, n in enumerate(names) if n == t2] if key == DEC else []
             v = len(names) - hits[-1] if hits else unsigned(t2, 8)   # the top-most input of that name
@@ -311,28 +322,27 @@ def tags(toks, ranges, names=(), store=None):
 
 
 # ---- a whole declaration ------------------------------------------------------------
-def declaration(text, ranges, store=None):
+def declaration(text, ranges):
     """-> (n_in, n_out, items, tags); n_in is None when there is no --, and
-    then the whole declaration is tags. Formulas go into `store`."""
-    store = store if store is not None else Terms()
-    toks = tokens(text)
-    for t in toks:
+    then the whole declaration is tags. A formula is marked by its offsets."""
+    at = tokens_at(text)
+    for t, _ in at:
         if '--' in t and t != '--': raise DeclError(14, t)
-    toks = group(toks)
+    toks = group(at)
     bar = next((j for j, t in enumerate(toks) if t == '|'), len(toks))
     left, right = toks[:bar], toks[bar + 1:]
     if sum(1 for t in left if t == '--') > 1: raise DeclError(15)
     if '--' not in left:
-        return None, 0, [], tags(left + right, ranges, (), store)
+        return None, 0, [], tags(left + right, ranges, ())
     k = left.index('--')
     ins = []
     for t in left[:k]:
         if isinstance(t, Formula): raise DeclError(24, t.head + '[')
         ins.append(item(t, ranges))
     names = [item_name(t, ranges) for t in left[:k]]
-    outs = [(formula(t.toks, names, store), 0, FORMULA, 0) if isinstance(t, Formula) else item(t, ranges)
+    outs = [(t.start, t.end, FORMULA, 0) if isinstance(t, Formula) else item(t, ranges)
             for t in left[k + 1:]]
-    return len(ins), len(outs), ins + outs, tags(right, ranges, names, store)
+    return len(ins), len(outs), ins + outs, tags(right, ranges, names)
 
 
 def range_decl(text, ranges):
@@ -399,35 +409,42 @@ class Table:
                 rmap[name] = rule
         self.rmap = rmap
         self.words, self.pw = {}, []
-        self.terms = Terms()                                   # one term store for the whole table
         for at, owner, off, text in notes(cells):              # pass 2: everything else
             if owner is None and is_range(text): continue
             try:
                 if owner in self.words: raise DeclError(13)
-                r = declaration(text, rmap, self.terms)
+                r = declaration(text, rmap)
             except DeclError as e: e.at = at; raise
             if owner is None: self.pw.append(r)
             else: self.words[owner] = r
-        self._order = [(at, owner) for at, owner, _, text in notes(cells)
+        self._order = [(at, owner, off, text) for at, owner, off, text in notes(cells)
                        if not (owner is None and is_range(text))]
 
-    def image(self, log, index, recs, pw, rng, terms=0x6e000):
+    def formulas(self):
+        """Read every formula, in log order (formula.fs's fo-all): a
+        DeclError, with .at its declaration's log cell, for the first bad one."""
+        k = 0
+        for at, owner, off, text in self._order:
+            r = self.words[owner] if owner is not None else self.pw[k]
+            if owner is None: k += 1
+            try: formulas(text, r, self.rmap)
+            except DeclError as e: e.at = at; raise
+
+    def image(self, log, index, recs, pw, rng):
         """The cells decl.fs writes: {address: value}. `log` is where the log
-        copy starts (range names point into it); `terms`, the term store: the
-        count of nodes, then 3 cells each."""
-        m = {terms: len(self.terms.nodes)}
-        for j, node in enumerate(self.terms.nodes):
-            for q, v in enumerate(node): m[terms + 4 + 12 * j + 4 * q] = v
+        copy starts: range names and formulas point into it."""
+        m = {}
         for i in range(self.n): m[index + 4 * i] = 0
         a, k = recs, 0
         addrs = []
-        for at, owner in self._order:                          # records in log order
+        for at, owner, off, _ in self._order:                  # records in log order
             r = self.words[owner] if owner is not None else self.pw[k]
             if owner is None: k += 1
             n_in, n_out, items, tg = r
+            base = log + off                                   # the declaration's text
             cells = [M32 if n_in is None else n_in, n_out, len(tg)]
-            for it in items: cells += list(it)
-            for t in tg: cells += list(t)
+            for it in items: cells += [base + it[0], base + it[1], FORMULA, base] if it[2] == FORMULA else list(it)
+            for t in tg: cells += [t[0], base + t[1], base + t[2], base, 0, 0] if t[0] in (DECF, WHERE) else list(t)
             for j, v in enumerate(cells): m[a + 4 * j] = v
             if owner is None: addrs.append(a)
             else: m[index + 4 * owner] = a
@@ -457,19 +474,30 @@ class Decls:
                 except DeclError as e: e.where = 'declaration %d' % (i + 1); raise
                 self.rmap[name] = rule
         self.words, self.order = {}, []
-        self.terms = Terms()
         for w in prog:
             r = None
             if w.get('comment') is not None:
-                try: r = declaration(w['comment'], self.rmap, self.terms)
+                try: r = declaration(w['comment'], self.rmap)
                 except DeclError as e: e.where = label(w); raise
             self.words[w['key']] = r
             self.order.append((label(w), r))
         self.pw = []
         for i, text in enumerate(texts):
             if is_range(text): continue
-            try: self.pw.append(('declaration %d' % (i + 1), declaration(text, self.rmap, self.terms)))
+            try: self.pw.append(('declaration %d' % (i + 1), declaration(text, self.rmap)))
             except DeclError as e: e.where = 'declaration %d' % (i + 1); raise
+        # then every formula is read (Table.formulas, fo-all)
+        for w in prog:
+            r = self.words[w['key']]
+            if r is None: continue
+            try: formulas(w['comment'], r, self.rmap)
+            except DeclError as e: e.where = label(w); raise
+        pws = iter(self.pw)
+        for i, text in enumerate(texts):
+            if is_range(text): continue
+            where, r = next(pws)
+            try: formulas(text, r, self.rmap)
+            except DeclError as e: e.where = where; raise
 
     def effect(self, key):
         """(n_in, n_out), or None when the word declares no stack effect."""

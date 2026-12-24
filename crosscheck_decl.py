@@ -135,10 +135,10 @@ if __name__ == '__main__':
             10: '([ @$2000 ])', 11: '([ @$2002:=0 ])', 12: '([ @$2004..$2000:=0 ])',
             14: ':aa ([ a--b ]) ;', 15: ':aa ([ a -- b -- c ]) ;', 16: '([ range r 0..3 ]) ([ range r 0..4 ])',
             17: '([ range r ])', 18: ':aa ([ a -- @$2000:..9 ]) ;', 19: '([ @$2000+4:=0 ])',
-            21: ':aa ([ n -- f:[ n 0 = ]) ;', 22: ':aa ([ n -- f:[ m ] ]) ;', 23: ':aa ([ n -- f:[ n n ] ]) ;',
-            24: ':aa ([ x:[ 1 ] -- ]) ;', 26: ':aa ([ x:nope:..3 -- ]) ;',
-            25: ':aa ([ -- f:[ 0 ' + ' '.join('%d +' % i for i in range(1, 400)) + ' ] ]) ;'}
-    for src in (':aa ([ n -- | dec [ n 1 - ] ]) ;', '([ module ]) ([ export ]) ([ end-module ]) ([ unload ])',
+            21: ':aa ([ n -- f:[ n 0 = ]) ;',
+            24: ':aa ([ x:[ 1 ] -- ]) ;', 26: ':aa ([ x:nope:..3 -- ]) ;'}
+    # a formula is only marked by the table; formula.fs reads it (test_formula.py)
+    for src in (':aa ([ n -- | dec [ n 1 - ] ]) ;', ':aa ([ n -- f:[ m ] ]) ;', '([ module ]) ([ export ]) ([ end-module ]) ([ unload ])',
                 ':aa ([ x:s32:..100 c:char -- f:flag ]) ;', ':aa ([ s32 n:u32:1.. -- p:addr:cell ]) ;'):
         assert compare(run(src), src) == 'ok', src
     for code, src in EACH.items():
