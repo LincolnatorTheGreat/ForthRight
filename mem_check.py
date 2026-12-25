@@ -2,8 +2,14 @@
 memory-safety-design.md.
 
 M1 (2026-12-24): gather, from the emission log, the regions, their owners
-and each module's imports. Nothing is refused yet but a full table or a log
-whose module marks don't nest (codes 33-37, as mem.fs).
+and each module's imports; a full table or module marks that don't nest are
+codes 33-37, as mem.fs. An unload mark releases the newest loaded module's
+regions and those of the modules inside it: their kind becomes 0 (M2), 43
+when there is none to unload.
+
+M2 (2026-12-25): `place` -- each access must lie inside one region the
+word's module may use (38-41); `rules` -- each memory rule inside one
+region (42). range_check calls them from its Value ranges pass.
 
 Modules are numbered by their module marks in the log, from 1; 0 is
 everything outside every module. A region, @first..last:kind, is owned by
@@ -12,11 +18,15 @@ just before it, and is exported when that definition is.
 """
 from decl_table import Table, is_range, LOG_DEF, LOG_NOTE, LOG_LIT, LOG_END, REGION, IMPORT, REEXPORT
 
-MODULE, END_MODULE, EXPORT = 12, 13, 14
+MODULE, END_MODULE, EXPORT, UNLOAD, MEM_RULE = 12, 13, 14, 15, 6
+M32 = 0xFFFFFFFF
 CAPS = dict(defs=1024, regions=256, imports=128, modules=255)
 ERRORS = {33: 'more regions than the table holds', 34: 'more modules than the table holds',
           35: 'more imports than the table holds', 36: 'more definitions than the table holds',
-          37: 'end-module with no module open, or more than 32 open'}
+          37: 'end-module with no module open, or more than 32 open',
+          38: 'touches no region', 39: 'is not inside one region',
+          40: 'stores into a region another module owns', 41: 'reads a region its module may not read',
+          42: 'a memory rule not inside one region', 43: 'unload with no module to unload'}
 
 
 class MemError(Exception):
@@ -39,6 +49,7 @@ def gather(cells, table=None, caps=CAPS):
     """-> Layout; raises MemError for the first error in log order."""
     t = table or Table(cells)
     L, opens, cur, last, k, i = Layout(), [], None, -1, 0, 0
+    ends, gone = [], set()                  # modules ended, in order; those unloaded
     top = lambda: opens[-1] if opens else 0
     while i < len(cells):
         c = cells[i]; kind, pay = c >> 28, c & 0x0FFFFFFF
@@ -60,7 +71,13 @@ def gather(cells, table=None, caps=CAPS):
                         m = L.nmods + 1; L.up[m] = top(); opens.append(m)
                     elif key == END_MODULE:
                         if not opens: raise MemError(37, i)
-                        opens.pop()
+                        ends.append(opens.pop())
+                    elif key == UNLOAD:
+                        u = next((m for m in reversed(ends) if L.up[m] == top() and m not in gone), None)
+                        if u is None: raise MemError(43, i)
+                        gone.add(u)
+                        for r in L.regions:
+                            if inside(L, r[3], u): r[2] = 0
                     elif key == EXPORT:
                         for r in reversed(L.regions):
                             if r[4] != last: break
@@ -75,3 +92,58 @@ def gather(cells, table=None, caps=CAPS):
             i += (pay + 3) // 4
         i += 1
     return L
+
+
+def inside(L, m, u):
+    """Whether module m is u or a module inside it."""
+    for _ in range(33):
+        if m == u: return True
+        if m == 0: return False
+        m = L.up[m]
+    return False
+
+
+def perms(L, m):
+    """What module m may read: (every region of these modules -- m and the
+    modules around it, out to 0 --, the exported regions of these: what any
+    of those imports, and what an imported module reexports, in turn).
+    Import numbers above 255 name no module."""
+    anc, a = set(), m
+    for _ in range(33):
+        anc.add(a)
+        if a == 0: break
+        a = L.up[a]
+    exp = set()
+    for _ in range(len(L.imports) + 1):
+        more = False
+        for a, b, re in L.imports:
+            if b > 255 or b in exp: continue
+            if a in anc or (re and a in exp): exp.add(b); more = True
+        if not more: break
+    return anc, exp
+
+
+def place(L, m, lo, hi, size, write, pm=None):
+    """An access of size bytes at an address in lo..hi, by a word of module m:
+    None, or the Memory safety code that refuses it."""
+    last = hi + size - 1
+    if last > M32: return 38
+    live = [r for r in L.regions if r[2]]
+    held = [r for r in live if r[0] <= lo and last <= (r[1] - 1) & M32]
+    if not held:
+        return 39 if any(not (last < r[0] or lo > (r[1] - 1) & M32) for r in live) else 38
+    anc, exp = pm or perms(L, m)
+    for r in held:
+        if write and r[3] != m: return 40
+        if not write and r[3] not in anc and not (r[5] and r[3] in exp): return 41
+    return None
+
+
+def rules(L, t):
+    """Each memory rule, in any record or program-wide, inside one live region: 42."""
+    for rec in list(t.words.values()) + t.pw:
+        for tag in rec[3]:
+            if tag[0] != MEM_RULE: continue
+            st, last = tag[1], (tag[2] - 1) & M32
+            if not any(r[2] and r[0] <= st and last <= (r[1] - 1) & M32 for r in L.regions): return 42
+    return None

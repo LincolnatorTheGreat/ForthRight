@@ -1184,3 +1184,21 @@ These were given in the Memory safety discussion before the decision audit and w
 - **mem.fs** (module mem, the Memory safety law module) and **mem_check.py**, its oracle: one walk of the log after decl-table gives each definition's module, the regions (start, end, kind, owner, definition, exported), the imports, and each module's enclosing module. In the run's program-wide stage, after `rn-prog` and before the groups of parts. Codes 33 to 37: a table full, or module marks that don't nest.
 - **Harness:** the copy area moved up 16 KB (LOG at $34000; the node arena 48 KB, the summaries 16 KB), since ForthRight's data space had reached $30000; Memory safety's tables at $64000 to $67400, read back natively too. The judge compares them cell for cell.
 - **Tests:** test_mem.py (ForthRight's defining words, exports, imports, nesting); gen_programs.memory_src in crosscheck_run and native_run; crosscheck_decl's fuzzer has the new forms and error 29. The checker's own words, mem.fs's included, pass Laws 1–4 (1904 words; 1278 stores left for Memory safety).
+
+## 2026-12-25: Memory safety M2 planned: placement, permissions, nested modules
+
+- **Decided (user): a nested module may read every region of the modules around it**, internal ones included, as their names are visible inside (test_modules), and what those modules import; it writes only its own regions (§19.1).
+- **Approved (user), the M2 plan:**
+  - Checked: `@ ! c! w! c@ w@` and the operations through A. The bytes an access could touch must lie inside one region the word's module may use: write only its own, read its own, the enclosing modules', and the exported regions of what they import, through reexports.
+  - Codes, stage 8 (Memory safety), first error in log order within a word as now: 38 an access touching no region, 39 one not inside one region, 40 a store to another module's region, 41 a load the module may not make, 42 a memory rule not inside one region (program-wide).
+  - A store that might touch cells under a memory rule must meet it or is refused (18); one that might touch a descriptor cell is refused (32). The "might touch" obligations end.
+  - An unload mark releases the newest loaded module's regions and those of the modules inside it.
+  - Arena and ring regions are plain regions until M4. Starting values are not accesses and aren't checked against regions.
+  - Test programs get region declarations, so they still test what they did.
+
+## 2026-12-25: Memory safety M2 built: placement and permissions
+
+- **Built as planned (2026-12-25 entry above).** mem.fs: `ms-for` (a module's read sets, two bit sets of modules, held until the module changes), `ms-place` (codes 38–41), `ms-rules` (42), and unload (43); mem_check.py: `perms`, `place`, `rules`, and unload in `gather`. range_check calls `place` from its Value ranges pass when given a layout (`Checker.mem`); the run calls `place` at every access, with the module of the frame's definition.
+- **The run:** the byte and half-word fetches and `c@a+` moved from the special cases to the memory operations, after `place` is defined; a store's "might touch" branches are refusals. The stage of a pass error is 8 for codes 38–41.
+- **range_check keeps a mode without Memory safety** (no layout): the trusted code's Laws 1–4 tests (test_forthright, test_decl_forth, the run's own words) use it until M5, and there "might touch" stays an obligation.
+- **Test programs:** test_run's straight-line words and gen_programs' programs declare all of memory one region, so they test the same laws as before; test_run's groups declare the regions their accesses use; the arena programs declare their descriptor cells. gen_programs.memory_src now plans regions and has words load and store in and near them, with unloads. test_mem.py has 20 hand cases for codes 38–43 and 18.

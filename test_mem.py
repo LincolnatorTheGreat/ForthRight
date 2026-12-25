@@ -38,3 +38,57 @@ nvar = B.count('VARIABLE ') - B.count('( VARIABLE') + src.count('VARIABLE ')
 assert sum(1 for r in L.regions if r[2] in (1, 2)) >= nvar // 2
 print('mem: ForthRight records regions [var buffer arena ring memory] with their owners and definitions, '
       'exports, imports and reexports, and module nesting; %d regions, %d modules in all' % (len(L.regions), L.nmods))
+
+# ---- M2: placement and permissions, the one run against the oracles ----------
+import run_harness as RH
+from hal_model import run, lit as L
+
+
+def judged(src):
+    h = run(src); res = RH.model(h)
+    RH.judge(src, h, res)                      # the run and the oracles agree, tables included
+    return res.refusal()
+
+
+ST = lambda a: '%s %s !' % (L(5), L(a))        # a store of 5 at a
+LD = lambda a: '%s @ _' % L(a)
+cases = [
+    (':ww ([ -- ]) %s ;' % ST(0x2000), (8, 0, 38)),                                   # no region at all
+    ('([ @$2000..$2007:buffer ]) :ww ([ -- ]) %s ;' % ST(0x2004), None),               # inside it
+    ('([ @$2000..$2007:buffer ]) :ww ([ x -- ]) %s L& %s + %s %% ! ;' % (L(12), L(0x2000), L(5)), (8, 0, 39)),
+    ('([ @$2000..$2003:var @$2004..$2007:var ]) :ww ([ x -- ]) %s L& %s + %s %% ! ;' % (L(4), L(0x2000), L(5)),
+     (8, 0, 39)),                                                                    # either of two: refused
+    ('([ @$2000..$2007:buffer ]) :ww ([ -- ]) %s Mb _ %s %s MB ;' % (L(0x2007), L(1), L(0x2006)), None),
+    ('([ @$2000..$2007:buffer ]) :ww ([ -- ]) %s Mb _ ;' % L(0x2008), (8, 0, 38)),
+    # modules: a store to another module's region; a load of an unexported one; exported, through an import
+    ('([ module ]) ([ @$2000:var ]) ([ end-module ]) :ww ([ -- ]) %s ;' % ST(0x2000), (8, 0, 40)),
+    ('([ module ]) ([ @$2000:var ]) ([ end-module ]) :ww ([ -- ]) %s ;' % LD(0x2000), (8, 0, 41)),
+    ('([ module ]) :va ([ -- ]) ; ([ @$2000:var ]) ([ export ]) ([ end-module ]) ([ module ]) ([ import $1 ]) '
+     ':ww ([ -- ]) %s ; ([ end-module ])' % LD(0x2000), None),
+    ('([ module ]) :va ([ -- ]) ; ([ @$2000:var ]) ([ export ]) ([ end-module ]) ([ module ]) ([ import $1 ]) '
+     ':ww ([ -- ]) %s ; ([ end-module ])' % ST(0x2000), (8, 1, 40)),
+    # reexport passes exports on; a plain import doesn't
+    ('([ module ]) :va ([ -- ]) ; ([ @$2000:var ]) ([ export ]) ([ end-module ]) ([ module ]) ([ reexport $1 ]) '
+     '([ end-module ]) ([ module ]) ([ import $2 ]) :ww ([ -- ]) %s ; ([ end-module ])' % LD(0x2000), None),
+    ('([ module ]) :va ([ -- ]) ; ([ @$2000:var ]) ([ export ]) ([ end-module ]) ([ module ]) ([ import $1 ]) '
+     '([ end-module ]) ([ module ]) ([ import $2 ]) :ww ([ -- ]) %s ; ([ end-module ])' % LD(0x2000), (8, 1, 41)),
+    # nested: reads the enclosing module's regions, internal ones too; writes only its own
+    ('([ module ]) ([ @$2000:var ]) ([ module ]) :ww ([ -- ]) %s ; ([ end-module ]) ([ end-module ])' % LD(0x2000), None),
+    ('([ module ]) ([ @$2000:var ]) ([ module ]) :ww ([ -- ]) %s ; ([ end-module ]) ([ end-module ])' % ST(0x2000),
+     (8, 0, 40)),
+    # a memory rule must lie inside one region
+    ('([ @$2000:0..9 @$2000:=0 ]) :ww ([ -- ]) ;', (2, 0, 42)),
+    ('([ @$2000..$2007:buffer @$2000:0..9 @$2000:=0 ]) :ww ([ -- ]) ;', None),
+    # a store that might touch a ruled cell must meet the rule: an obligation before M2
+    ('([ @$2000..$2007:buffer @$2000:0..9 @$2000..$2007:=0 ]) :ww ([ x -- ]) %s L& %s + %s %% ! ;'
+     % (L(4), L(0x2000), L(50)), (7, 0, 18)),
+    # unload: the newest module ended; its regions go
+    ('([ unload ]) :ww ([ -- ]) ;', (2, 0, 43)),
+    ('([ module ]) ([ @$2000:var ]) :ww ([ -- ]) %s ; ([ end-module ]) ([ unload ])' % ST(0x2000), (8, 0, 38)),
+    ('([ module ]) ([ @$2000:var ]) :ww ([ -- ]) %s ; ([ end-module ])' % ST(0x2000), None),
+]
+for src, want in cases:
+    got = judged(src)
+    assert (got[:3] if got else None) == want, (src, got, want)
+print('mem: M2 placement and permissions agree with the oracles on %d hand cases '
+      '(codes 38-43, 18 for a store that might break a rule)' % len(cases))

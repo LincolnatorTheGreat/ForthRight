@@ -21,6 +21,10 @@ def compare(src, tally):
     k = RH.judge(src, h, RH.model(h)); tally[k] = tally.get(k, 0) + 1
 
 
+# Memory safety (M2): every access must lie in a declared region. These
+# programs test Value ranges, so all of memory is one region: placement
+# always holds, and the ranges are what is tested
+ALLMEM = '([ @$0..$ffffffff:memory ])  '
 RULES = ['', '0..100', '0..$ff', '1..9', '-5..+5', 's32', 'u32', 'u32:0..1000', 's32:-100..+100',
          'flag', 'char', '$fffffff0..$ffffffff', '-$80000000..-1']
 BIN = ['+', '-', 'N*', 'L&', 'L|', 'L^', '=', '<', 'Cs', 'Ll', 'Lr']
@@ -73,7 +77,7 @@ def word(r):
         d = depth(body, nin)
     body.append(' '.join(['}'] * rd)); d = depth(body, nin)
     outs = ' '.join('y%d' % j for j in range(d))
-    return ':wz ([ %s -- %s ]) %s ;' % (items, outs, ' '.join(body)), nin
+    return ALLMEM + ':wz ([ %s -- %s ]) %s ;' % (items, outs, ' '.join(body)), nin
 
 
 L = lit
@@ -83,7 +87,10 @@ MEM = [L(0x2000) + ' @ +', L(0x2004) + ' @ +', L(0x2008) + ' @ +', '" %s !' % L(
        '" %s MB' % L(0x2001), '" %s MB' % L(0x3001), '%s A> Ac +' % L(0x2004), '" %s A> AC' % L(0x2000),
        '" %s L& %s + @ +' % (L(4), L(0x2000)), '" %s L& %s + !' % (L(4), L(0x2000)), L(0x2000) + ' A> A@ + A< _',
        '" %s L& %s +  @ +' % (L(12), L(0x1ff8))]
-# memory rules on $2000..$2007, a starting value inside them
+# the regions MEM's accesses use, and memory rules on $2000..$2007 with a
+# starting value inside them; a store to $3001 lands in a region, $1ff8 + 12
+# reaches only the first
+MEMREG = '([ @$1ff0..$200f:memory @$3000..$3003:memory ])'
 MEMDECL = ':vv ([ -- | @$2000..$2007:0..100 @$2004:cell @$2000..$2007:=4 ]) ;'
 MEMBAD = [':vv ([ -- | @$2000..$2007:0..100 @$2000:=4 ]) ;',                  # $2004 has no starting value
           ':vv ([ -- | @$2000..$2007:0..100 @$2000..$2007:=400 ]) ;',         # a start outside the rule
@@ -111,7 +118,7 @@ def group(r):
     rec = r.choice(['', '', ' rec 11', ' rec 20', ' rec 5'])
     keep = ' a:keep' if r.random() < .1 else ''
     tags = (arule + keep) if arule else (' |' + keep if keep else '')
-    src = [r.choice(MEMBAD) if r.random() < .2 else MEMDECL, ':no ([ -- ]) ;', ':zz ([ x -- x ]) ;',
+    src = [MEMREG, r.choice(MEMBAD) if r.random() < .2 else MEMDECL, ':no ([ -- ]) ;', ':zz ([ x -- x ]) ;',
            ':rc ([ n:0..10 -- m | dec 1%s ]) " Uzz %s - rc %s %s ;' % (rec, L(1), one(), L(1) + ' +'),
            ':fa ([ %s -- %s%s ]) %s ;' % (item('x'), oitem('y'), tags, one())]
     body, parts, k = [one()], [], 0

@@ -41,7 +41,8 @@ TAG = ['', '', '', ' | may-end', ' | forever', ' | dec 1', ' | dec 2']
 
 
 def program_src(r):
-    words = [':aa ([ x -- x ]) ;']                 # word 0: an identity, for U to leave through
+    # all of memory one region (Memory safety M2), so the laws tested stay the same
+    words = ['([ @$0..$ffffffff:memory ])', ':aa ([ x -- x ]) ;']   # word 0: an identity, for U to leave through
     recs = []
     for k in range(1, r.randint(2, 7)):
         decl = ''
@@ -75,7 +76,8 @@ def program_src(r):
 
 # ---- arenas: two arenas, with descriptor cells at 0x3000 and 0x3004, and
 # programs that switch them in and out under guards on the pointers --------
-ARENA_HDR = ('$00002040 $00003000 ! ([ range xp $2000..$2040 cell ]) ([ @$3000:xp @$3000:=$2040 ])  '
+ARENA_HDR = ('([ @$3000..$3007:var ])  '
+             '$00002040 $00003000 ! ([ range xp $2000..$2040 cell ]) ([ @$3000:xp @$3000:=$2040 ])  '
              '$00002140 $00003004 ! ([ range yp $2100..$2140 cell ]) ([ @$3004:yp @$3004:=$2140 ])  ')
 
 
@@ -135,19 +137,36 @@ def arena_src(r):
 KINDS = ['var', 'buffer', 'arena', 'ring', 'memory']
 
 
+def access(r, regs):
+    """A load or a store at an address in or near a region memory_src
+    declared, constant or a range; or nothing."""
+    a = 4 * r.randrange(0x800, 0x908)
+    if regs and r.randrange(5):
+        st, n = r.choice(regs); a = st + 4 * r.randrange(-1, n + 1)
+    at = lit(a) if r.randrange(6) else '%s %s L& %s +' % (lit(r.getrandbits(32)), lit(r.choice([4, 12, 28])), lit(a))
+    return r.choice(['', '%s @ _' % at, '%s %s !' % (lit(5), at), '%s Mb _' % at, '%s %s MB' % (lit(1), at),
+                     '%s A> A@ _' % at, '%s A> %s A!' % (at, lit(2))])
+
+
 def memory_src(r):
     """Words between program-wide declarations: modules opened and ended
     (now and then one end too many), regions of each kind, imports and
     exports."""
-    out, depth, mods, w = [], 0, 0, 0
+    out, depth, mods, w, ended = [], 0, 0, 0, 0
+    regs = [(4 * r.randrange(0x800, 0x900), r.randint(1, 8)) for _ in range(r.randint(1, 4))]
+    todo = list(regs)
     for _ in range(r.randint(1, 12)):
         c = r.randrange(7)
         if c == 0: out.append('([ module ])'); depth += 1; mods += 1
-        elif c == 1 and (depth or r.randrange(10) == 0): out.append('([ end-module ])'); depth -= 1
+        elif c == 1 and (depth or r.randrange(10) == 0):
+            out.append('([ end-module ])'); depth -= 1; ended += depth == 0
         elif c == 2:
-            a = 4 * r.randrange(0x800, 0x900)
-            out.append('([ @$%x..$%x:%s ])' % (a, a + 4 * r.randint(1, 8) - 1, r.choice(KINDS)))
+            if not todo: continue
+            a, n = todo.pop()
+            out.append('([ @$%x..$%x:%s ])' % (a, a + 4 * n - 1, r.choice(KINDS)))
         elif c == 3: out.append('([ %s $%x ])' % (r.choice(['import', 'reexport']), r.randint(1, mods + 1)))
         elif c == 4: out.append('([ export ])')
-        else: out.append(':w%s ([ -- ]) ;' % 'abcdefghijklmnop'[w % 16]); w += 1
+        elif c == 5 and depth == 0 and (ended or r.randrange(8) == 0): out.append('([ unload ])'); ended -= 1
+        else: out.append(':w%s ([ -- ]) %s ;' % ('abcdefghijklmnop'[w % 16], access(r, regs))); w += 1
+    out += ['([ @$%x..$%x:%s ])' % (a, a + 4 * n - 1, r.choice(KINDS)) for a, n in todo]
     return '  '.join(out + [':zz ([ -- ]) ;'])

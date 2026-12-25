@@ -30,7 +30,7 @@ from hal_model import LOG_LO, SYSVARS
 B, D, G, I, N, E, P, T, R, F, M = (open(_HERE + '/' + f).read() for f in
                                 ('forthright.fs', 'decl.fs', 'parts.fs', 'ivals.fs', 'nodes.fs', 'effects.fs',
                                  'depth.fs', 'term.fs', 'run.fs', 'formula.fs', 'mem.fs'))
-SOURCES = [HALFORTH + PRIMS, B, D, G, I, N, E, P, T, R, F, M]
+SOURCES = [HALFORTH + PRIMS, B, D, G, I, N, E, P, T, M, R, F]
 # the copy area; from $70000, HALforth's and ForthRight's own variables
 LOG, TAB, INDEX, RECS, ARENA, HASH = 0x34000, 0x3c000, 0x3e000, 0x40000, 0x44000, 0x50000
 PW, RNG, PEAK, TTAB, EFF, SUMS = 0x52000, 0x53000, 0x54000, 0x56000, 0x58000, 0x5c000
@@ -188,7 +188,9 @@ TERR = [('excuse loops', 6), ('formula', 1), ('more than 64', 2),
         ("'X'", 12), ('allows at most', 13)]
 PREP = {'but the image does not hold it': 26, 'a part with no parent after it': 1, 'which is a part of': 2, 'takes the address of': 3, 'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
         'outside its rule': 24, 'holds only if': 25}
-ERR = {'needs a memory rule giving the range': 27, 'must be one range of cell-aligned': 28,
+ERR = {'touches no region': 38, 'is not inside one region': 39, 'a region another module owns': 40,
+       'its module may not read': 41,
+       'needs a memory rule giving the range': 27, 'must be one range of cell-aligned': 28,
        'may overflow the arena': 29, 'may underflow the arena': 30, 'that is switched in': 31, 'only Sx may': 32,
        'is tagged a:keep': 20, 'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
        'formula': 16, 'into memory at': 18, 'no value in common': 19, 'multiple of 4': 3, 'shift amount': 3, 'divisor': 3,
@@ -210,7 +212,7 @@ def expected(h):
     from depth_check import word_peaks, DepthLawError
     from term_check import check_word as l3_word, TermLawError
     import range_check as rc, mem_check
-    from decl_table import log_cells
+    from decl_table import log_cells, Table
     from program import label
     prog = program(h)
     t = {'prog': prog, 'eff': {}, 'peaks': {}, 'info': {}, 'sums': {}, 'inline': set()}
@@ -234,7 +236,11 @@ def expected(h):
             if bad is not None:
                 raise rc.RangeLawError('memory at %#x is declared to start at %d, but the image does not hold it'
                                        % (bad, v))
-        try: t['mem'] = mem_check.gather(log_cells(h), caps=mem_check.CAPS)
+        try:
+            cells = log_cells(h); T = Table(cells)
+            t['mem'] = c.mem = mem_check.gather(cells, T, caps=mem_check.CAPS)
+            code = mem_check.rules(c.mem, T)
+            if code: return (2, 0, code, mem_check.ERRORS[code]), t
         except mem_check.MemError as e: return (2, 0, e.code, str(e)), t
         c.parts = parts = rc.group_parts(prog, tab, c)
     except rc.RangeLawError as e:
@@ -258,7 +264,9 @@ def expected(h):
                 return (6, w['num'], 25, '%s: rec N bound not in the input rule' % L), t
         if k in c.inline: continue
         try: t['sums'][k] = c.summary(k, [c.label[k]])
-        except rc.RangeLawError as e: return (7, w['num'], code_of(ERR, str(e), 'Value ranges refusal'), str(e)), t
+        except rc.RangeLawError as e:
+            code = code_of(ERR, str(e), 'Value ranges refusal')
+            return (8 if 38 <= code <= 41 else 7, w['num'], code, str(e)), t
     return None, t
 
 
@@ -300,4 +308,4 @@ def judge(src, h, res):
 
 
 STAGES = {1: 'declarations', 2: 'program', 3: 'Stack effects', 4: 'Max stack depth', 5: 'Termination',
-          6: 'rec bound', 7: 'Value ranges'}
+          6: 'rec bound', 7: 'Value ranges', 8: 'Memory safety'}

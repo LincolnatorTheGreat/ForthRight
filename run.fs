@@ -47,6 +47,12 @@
               30 an arena may give items it never had
               31 reads the descriptor cell of an arena switched in
               32 a store to a descriptor cell: only Sx writes it
+  Memory safety, M2 [mem.fs], in the same pass and reported as stage 8:
+              38 an access touching no region   39 one not inside one region
+              40 a store to another module's region
+              41 a load from a region the word's module may not read
+  and, with it, a store that might touch a ruled cell or a descriptor cell
+  and break it is refused, 18 or 32: no obligation is left for Law 5
   The program-wide part, rn-prog:
               21 a where tag: Law 8     22 two starting values for one cell
               23 a memory rule with no starting value for some cell
@@ -67,6 +73,7 @@ IMPORT nodes
 IMPORT effects
 IMPORT depth
 IMPORT term
+IMPORT mem
 
 : fail     ([ code -- ]) vfail ;
 
@@ -78,7 +85,6 @@ IMPORT term
 : special  ([ -- ]) op# CASE 5 OF pop1 rpush ENDOF 6 OF rpop push ENDOF 7 OF rtop push ENDOF
    29 OF pop1 areg! ENDOF 30 OF areg@ push ENDOF 54 OF pop1 a+ ENDOF
    33 OF 0 -1 opq ENDOF 37 OF 0 -1 opq ENDOF 38 OF 0 -1 opq ENDOF
-   27 OF 1 pops 0 255 opq ENDOF 48 OF 1 pops 0 $ffff opq ENDOF  50 OF 0 255 opq 1 lit-node a+ ENDOF
    34 OF 1 pops ENDOF 36 OF 1 pops ENDOF 39 OF 1 pops ENDOF 41 OF 1 pops ENDOF
    40 OF 2 pops ENDOF 42 OF 2 pops ENDOF 1 fail ENDCASE ;
 
@@ -297,14 +303,15 @@ IMPORT term
 : s-ok?    ([ i -- f ]) s-size @ 4 = IF s-n @ >x rg-rule iv-meets? ELSE full? THEN ;
 : lands?   ([ i -- f ]) dup 0 reg @ fl @ swap u< 0 = swap 4 reg @ s-last @ u< 0 = and ;
 : touches? ([ i -- f ]) dup 0 reg @ s-last @ swap u< 0 = swap 4 reg @ fl @ u< 0 = and ;
-: s-reg    ([ i -- ]) dup touches? IF dup s-ok? IF drop ELSE lands? IF 18 fail ELSE 1 rn-obl +! THEN THEN
-   ELSE drop THEN ;
-: s-desc1  ([ i -- ]) dsc@ dup 3 + fl @ u< IF drop ELSE s-last @ swap u< IF ELSE fl @ fh @ = IF 32 fail
-   ELSE 1 rn-obl +! THEN THEN THEN ;
-( a store must keep every rule it could touch; only Sx writes a descriptor
-  cell: one at a known address is error 32, one that might reach it an
-  obligation for Law 5 )
-: store    ([ a n size -- ]) s-size ! s-n ! uv fh ! fl !  fh @ s-size @ + 1 - s-last !
+: s-reg    ([ i -- ]) dup touches? IF s-ok? 0 = IF 18 fail THEN ELSE drop THEN ;
+: s-desc1  ([ i -- ]) dsc@ dup 3 + fl @ u< IF drop ELSE s-last @ swap u< IF ELSE 32 fail THEN THEN ;
+( ---- Memory safety: each access inside one region its word's module may
+  use [mem.fs, ms-place]; the code, if not, as the pass's error ---- )
+: place    ([ a size w -- ]) 60 fr @ ms-for  >r >r uv r> r> ms-place dup IF fail ELSE drop THEN ;
+( a store must keep every rule it could touch, and only Sx writes a
+  descriptor cell: one that might touch either and break it is refused,
+  18 or 32 [Memory safety, M2] )
+: store    ([ a n size -- ]) >r over r@ 1 place r>  s-size ! s-n ! uv fh ! fl !  fh @ s-size @ + 1 - s-last !
    se-nd @ dup FOR dup r@ - s-desc1 NEXT drop  nregs @ dup FOR dup r@ - s-reg NEXT drop ;
 ( ---- arenas, as range_check: lit D Sx switches the arena with descriptor
   cell D in, the next switches it out. Its pointer rule is the memory rule
@@ -339,7 +346,7 @@ IMPORT term
    IF x-out-vr ELSE xd @ dup d-idx x-in-vr THEN ;
 ( a fetch: from a descriptor cell, the pointer as the path knows it; it
   holds the way back while its arena is in, error 31 )
-: fetch-vr ([ -- ]) pop1 dup const? IF dup ulo d-idx dup 0 < IF drop fetched push ELSE nip dup active? IF 31 fail THEN
+: fetch-vr ([ -- ]) pop1 dup 4 0 place dup const? IF dup ulo d-idx dup 0 < IF drop fetched push ELSE nip dup active? IF 31 fail THEN
    desc-v push THEN ELSE fetched push THEN ;
 ( while an arena is in, in the frame that switched it: before each item,
   the deepest it reaches; after, how deep it is )
@@ -354,12 +361,14 @@ IMPORT term
 : a-cell   ([ -- ]) areg@ 24 nf @ 2 u< IF 3 fail THEN ;
 : mem      ([ op -- ]) CASE 25 OF fetch-vr ENDOF 26 OF pop1 pop1 4 store ENDOF
    28 OF pop1 pop1 1 store ENDOF 49 OF pop1 pop1 2 store ENDOF
-   31 OF a-cell areg@ fetched push 4 lit-node a+ ENDOF 52 OF a-cell areg@ fetched push ENDOF
+   31 OF a-cell areg@ dup 4 0 place fetched push 4 lit-node a+ ENDOF 52 OF a-cell areg@ dup 4 0 place fetched push ENDOF
    32 OF a-cell areg@ pop1 4 store 4 lit-node a+ ENDOF 53 OF a-cell areg@ pop1 4 store ENDOF
-   51 OF areg@ pop1 1 store 1 lit-node a+ ENDOF 1 fail ENDCASE ;
+   51 OF areg@ pop1 1 store 1 lit-node a+ ENDOF
+   27 OF pop1 1 0 place 0 255 opq ENDOF 48 OF pop1 2 0 place 0 $ffff opq ENDOF
+   50 OF areg@ 1 0 place 0 255 opq 1 lit-node a+ ENDOF 1 fail ENDCASE ;
 ( a memory operation: @ ! c! w! and the cell and byte operations through A )
 : mem-op?  ([ op -- f ]) dup 25 = over 26 = or over 28 = or over 49 = or over 31 = or over 52 = or
-   over 32 = or over 53 = or swap 51 = or ;
+   over 32 = or over 53 = or over 51 = or over 27 = or over 48 = or swap 50 = or ;
 ( ---- one operation: by its row, or one of the run's special cases ---- )
 : rn-op    ([ op -- ]) row!  pre-ok? 0 = IF 3 fail THEN
    rf 255 and IF step ELSE op# 55 = IF sx-vr ELSE op# mem-op? IF op# mem ELSE special THEN THEN THEN ; export
@@ -575,8 +584,10 @@ IMPORT term
   Stack effects, Max stack depth, Termination, the rec N bound, Value
   ranges; more than 64 inputs counts as Termination's error 2 ---- )
 0 VARIABLE rn-stage export   0 VARIABLE rn-word export   0 VARIABLE rn-code export
+( the pass's codes 38-41 are Memory safety's, stage 8 )
+: vr-st    ([ code -- st ]) 38 - 4 u< IF 8 ELSE 7 THEN ;
 : stage    ([ -- code st ]) se-err @ IF se-err @ 3 ELSE dp-err @ IF dp-err @ 4 ELSE te-err @ IF te-err @ 5 ELSE
-   nd-err @ 2 = IF 2 5 ELSE pn-err @ IF pn-err @ 6 ELSE rn-err @ IF rn-err @ 7 ELSE nd-err @ IF nd-err @ 7 ELSE 0 0
+   nd-err @ 2 = IF 2 5 ELSE pn-err @ IF pn-err @ 6 ELSE rn-err @ IF rn-err @ dup vr-st ELSE nd-err @ IF nd-err @ 7 ELSE 0 0
    THEN THEN THEN THEN THEN THEN THEN ;
 : w-verdict ([ k -- ]) rn-word ! stage rn-stage ! rn-code ! ;
 : part1?   ([ k -- f ]) record 5 find-tag nip ;

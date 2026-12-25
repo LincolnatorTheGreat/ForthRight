@@ -629,12 +629,14 @@ class Checker:
         return rule.entry()
 
     def store(self, a, n, size, fail, name):
-        """A store must keep every memory invariant it could touch."""
+        """A store must keep every memory invariant it could touch. With
+        Memory safety (self.mem, M2), one that only might touch a rule's cells
+        or a descriptor cell is refused, not left as an obligation."""
         first, last = a.lo, a.hi + size            # bytes that might be written
         self._mark()
         for D in self.descs:                       # only Sx writes a descriptor cell
             if last <= D or first >= D + 4: continue
-            if a.const(): fail('stores into %#x, the descriptor cell of an arena: only Sx may '
+            if a.const() or self.mem is not None: fail('stores into %#x, the descriptor cell of an arena: only Sx may '
                                'write it' % D)
             ob = ('%s: store to %r must not hit %#x, an arena\'s descriptor cell (needs Law 5, memory)'
                   % (name.split(' -> ')[-1], a, D))
@@ -645,7 +647,7 @@ class Checker:
             if size < 4 and inv.is_full(): ok = True
             if ok: continue
             what = {1: 'byte ', 2: '16-bit '}.get(size, '')
-            if st <= first and last <= en:              # it certainly lands here
+            if (st <= first and last <= en) or self.mem is not None:   # it lands here, or Memory safety
                 fail('stores %s%r into memory at %s, whose invariant is %s'
                      % (what, n, rng(st, en), inv))
             ob = ('%s: %sstore to %r must not hit %s (invariant %s from %s; needs Law 5, memory)'
@@ -658,10 +660,25 @@ class Checker:
         con = self.con[key]
         return [con.get(('in', i), ANY).entry() for i in range(n - 1, -1, -1)]
 
+    mem = None                                     # Memory safety's layout (mem_check, M2), or not checked
+
+    def place(self, key, a, size, write, fail):
+        """Memory safety, M2: the access must lie inside one region key's
+        module may use."""
+        if self.mem is None: return
+        import mem_check
+        m = self.mem.mod.get(self.words[key]['num'], 0)
+        if not hasattr(self, '_pm'): self._pm = {}
+        if m not in self._pm: self._pm[m] = mem_check.perms(self.mem, m)
+        code = mem_check.place(self.mem, m, a.lo, a.hi, size, write, self._pm[m])
+        if code:
+            fail('%s of %d bytes at %r %s' % ('store' if write else 'load', size, a, mem_check.ERRORS[code]))
+
     # -- one pass over the body from a given entry state
     def body(self, key, st, A, path, desc=None):
         name = ' -> '.join(path)
         def fail(msg): raise RangeLawError('%s: %s' % (name, msg))
+        def place(a, size, write): self.place(key, a, size, write, fail)
         con, effects = self.con[key], self.effects
         st, rs = list(st), []
         exits, back = [], []                   # exits: (stack, A or None if unknown)
@@ -773,6 +790,7 @@ class Checker:
                 continue
             if k == 'fetch' and st and st[-1].const() and st[-1].lo in self.descs:
                 D = pop().lo
+                place(K(D), 4, False)
                 if any(f['D'] == D for f in frames):
                     fail('reads %#x, the descriptor cell of an arena that is switched in: it holds '
                          'the way back, not the arena\'s pointer' % D)
@@ -815,39 +833,40 @@ class Checker:
                 st.extend(umod(a, b))
             elif k == 'fetch':
                 a = pop(); need(a, a.tz >= 2, '@ address must be a multiple of 4')
+                place(a, 4, False)
                 st.append(self.fetched(a))
             elif k == 'store':
                 a = pop(); n = pop(); need(a, a.tz >= 2, '! address must be a multiple of 4')
-                self.store(a, n, 4, fail, name)
-            elif k == 'cfetch': pop(); st.append(V(0, 255))
+                place(a, 4, True); self.store(a, n, 4, fail, name)
+            elif k == 'cfetch': a = pop(); place(a, 1, False); st.append(V(0, 255))
             elif k == 'wfetch':
                 a = pop(); need(a, a.tz >= 1, '16-bit fetch address must be even')
-                st.append(V(0, 0xFFFF))
+                place(a, 2, False); st.append(V(0, 0xFFFF))
             elif k == 'wstore':
                 a = pop(); n = pop(); need(a, a.tz >= 1, '16-bit store address must be even')
-                self.store(a, n, 2, fail, name)
+                place(a, 2, True); self.store(a, n, 2, fail, name)
             elif k == 'cfetcha':
-                st.append(V(0, 255)); A = binop('add', A, K(1))
+                place(A, 1, False); st.append(V(0, 255)); A = binop('add', A, K(1))
             elif k == 'cstorea':
-                self.store(A, pop(), 1, fail, name); A = binop('add', A, K(1))
+                n = pop(); place(A, 1, True); self.store(A, n, 1, fail, name); A = binop('add', A, K(1))
             elif k == 'cstore':
-                a = pop(); n = pop(); self.store(a, n, 1, fail, name)
+                a = pop(); n = pop(); place(a, 1, True); self.store(a, n, 1, fail, name)
             elif k == 'toa': A = pop()
             elif k == 'froma': st.append(A)
             elif k == 'fetcha':
                 need(A, A.tz >= 2, 'F needs A to be a multiple of 4')
-                st.append(self.fetched(A)); A = binop('add', A, K(4))
+                place(A, 4, False); st.append(self.fetched(A)); A = binop('add', A, K(4))
             elif k == 'fetchat':
                 need(A, A.tz >= 2, '@a needs A to be a multiple of 4')
-                st.append(self.fetched(A))
+                place(A, 4, False); st.append(self.fetched(A))
             elif k == 'storeat':
                 need(A, A.tz >= 2, '!a needs A to be a multiple of 4')
-                self.store(A, pop(), 4, fail, name)
+                n = pop(); place(A, 4, True); self.store(A, n, 4, fail, name)
             elif k == 'adda':
                 A = binop('add', A, pop())
             elif k == 'storea':
                 need(A, A.tz >= 2, 'Q needs A to be a multiple of 4')
-                self.store(A, pop(), 4, fail, name); A = binop('add', A, K(4))
+                n = pop(); place(A, 4, True); self.store(A, n, 4, fail, name); A = binop('add', A, K(4))
             elif k in ('compref', 'note'): pop(); pop()
             elif k in ('emitc', 'comma', 'complit', 'compchar'): pop()
             elif k in ('key', 'sysvars', 'defn', 'addr'): st.append(FULL())

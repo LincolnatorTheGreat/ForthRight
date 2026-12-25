@@ -2,8 +2,14 @@
   memory-safety-design.md.
 
   M1, 2026-12-24: the regions, their owners and each module's imports,
-  gathered from the log once per program. Nothing is refused yet but a
-  table that is full or a log whose module marks don't nest.
+  gathered from the log once per program. An unload mark releases the
+  newest loaded module's regions, and those of the modules inside it: their
+  kind becomes 0.
+  M2, 2026-12-25: each access must lie inside one region its word's module
+  may use, ms-place; each memory rule inside one region, ms-rules. A module
+  writes only its own regions, and reads its own, those of the modules
+  around it, and the exported regions of what any of those imports, and of
+  what an imported module reexports, in turn.
 
   Modules are numbered by their module marks in the log, from 1; 0 is
   everything outside every module. A definition's module is the innermost
@@ -24,7 +30,11 @@
   log cell ms-at:
     33 more regions than ms-maxr     34 more modules than ms-maxm
     35 more imports than ms-maxi     36 more definitions than ms-maxd
-    37 end-module with no module open, or more than 32 open             )
+    37 end-module with no module open, or more than 32 open
+    42 a memory rule not inside one region   43 unload with nothing to unload
+  ms-place's codes: 38 an access touching no region   39 one not inside one
+    region   40 a store to another module's region   41 a load from a
+    region the module may not read                                      )
 
 MODULE mem
 IMPORT logs
@@ -43,7 +53,10 @@ IMPORT logs
 : up@      ([ m -- a:cell ]) 4 * ms-up @ + -4 and ;
 : mod+     ([ -- ]) 1 ms-nmods +!  top ms-nmods @ up@ !  ms-nmods @ nopen @ open@ !  1 nopen +! ;
 : t-module ([ -- ]) nopen @ 32 u< IF ms-nmods @ ms-maxm @ u< IF mod+ ELSE 34 fail THEN ELSE 37 fail THEN ;
-: t-end    ([ -- ]) nopen @ IF -1 nopen +! ELSE 37 fail THEN ;
+( modules ended, in order: the newest of them unloads first )
+0 1024 BUFFER: ends   0 VARIABLE nends   0 256 BUFFER: gone
+: t-end    ([ -- ]) nopen @ IF -1 nopen +!  nopen @ open@ @ nends @ 255 and 4 * ends + -4 and !  1 nends +!
+   ELSE 37 fail THEN ;
 
 ( ---- regions ---- )
 0 VARIABLE last   0 VARIABLE ri   0 VARIABLE xi
@@ -55,13 +68,25 @@ IMPORT logs
 : x-more?  ([ -- f ]) xi @ IF xi @ 1 - 16 reg@ @ last @ = ELSE 0 THEN ;
 : t-export ([ -- ]) ms-nregs @ xi !  ms-nregs @ FOR x-more? WHILE -1 xi +! 1 xi @ 20 reg@ ! NEXT ;
 
+( ---- unloading: the newest module ended, inside the one open now ---- )
+0 VARIABLE iu   0 VARIABLE im   0 VARIABLE ifl   0 VARIABLE ui
+( whether module m is u or inside it )
+: in-step  ([ -- ]) im @ iu @ = IF 1 ifl ! ELSE im @ IF im @ 255 and up@ @ ELSE -1 THEN im ! THEN ;
+: inside?  ([ m u -- f ]) iu ! im !  0 ifl !  33 FOR ifl @ 0 = im @ -1 = 0 = and WHILE in-step NEXT  ifl @ ;
+: e@       ([ i -- m ]) 255 and 4 * ends + -4 and @ ;
+: cand?    ([ m -- f ]) dup 255 and up@ @ top = swap 255 and gone + c@ 0 = and ;
+: gone1    ([ i -- ]) dup 12 reg@ @ ui @ inside? IF 0 swap 8 reg@ ! ELSE drop THEN ;
+: release  ([ -- ]) 1 ui @ 255 and gone + c!  ms-nregs @ dup FOR dup r@ - gone1 NEXT drop ;
+: t-unload ([ -- ]) -1 ui !  nends @ FOR ui @ -1 = WHILE r@ 1 - e@ dup cand? IF ui ! ELSE drop THEN NEXT
+   ui @ -1 = IF 43 fail ELSE release THEN ;
+
 ( ---- imports: import or reexport, and the module's number ---- )
 : imp@     ([ i off -- a:cell ]) swap 12 * + ms-imps @ + -4 and ;
 : imp+     ([ t:cell f -- ]) ms-nimps @ ri !  ri @ 8 imp@ !  4 + @ ri @ 4 imp@ !  top ri @ 0 imp@ !  1 ms-nimps +! ;
 : t-import ([ t:cell f -- ]) ms-nimps @ ms-maxi @ u< IF imp+ ELSE drop drop 35 fail THEN ;
 
 ( ---- one program-wide declaration's tags ---- )
-: tag1     ([ t:cell -- ]) dup @ CASE 12 OF drop t-module ENDOF 13 OF drop t-end ENDOF 14 OF drop t-export ENDOF
+: tag1     ([ t:cell -- ]) dup @ CASE 12 OF drop t-module ENDOF 13 OF drop t-end ENDOF 14 OF drop t-export ENDOF 15 OF drop t-unload ENDOF
    16 OF t-region ENDOF 17 OF 0 t-import ENDOF 18 OF 1 t-import ENDOF >r drop r> ENDCASE ;
 0 VARIABLE pwk
 : pw-rec   ([ -- r:cell ]) pwk @ 1 + 4 * dt-pw @ + -4 and @ -4 and  1 pwk +! ;
@@ -74,7 +99,53 @@ IMPORT logs
    dup ms-maxd @ u< IF top swap 4 * ms-mod @ + -4 and ! ELSE drop 36 fail THEN ;
 : item     ([ a pay kind -- ]) CASE 1 OF nip def! ENDOF 8 OF drop drop -1 cur ! ENDOF 2 OF note ENDOF
    >r drop drop r> ENDCASE ;
-: ms-gather ([ -- ]) 0 ms-err ! 0 ms-at ! 0 ms-nregs ! 0 ms-nimps ! 0 ms-nmods ! 0 nopen ! 0 pwk !
-   -1 cur ! -1 last !  0 0 up@ !  lg-start
-   dt-log @ dt-n @ FOR ([ x1:cell -- y1 ]) dup dt-log @ - 2 rshift at !  dup dup lg-item item 4 + NEXT drop ; export
+( ---- M2: what a module may read, as two sets of module numbers, a bit each ---- )
+0 32 BUFFER: anc   0 32 BUFFER: exps   0 VARIABLE pm-m
+: bit      ([ m set -- a mask ]) over 3 rshift 31 and + swap 7 and 1 swap lshift ;
+: has?     ([ m set -- f ]) bit swap c@ and 0 = 0 = ;
+: set!     ([ m set -- ]) bit over c@ or swap c! ;
+: clear32  ([ a -- ]) 8 FOR 0 over r@ 1 - 4 * + -4 and ! NEXT drop ;
+( m and the modules around it, out to 0 )
+: anc-of   ([ m -- ]) anc clear32  33 FOR dup anc set! dup WHILE 255 and up@ @ NEXT drop ;
+( what those import, and what an imported module reexports, in turn;
+  numbers above 255 name no module )
+0 VARIABLE more   0 VARIABLE ea   0 VARIABLE eb
+: ex-add   ([ re -- ]) ea @ anc has? swap ea @ exps has? and or IF eb @ exps set! 1 more ! THEN ;
+: ex1      ([ i -- ]) dup 0 imp@ @ ea !  dup 4 imp@ @ eb !  8 imp@ @
+   eb @ 256 u< IF eb @ exps has? 0 = IF ex-add ELSE drop THEN ELSE drop THEN ;
+: ex-pass  ([ -- ]) 0 more !  ms-nimps @ dup FOR dup r@ - ex1 NEXT drop ;
+: ms-perms ([ m -- ]) dup pm-m ! anc-of  exps clear32  ms-nimps @ 1 + FOR ex-pass more @ WHILE NEXT ;
+( for word k: its module's sets, unless they are the ones held )
+: mod-of   ([ k -- m ]) dup ms-maxd @ u< IF 4 * ms-mod @ + -4 and @ ELSE drop 0 THEN ;
+: ms-for   ([ k -- ]) mod-of dup pm-m @ = IF drop ELSE ms-perms THEN ; export
+
+( ---- M2: placing an access: the bytes lo..last, a load or a store ---- )
+0 VARIABLE p-lo   0 VARIABLE p-last   0 VARIABLE p-w   0 VARIABLE nheld   0 VARIABLE ntouch   0 VARIABLE pcode
+: r-last   ([ i -- v ]) 4 reg@ @ 1 - ;
+: held?    ([ i -- f ]) dup 0 reg@ @ p-lo @ swap u< 0 = swap r-last p-last @ u< 0 = and ;
+: touch?   ([ i -- f ]) dup 0 reg@ @ p-last @ swap u< 0 = swap r-last p-lo @ u< 0 = and ;
+: allow?   ([ i -- f ]) p-w @ IF 12 reg@ @ pm-m @ = ELSE dup 12 reg@ @ anc has? swap
+   dup 20 reg@ @ swap 12 reg@ @ exps has? and or THEN ;
+: deny     ([ -- ]) pcode @ 0 = IF p-w @ IF 40 ELSE 41 THEN pcode ! THEN ;
+: pl-held  ([ i -- ]) 1 nheld +! allow? 0 = IF deny THEN ;
+: pl1      ([ i -- ]) dup 8 reg@ @ IF dup touch? IF 1 ntouch +! THEN dup held? IF pl-held ELSE drop THEN
+   ELSE drop THEN ;
+( an access of size bytes at an address in lo..hi, w 1 for a store, by a
+  word of module pm-m [ms-for]: 0, or the code that refuses it )
+: ms-place ([ lo hi size w -- code ]) p-w !  1 - over + dup p-last !  swap u< IF drop 38 ELSE p-lo !
+   0 nheld ! 0 ntouch ! 0 pcode !  ms-nregs @ dup FOR dup r@ - pl1 NEXT drop
+   nheld @ IF pcode @ ELSE ntouch @ IF 39 ELSE 38 THEN THEN THEN ; export
+
+( ---- M2: every memory rule, in a record or program-wide, inside one region ---- )
+: rl-one   ([ i -- ]) dup 8 reg@ @ IF held? IF 1 nheld +! THEN ELSE drop THEN ;
+: rl-held? ([ st last -- f ]) p-last ! p-lo ! 0 nheld !  ms-nregs @ dup FOR dup r@ - rl-one NEXT drop nheld @ ;
+: rl-tag   ([ t:cell -- ]) dup @ 6 = IF dup 4 + @ swap 8 + @ 1 - rl-held? 0 = IF 42 fail THEN ELSE drop THEN ;
+: rl-rec   ([ r -- ]) -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup rl-tag 24 + NEXT drop ELSE drop THEN ;
+: ms-rules ([ -- ]) ndef @ dup FOR dup r@ - record rl-rec NEXT drop
+   dt-pw @ -4 and dup @ FOR dup r@ 4 * + -4 and @ rl-rec NEXT drop ;
+
+: ms-gather ([ -- ]) 0 ms-err ! 0 ms-at ! 0 ms-nregs ! 0 ms-nimps ! 0 ms-nmods ! 0 nopen ! 0 pwk ! 0 nends !
+   -1 cur ! -1 last ! -1 pm-m !  0 0 up@ !  64 FOR 0 r@ 1 - 4 * gone + -4 and ! NEXT  lg-start
+   dt-log @ dt-n @ FOR ([ x1:cell -- y1 ]) dup dt-log @ - 2 rshift at !  dup dup lg-item item 4 + NEXT drop
+   ms-err @ 0 = IF ms-rules THEN ; export
 END-MODULE
