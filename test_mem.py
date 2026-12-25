@@ -183,3 +183,22 @@ ix = [tg for r in Tb.pw for tg in r[3] if tg[0] == 21]
 assert ix and ix[-1][3] == ix[-1][1], ix
 print('mem: M4 descriptor stores, arena cells (48, 49), P + c, and index cells (50) agree with the oracles '
       'on %d hand cases' % len(cases4))
+
+# ---- M5: the innermost region decides ---------------------------------------
+cases5 = [
+    # a module's variable inside data space declared as one memory region of module 0
+    ('([ @$2000..$20ff:memory ]) ([ module ]) ([ @$2010:var ]) :ww ([ -- ]) %s ; ([ end-module ])' % ST(0x2010), None),
+    ('([ @$2000..$20ff:memory ]) ([ module ]) ([ @$2010:var ]) :ww ([ -- ]) %s ; ([ end-module ])' % ST(0x2014), (8, 0, 40)),
+    ('([ @$2000..$20ff:memory ]) ([ module ]) ([ @$2010:var ]) ([ end-module ]) :ww ([ -- ]) %s ;' % LD(0x2010), (8, 0, 41)),
+    ('([ @$2000..$20ff:memory ]) ([ module ]) ([ @$2010:var ]) ([ end-module ]) :ww ([ -- ]) %s ;' % LD(0x2014), None),
+    # overlap without nesting: refused
+    ('([ @$2000..$2007:buffer @$2004..$200b:buffer ]) :ww ([ -- ]) %s ;' % LD(0x2004), (8, 0, 39)),
+    ('([ @$2000..$2007:buffer @$2004..$200b:buffer ]) :ww ([ -- ]) %s ;' % LD(0x2000), None),
+    # writes names the innermost region
+    ('([ @$2000..$20ff:memory @$2010:var ]) :ww ([ -- | writes $2010 ]) %s ;' % ST(0x2010), None),
+    ('([ @$2000..$20ff:memory @$2010:var ]) :ww ([ -- | writes $2010 ]) %s ;' % ST(0x2020), (8, 0, 44)),
+]
+for c, want in cases5:
+    got = judged(c)
+    assert (got[:3] if got else None) == want, (c, got, want)
+print('mem: M5 nested regions, the innermost deciding, agree with the oracles on %d hand cases' % len(cases5))

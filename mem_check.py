@@ -145,11 +145,26 @@ def place(L, m, lo, hi, size, write, pm=None):
     held = [r for r in live if r[0] <= lo and last <= (r[1] - 1) & M32]
     if not held:
         return 39 if any(not (last < r[0] or lo > (r[1] - 1) & M32) for r in live) else 38
+    i = inner(L, lo, last)
+    if i is None: return 39                    # held by regions that overlap without nesting
+    r = L.regions[i]                           # the innermost decides (M5, 2026-12-25)
     anc, exp = pm or perms(L, m)
-    for r in held:
-        if write and r[3] != m: return 40
-        if not write and r[3] not in anc and not (r[5] and r[3] in exp): return 41
+    if write and r[3] != m: return 40
+    if not write and r[3] not in anc and not (r[5] and r[3] in exp): return 41
     return None
+
+
+def inner(L, lo, last):
+    """The innermost live region holding lo..last, by its place in the table:
+    the smallest (the first of equal ones), if every other region holding it
+    holds it too; None if there is none, or regions overlap without nesting."""
+    held = [i for i, r in enumerate(L.regions) if r[2] and r[0] <= lo and last <= (r[1] - 1) & M32]
+    if not held: return None
+    span = lambda i: ((L.regions[i][1] - 1) & M32) - L.regions[i][0]
+    s = min(held, key=span)
+    st, sl = L.regions[s][0], (L.regions[s][1] - 1) & M32
+    if any(L.regions[i][0] > st or (L.regions[i][1] - 1) & M32 < sl for i in held): return None
+    return s
 
 
 def rules(L, t):
@@ -163,8 +178,9 @@ def rules(L, t):
 
 
 def held(L, lo, last):
-    """The live regions holding every byte lo..last, by their place in the table."""
-    return [i for i, r in enumerate(L.regions) if r[2] and r[0] <= lo and last <= (r[1] - 1) & M32]
+    """The region an access adds to a footprint: the innermost holding lo..last (M5)."""
+    i = inner(L, lo, last)
+    return [] if i is None else [i]
 
 
 def touching(L, lo, hi):
@@ -190,7 +206,7 @@ def fp_check(L, writes, pure, fp):
 def index_count(L, a):
     """M4: the cells of the first live region holding address a, for an
     index rule; 0 when none holds it."""
-    for r in L.regions:
-        if r[2] and r[0] <= a <= (r[1] - 1) & M32:
-            return ((r[1] or 1 << 32) - r[0]) // 4
-    return 0
+    i = inner(L, a, a)
+    if i is None: return 0
+    r = L.regions[i]
+    return ((r[1] or 1 << 32) - r[0]) // 4

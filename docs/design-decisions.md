@@ -1242,3 +1242,18 @@ These were given in the Memory safety discussion before the decision audit and w
 
 - **As planned and decided (entry above).** The run: `ac-chk` after placement (48, 49, with `rel?` for P + c by node identity), `d-exact?`/`d-st` for `lit D !` (dv set to the stored node), `reg-ix` and mem.fs's `ms-count` for index rules (50), `d-meet` factored out of `d-rule`. effects.fs and stack_check: a `lit D !` adds D to the arenas the word enters. range_check: `arena_cells` in the pass, `pointer_range`, `store(... lit, frames, desc)`, index rules resolved in the Checker from the layout (any value without one). The program-wide stage now gathers Memory safety's tables first, then the run's rules and starts, in both checkers. Stage 8 is codes 38–49.
 - **Tests:** test_mem.py has 17 M4 hand cases and ForthRight's `index name`; test_arena's descriptor-store case follows the decision (lit D ! allowed; not literal, switched in, or breaking the rule refused); gen_programs' arena programs declare their cells and store descriptors and touch cells; crosscheck_decl fuzzes `index`, `writes` and `pure`. The checker's own words pass Laws 1–4 (2105); exact_audit's run set, 2126 words.
+
+## 2026-12-25: Memory safety M5 planned: the trusted code
+
+Measured first: with Memory safety on, 291 of the checker's 1021 words are refused: about 250 for addresses passed as values (records, reader context blocks, dictionary nodes, table bases held in variables), 12 for writes to another module's variables, and the dictionary's memory is allotted between regions.
+- **Decided (user): an address-in-region rule.** `r:in R` on a stack item, or `in R` as a memory rule, means a cell-aligned address inside region R; `in R/16` the address of a 16-byte record in R, so `r 12 + @` places. ForthRight resolves R's name, as for `writes` and `index`. The code mostly stays as it is.
+- **Decided (user): setter words in the owner.** §19.1 stands: a module exports words that write its variables, and other modules call them.
+- **Decided (user): the innermost region decides.** When regions nest, an access is placed in the smallest region holding it; that region's owner, permissions, footprint bit and rules decide. Regions that overlap without nesting: an access held by both is refused (39). This revises M2's "every region holding it must allow it".
+- **Decided (user): the harness tables are declared and stay in place,** revising 2026-12-24's "move the checker's work areas into its own buffers": the driver declares each table with `a n memory`, and the variables holding their addresses get `in R` rules. Data space doesn't grow.
+
+## 2026-12-25: M5 (a) built: the innermost region decides
+
+- Both checkers pick, for an access, the smallest live region holding all its bytes (the first of equal ones). Every other region holding the bytes must hold that one; otherwise 39.
+- That region alone decides write (40) and read (41) permission and is the one added to the footprint. `writes $a` names it, and index rules count its cells.
+- An Sx adds the descriptor's innermost region plus every region touching the pointer range, as before.
+- No deviation from the approved decision.

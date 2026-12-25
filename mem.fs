@@ -6,7 +6,7 @@
   newest loaded module's regions, and those of the modules inside it: their
   kind becomes 0.
   M2, 2026-12-25: each access must lie inside one region its word's module
-  may use, ms-place; each memory rule inside one region, ms-rules. A module
+  may use, ms-place [since M5, the innermost region holding it decides]; each memory rule inside one region, ms-rules. A module
   writes only its own regions, and reads its own, those of the modules
   around it, and the exported regions of what any of those imports, and of
   what an imported module reexports, in turn.
@@ -133,26 +133,33 @@ IMPORT logs
 : touch?   ([ i -- f ]) dup 0 reg@ @ p-last @ swap u< 0 = swap r-last p-lo @ u< 0 = and ;
 : allow?   ([ i -- f ]) p-w @ IF 12 reg@ @ pm-m @ = ELSE dup 12 reg@ @ anc has? swap
    dup 20 reg@ @ swap 12 reg@ @ exps has? and or THEN ;
-: deny     ([ -- ]) pcode @ 0 = IF p-w @ IF 40 ELSE 41 THEN pcode ! THEN ;
+( the innermost live region holding p-lo..p-last [M5, 2026-12-25]: the
+  smallest, the first of equal ones, if every region holding the bytes
+  holds it too; -1 if none holds them, or regions overlap without nesting )
+0 VARIABLE in-i   0 VARIABLE in-sz   0 VARIABLE nest-bad
+: r-span   ([ i -- n ]) dup r-last swap 0 reg@ @ - ;
+: in-cand  ([ i -- ]) dup 8 reg@ @ IF dup held? IF in-i @ -1 = over r-span in-sz @ u< or IF dup in-i ! dup r-span in-sz ! THEN
+   THEN THEN drop ;
+: nest1    ([ i -- ]) dup 8 reg@ @ IF dup held? IF dup 0 reg@ @ in-i @ 0 reg@ @ swap u< over r-last in-i @ r-last u< or
+   IF 1 nest-bad ! THEN THEN THEN drop ;
+: inner    ([ -- i ]) -1 in-i ! 0 in-sz !  ms-nregs @ dup FOR dup r@ - in-cand NEXT drop
+   in-i @ -1 = IF -1 ELSE 0 nest-bad !  ms-nregs @ dup FOR dup r@ - nest1 NEXT drop  nest-bad @ IF -1 ELSE in-i @ THEN THEN ;
+: tch1     ([ i -- ]) dup 8 reg@ @ IF dup touch? IF 1 ntouch +! THEN THEN drop ;
 ( ---- M3: the footprint ---- )
 0 32 BUFFER: fpr   0 32 BUFFER: fpw   0 VARIABLE fpx   0 VARIABLE ms-rec export
 : ms-fp0   ([ -- ]) fpr clear32  fpw clear32  0 fpx ! ; export
 : fp-add   ([ i -- ]) p-w @ IF fpw ELSE fpr THEN set! ;
 : ms-fx    ([ -- ]) ms-rec @ IF 1 fpx ! THEN ; export
-: pl-held  ([ i -- ]) 1 nheld +!  ms-rec @ IF dup fp-add THEN  allow? 0 = IF deny THEN ;
-: pl1      ([ i -- ]) dup 8 reg@ @ IF dup touch? IF 1 ntouch +! THEN dup held? IF pl-held ELSE drop THEN
-   ELSE drop THEN ;
 ( an access of size bytes at an address in lo..hi, w 1 for a store, by a
   word of module pm-m [ms-for]: 0, or the code that refuses it )
+: pl-in    ([ i -- code ]) ms-rec @ IF dup fp-add THEN  allow? IF 0 ELSE p-w @ IF 40 ELSE 41 THEN THEN ;
+: pl-none  ([ -- code ]) 0 ntouch !  ms-nregs @ dup FOR dup r@ - tch1 NEXT drop  ntouch @ IF 39 ELSE 38 THEN ;
 : ms-place ([ lo hi size w -- code ]) p-w !  1 - over + dup p-last !  swap u< IF drop 38 ELSE p-lo !
-   0 nheld ! 0 ntouch ! 0 pcode !  ms-nregs @ dup FOR dup r@ - pl1 NEXT drop
-   nheld @ IF pcode @ ELSE ntouch @ IF 39 ELSE 38 THEN THEN THEN ; export
+   inner dup -1 = IF drop pl-none ELSE pl-in THEN THEN ; export
 
 ( ---- M4: the cells of the first live region holding address a, for an
   index rule; 0 when none holds it ---- )
-: cnt1     ([ i -- ]) ri @ -1 = IF dup 8 reg@ @ IF dup held? IF dup ri ! THEN THEN THEN drop ;
-: ms-count ([ a -- n ]) dup p-lo ! p-last !  -1 ri !  ms-nregs @ dup FOR dup r@ - cnt1 NEXT drop
-   ri @ -1 = IF 0 ELSE ri @ 4 reg@ @ ri @ 0 reg@ @ - 2 rshift THEN ; export
+: ms-count ([ a -- n ]) dup p-lo ! p-last !  inner dup -1 = IF drop 0 ELSE dup 4 reg@ @ swap 0 reg@ @ - 2 rshift THEN ; export
 ( ---- M2: every memory rule, in a record or program-wide, inside one region ---- )
 : rl-one   ([ i -- ]) dup 8 reg@ @ IF held? IF 1 nheld +! THEN ELSE drop THEN ;
 : rl-held? ([ st last -- f ]) p-last ! p-lo ! 0 nheld !  ms-nregs @ dup FOR dup r@ - rl-one NEXT drop nheld @ ;
@@ -165,9 +172,9 @@ IMPORT logs
   regions holding D and those the pointer's range touches )
 0 VARIABLE t-lo   0 VARIABLE t-hi
 : tch2?    ([ i -- f ]) dup 0 reg@ @ t-hi @ swap u< 0 = swap r-last t-lo @ u< 0 = and ;
-: sx1      ([ i -- ]) dup 8 reg@ @ IF dup held? over tch2? or IF dup fpw set! THEN THEN drop ;
+: sx1      ([ i -- ]) dup 8 reg@ @ IF dup tch2? IF dup fpw set! THEN THEN drop ;
 : ms-sx    ([ D lo hi -- ]) ms-rec @ IF t-hi ! t-lo ! dup p-lo ! 3 + p-last !  1 fpx !
-   ms-nregs @ dup FOR dup r@ - sx1 NEXT drop ELSE drop drop drop THEN ; export
+   inner dup -1 = IF drop ELSE fpw set! THEN  ms-nregs @ dup FOR dup r@ - sx1 NEXT drop ELSE drop drop drop THEN ; export
 ( a callee's footprint, from its summary: 17 cells, reads, writes, fpx )
 0 VARIABLE os   0 VARIABLE od
 : or1      ([ j -- ]) 4 * >r r@ os @ + -4 and @ r@ od @ + -4 and @ or r> od @ + -4 and ! ;
@@ -178,9 +185,8 @@ IMPORT logs
 ( the footprint against word k's tags: 0, or 46, 44 or 45 in that order )
 0 32 BUFFER: alw   0 VARIABLE wr-has   0 VARIABLE ck
 : ck!      ([ c -- ]) ck @ IF drop ELSE ck ! THEN ;
-: al1      ([ i -- ]) dup 8 reg@ @ IF dup held? IF dup alw set! 1 nheld +! THEN THEN drop ;
-: wr-tag   ([ t:cell -- ]) dup @ 20 = IF 1 wr-has !  4 + @ dup p-lo ! p-last !  0 nheld !
-   ms-nregs @ dup FOR dup r@ - al1 NEXT drop  nheld @ 0 = IF 46 ck! THEN ELSE drop THEN ;
+: wr-tag   ([ t:cell -- ]) dup @ 20 = IF 1 wr-has !  4 + @ dup p-lo ! p-last !
+   inner dup -1 = IF drop 46 ck! ELSE alw set! THEN ELSE drop THEN ;
 : outside? ([ -- f ]) 0 8 FOR fpw r@ 1 - 4 * + -4 and @ alw r@ 1 - 4 * + -4 and @ invert and or NEXT 0 = 0 = ;
 : any?     ([ -- f ]) fpx @ 8 FOR fpr r@ 1 - 4 * + -4 and @ or fpw r@ 1 - 4 * + -4 and @ or NEXT 0 = 0 = ;
 : ms-check ([ k -- code ]) 0 ck ! 0 wr-has !  alw clear32
