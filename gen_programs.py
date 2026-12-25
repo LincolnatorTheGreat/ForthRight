@@ -76,7 +76,7 @@ def program_src(r):
 
 # ---- arenas: two arenas, with descriptor cells at 0x3000 and 0x3004, and
 # programs that switch them in and out under guards on the pointers --------
-ARENA_HDR = ('([ @$3000..$3007:var ])  '
+ARENA_HDR = ('([ @$3000..$3007:var @$2000..$203f:arena @$2100..$213f:arena ])  '
              '$00002040 $00003000 ! ([ range xp $2000..$2040 cell ]) ([ @$3000:xp @$3000:=$2040 ])  '
              '$00002140 $00003004 ! ([ range yp $2100..$2140 cell ]) ([ @$3004:yp @$3004:=$2140 ])  ')
 
@@ -99,7 +99,13 @@ def arena_body(r, d=None, depth=0):
         elif c == 4: out.append(lit(r.randrange(4)) + ' _')
         elif c == 5: out.append('t3')
         elif c == 6: out.append(r.choice([d, other]) + ' @ _')
-        elif c == 7 and depth == 0: out.append(arena_body(r, other, 1))
+        elif c == 7 and depth == 0 and r.randrange(2): out.append(arena_body(r, other, 1))
+        elif c == 7:                  # M4: a descriptor store, or a load or store of an arena cell
+            base = 0x2000 if d == '$00003000' or d == lit(0x3000) else 0x2100
+            out.append(r.choice(['%s %s !' % (lit(base + 4 * r.randrange(17)), d),
+                                 '%s @ _' % lit(base + 4 * r.randrange(16)),
+                                 '%s %s !' % (lit(7), lit(base + 4 * r.randrange(16))),
+                                 '%s @ %s + @ _' % (d, lit(4 * r.randrange(3)))]))
         else: out.append(lit(r.randrange(4)) + ' ' + d + ' Sx _ ' + d + ' Sx')
     if r.randrange(8): out.append(d + ' Sx')
     return ' '.join(out)

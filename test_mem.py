@@ -138,3 +138,48 @@ src_ = '([ @$3ffc..$4003:buffer @$3ffc..$4003:0..9 @$3ffc..$4003:=1 ]) :ww ([ --
 h_ = run(src_); RH.boot(h_); r_ = RH.model(h_); RH.judge(src_, h_, r_)
 assert r_.refusal()[:3] == (2, 0, 47), r_.refusal()        # the cell in the window holds 1; the next is past it
 print('mem: at most 8 arena descriptor cells (12); a start past the image window is error 47')
+
+# ---- M4: arenas -------------------------------------------------------------
+AH = ('([ @$3000..$3007:var @$2000..$203f:arena ]) $00002040 $00003000 ! ([ range xp $2000..$2040 cell ]) '
+      '([ @$3000:xp @$3000:=$2040 ])  $00002140 $00003004 ! ([ @$3004:0..$ffffffff @$3004:=$2140 ])  '
+      ':gp ([ x -- | part ]) { $00003000 Sx } $00003000 Sx ;  :gd ([ x -- | part ]) _ ;  '
+      ':pg ([ x -- ]) $00003000 @ $00002008 < Ugp Jgd ;  ')
+cases4 = [
+    # descriptor stores: lit D ! while the arena is out, meeting its rule; the path then knows the pointer
+    (':rl ([ -- ]) $00002040 $00003000 ! ;', None),
+    (':rl ([ -- ]) $00002044 $00003000 ! ;', (7, 3, 18)),
+    (':rl ([ -- ]) $00003000 Sx $00002040 $00003000 ! $00003000 Sx ;', (7, 3, 32)),
+    (':rl ([ -- ]) $00002040 $00003000 $00000000 + ! ;', (7, 3, 32)),          # not the literal form
+    (':rl ([ x -- ]) $00002008 $00003000 ! { $00003000 Sx } $00003000 Sx ;', None),
+    # a callee's descriptor store: the caller forgets the pointer
+    (':st ([ -- ]) $00002004 $00003000 ! ;  :rl ([ x y -- ]) $00002040 $00003000 ! st { { $00003000 Sx } } $00003000 Sx ;',
+     (7, 4, 29)),
+    # an arena's cells: no access while it is in; a load while out needs a live item
+    (':rd ([ -- ]) $00003000 Sx $00002000 @ _ $00003000 Sx ;', (8, 3, 48)),
+    (':rd ([ -- x ]) $00002000 @ ;', (8, 3, 49)),
+    (':rd ([ -- x ]) $00002038 $00003000 ! $00002038 @ ;', None),
+    (':rd ([ -- x ]) $00002038 $00003000 ! $00002034 @ ;', (8, 3, 49)),
+    (':rd ([ -- ]) $00000005 $00002000 ! ;', None),                              # a free cell, stored
+    # P + c: live by the pointer's identity
+    (':ok ([ p -- x | part ]) _ $00000000 ;  :rd ([ -- x ]) $00003000 @ " $00002038 < Uok $00000004 + @ ;', None),
+    (':ld ([ a -- x | part ]) @ ;  :rd ([ -- x ]) $00003000 @ $00000004 - " $00002000 < Uld _ $00000000 ;', (8, 4, 49)),
+    # index-typed cells
+    ('([ @$2100..$210f:buffer @$2110:var @$2110:index $2100 @$2110:=0 ]) :ix ([ -- ]) $00000003 $00002110 ! ;', None),
+    ('([ @$2100..$210f:buffer @$2110:var @$2110:index $2100 @$2110:=0 ]) :ix ([ -- ]) $00000004 $00002110 ! ;', (7, 3, 18)),
+    ('([ @$2100..$210f:buffer @$2110:var @$2110:index $2100 @$2110:=0 ]) :ix ([ -- x ]) $00002110 @ ;', None),
+    ('([ @$2110:var @$2110:index $5000 @$2110:=0 ]) :ix ([ -- ]) ;', (2, 0, 50)),
+]
+for c, want in cases4:
+    got = judged(AH + c)
+    assert (got[:3] if got else None) == want, (c, got, want)
+# the loaded index is 0..3: its summary says so
+h4 = run(AH + '([ @$2100..$210f:buffer @$2110:var @$2110:index $2100 @$2110:=0 ]) :ix ([ -- x ]) $00002110 @ ;')
+r4 = RH.model(h4); RH.boot(h4)
+assert r4.summary(3)[0][0][:2] == (0, 3), r4.summary(3)
+# ForthRight writes index name as the address the constant gives
+h = forth_on(B, '0 32 BUFFER: nodes ([ index nodes ])')
+Tb = DT.Table(log_cells(h))
+ix = [tg for r in Tb.pw for tg in r[3] if tg[0] == 21]
+assert ix and ix[-1][3] == ix[-1][1], ix
+print('mem: M4 descriptor stores, arena cells (48, 49), P + c, and index cells (50) agree with the oracles '
+      'on %d hand cases' % len(cases4))

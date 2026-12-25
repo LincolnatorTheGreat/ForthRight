@@ -525,7 +525,15 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 : unread   ([ -- ]) 1 $70040 ! ;
 : close?   ([ -- f ]) tok 2 = swap dup c@ 93 = swap 1 + c@ 41 = and and ;
 : decl?    ([ -- f ]) tok 2 = swap dup c@ 40 = swap 1 + c@ 91 = and and ;
-: rule-list  ([ a n -- | may-end ]) BEGIN word eof? 0 = WHILE close? 0 = WHILE over over tok holds AGAIN
+( index name among the rules [Memory safety M4]: the cells hold indexes
+  into the region of the constant named, written @$first..$last:index $a )
+: idx?     ([ -- f ]) tok 5 = IF dup c@ 105 = over 1 + c@ 110 = and over 2 + c@ 100 = and
+   over 3 + c@ 101 = and swap 4 + c@ 120 = and ELSE drop 0 THEN ;
+: idx-addr ([ en -- a ]) dup flags 64 and IF 4 + @ execute ELSE drop 0 error THEN ;
+: idx-rule ([ a n -- ]) word find dup IF idx-addr ELSE error THEN
+   >r inv-start 105 n-c 110 n-c 100 n-c 101 n-c 120 n-c 32 n-c r> n-hex inv-end ;
+: rl-one   ([ a n -- ]) idx? IF idx-rule ELSE tok holds THEN ;
+: rule-list  ([ a n -- | may-end ]) BEGIN word eof? 0 = WHILE close? 0 = WHILE over over rl-one AGAIN
    drop drop  eof? IF eof-err THEN ;
 : rules    ([ a n -- | may-end ]) word eof? IF drop drop ELSE decl? IF rule-list ELSE drop drop unread THEN THEN ;
 ( ---- regions, Memory safety M1 [memory-safety-design.md §2] ----

@@ -467,7 +467,7 @@ def rng(st, en):
 
 # ---- the checker ------------------------------------------------------------
 class Checker:
-    def __init__(self, prog, effects, term, tab, peaks=None, arenas=None):
+    def __init__(self, prog, effects, term, tab, peaks=None, arenas=None, mem=None):
         """`tab`: the declaration table (decl_table.Decls) of the whole program.
         `peaks`: Max stack depth's peaks, needed only for calls made while an
         arena is switched in. `arenas`: each word's ArenaUse, from Stack effects."""
@@ -516,6 +516,15 @@ class Checker:
         # can be billions of cells long (issue #8), so every check below works on
         # whole spans. A span from a covers a, a+4, ... below its end.
         starts = []                        # (from, end, starting value, declared in)
+        from decl_table import INDEX
+        icount = {}                        # @first..last:index R: R's region's cells (M4), with a layout
+        for where, r in tab.records():
+            for tag in r[3]:
+                if tag[0] == INDEX and mem is not None:
+                    import mem_check
+                    n = mem_check.index_count(mem, tag[3])
+                    if not n: raise RangeLawError('%s: index names an address in no region (%#x)' % (where, tag[3]))
+                    icount[tag[3]] = n
         for where, r in tab.records():     # memory rules and starting values, program-wide
             for key, a, b, x, y, z in r[3]:
                 if key == MEM_START:
@@ -528,6 +537,9 @@ class Checker:
                     starts.append((st, en, x, where))
                 elif key == MEM_RULE:
                     self.regions.append((a, b or 1 << 32, arc_rule((x, y, z)), where))
+                elif key == INDEX:                 # an index into R's region; any value with no layout
+                    hi = icount[x] - 1 if x in icount else M32
+                    self.regions.append((a, b or 1 << 32, arc_rule((0, hi, 0)), where))
         # a rule needs a stated starting value, and the value must keep the rule
         for st, en, inv, where in self.regions:
             cover = sorted(s for s in starts if (s[0] - st) % 4 == 0 and s[0] < en and s[1] > st)
@@ -612,6 +624,18 @@ class Checker:
             self.obl_by.setdefault(self.cur[-1], set()).update(obls)
         return res
 
+    desc_order = ()                                # descriptor cells, in the log's order (M4)
+
+    def pointer_range(self, D):
+        """The rule on descriptor cell D as one range of cell-aligned
+        addresses, (lo, hi), or None: desc_rule without its refusals."""
+        regs = [inv for st, en, inv, _ in self.regions if st <= D and D + 4 <= en]
+        if not regs: return None
+        rule = ANY
+        for r in regs: rule = rule & r
+        if len(rule.parts) != 1 or rule.tz < 2: return None
+        return rule.parts[0]
+
     def desc_rule(self, D, fail):
         """An arena's pointer rule: the memory rule on its descriptor cell D."""
         self._mark()
@@ -635,14 +659,19 @@ class Checker:
             if st <= a.lo and a.hi + 4 <= en: rule = rule & inv
         return rule.entry()
 
-    def store(self, a, n, size, fail, name):
+    def store(self, a, n, size, fail, name, lit=False, frames=(), desc=None):
         """A store must keep every memory invariant it could touch. With
         Memory safety (self.mem, M2), one that only might touch a rule's cells
         or a descriptor cell is refused, not left as an obligation."""
         first, last = a.lo, a.hi + size            # bytes that might be written
         self._mark()
-        for D in self.descs:                       # only Sx writes a descriptor cell
+        for D in self.descs:                       # only Sx, and lit D !, write a descriptor cell
             if last <= D or first >= D + 4: continue
+            if lit and size == 4 and a.const() and a.lo == D and desc is not None:   # M4
+                if any(f['D'] == D for f in frames):
+                    fail('the arena at %#x is switched in: only Sx may write its descriptor cell now' % D)
+                desc[D] = n                        # the path knows the pointer as the value stored
+                continue
             if a.const() or self.mem is not None: fail('stores into %#x, the descriptor cell of an arena: only Sx may '
                                'write it' % D)
             ob = ('%s: store to %r must not hit %#x, an arena\'s descriptor cell (needs Law 5, memory)'
@@ -687,7 +716,31 @@ class Checker:
         name = ' -> '.join(path)
         def fail(msg): raise RangeLawError('%s: %s' % (name, msg))
         fp = [set(), set(), 0]                         # Memory safety M3: reads, writes, impure
-        def place(a, size, write): self.place(key, a, size, write, fail, fp)
+        def place(a, size, write):
+            self.place(key, a, size, write, fail, fp)
+            if self.mem is not None: arena_cells(a, size, write)
+
+        def arena_cells(a, size, write):
+            """M4: an access to an arena's cells, the addresses its pointer's
+            rule allows below its empty end: none while it is switched in (48);
+            a load while it is out needs a live item, at or above the pointer,
+            known from the ranges or because the address is P + c, c >= 0, P
+            the very value the path holds as the pointer (49)."""
+            last = a.hi + size - 1
+            for D in self.desc_order:
+                r = self.pointer_range(D)
+                if r is None or not (r[0] <= last and a.lo <= r[1] - 1): continue
+                if any(f['D'] == D for f in frames):
+                    fail('%s at %r: the arena at %#x is switched in: its cells are the live stack'
+                         % ('store' if write else 'load', a, D))
+                if not write:
+                    P = desc_value(D, desc)
+                    rel = a.id == P.id or (a.src is not None and a.src[0] == 'add' and a.src[1].id == P.id
+                                           and a.src[2] < 0x80000000)
+                    if not (P.hi <= a.lo or rel):
+                        fail('load at %r may read a stale item of the arena at %#x: its pointer may be %#x..%#x'
+                             % (a, D, P.lo, P.hi))
+                return
         con, effects = self.con[key], self.effects
         st, rs = list(st), []
         exits, back = [], []                   # exits: (stack, A or None if unknown)
@@ -777,8 +830,10 @@ class Checker:
             return s2[:len(st)], r2, A2, dict(zip(dk, s2[len(st):])), dead
 
         from mem_check import IMPURE
+        last_op = None
         for op in self.words[key]['ops']:
             k = op[0]
+            prev_op, last_op = last_op, op
             if k in IMPURE: fp[2] = 1                # M3: what a pure word may not do
             if frames:                             # how deep the arena went with the last op
                 f = frames[-1]; f['rmax'] = max(f['rmax'], len(st) - f['below'])
@@ -857,7 +912,9 @@ class Checker:
                 st.append(self.fetched(a))
             elif k == 'store':
                 a = pop(); n = pop(); need(a, a.tz >= 2, '! address must be a multiple of 4')
-                place(a, 4, True); self.store(a, n, 4, fail, name)
+                place(a, 4, True)
+                self.store(a, n, 4, fail, name, lit=prev_op is not None and prev_op[0] == 'lit'
+                           and (prev_op[1] & 0xFFFFFFFF) == a.lo and a.const(), frames=frames, desc=desc)
             elif k == 'cfetch': a = pop(); place(a, 1, False); st.append(V(0, 255))
             elif k == 'wfetch':
                 a = pop(); need(a, a.tz >= 1, '16-bit fetch address must be even')

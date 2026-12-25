@@ -1230,3 +1230,15 @@ These were given in the Memory safety discussion before the decision audit and w
 - **Docs:** README (the native emitter, Memory safety's status, mem.fs and nodes.fs), KNOWN_GAPS, the test docstrings naming the retired HAL Law 1 checker, run.fs's frame size. test_rv says plainly when llvm-mc isn't installed.
 - **CI:** docs/ci-tests.yml (to be copied to .github/workflows/ by the user: this session's GitHub access may not add workflows) runs the quick suite on every push and pull request, and the full suite nightly and by hand, with llvm installed.
 - **Left for M5, as decided:** ForthRight's hand-placed addresses, the harness's fixed copy areas, and the Python DRIVER string.
+
+## 2026-12-25: Memory safety M4 planned: arenas
+
+- **Approved (user), the M4 plan:** an arena's cells while it is switched in: no access by address (48); a load from them while it is out needs a live item, at or above the pointer, known from the ranges or because the address is `P + c` (c ≥ 0) for the very value the path holds as the pointer (49); the arena of a cells range is the one whose pointer rule's range it touches.
+- **Decided (user): stores to an arena's free cells are allowed** while it is switched out; only loads need a live item.
+- **Decided (user): index-typed cells are written `@first..last:index R`**, R an address in a region (ForthRight resolves a name, as for writes): each cell holds an index i with R's start + 4i inside R; stores must meet it, loads get 0..count−1.
+- **Decided (user): a descriptor store is written `lit D !`,** the cell as a literal just before `!`, as Sx requires; it counts as entering that arena in Stack effects, so re-entry (11), callers forgetting the pointer, and parts handing the new value back all apply. While the arena is switched in, it is refused (32), and any other store that might reach a descriptor stays refused (32). This is how the 2026-12-19 "store while inactive" is built.
+
+## 2026-12-25: Memory safety M4 built: arenas
+
+- **As planned and decided (entry above).** The run: `ac-chk` after placement (48, 49, with `rel?` for P + c by node identity), `d-exact?`/`d-st` for `lit D !` (dv set to the stored node), `reg-ix` and mem.fs's `ms-count` for index rules (50), `d-meet` factored out of `d-rule`. effects.fs and stack_check: a `lit D !` adds D to the arenas the word enters. range_check: `arena_cells` in the pass, `pointer_range`, `store(... lit, frames, desc)`, index rules resolved in the Checker from the layout (any value without one). The program-wide stage now gathers Memory safety's tables first, then the run's rules and starts, in both checkers. Stage 8 is codes 38–49.
+- **Tests:** test_mem.py has 17 M4 hand cases and ForthRight's `index name`; test_arena's descriptor-store case follows the decision (lit D ! allowed; not literal, switched in, or breaking the rule refused); gen_programs' arena programs declare their cells and store descriptors and touch cells; crosscheck_decl fuzzes `index`, `writes` and `pure`. The checker's own words pass Laws 1–4 (2105); exact_audit's run set, 2126 words.

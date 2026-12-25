@@ -77,7 +77,8 @@ def tag(r):
     if k < .2: return r.choice(['rec', 'dec']) + ' ' + pick(r, ['3', '#13', '$d'], ['x', '-1'])
     if k < .25: return 'dec ' + pick(r, ['a', 'n', 'p', 'x', 'cell', '1', 's32', fml(r)], ['zz', '[n'])
     if k < .3: return 'where ' + pick(r, [fml(r)], ['n', ''])
-    if k < .35: return r.choice(['import', 'reexport']) + ' ' + pick(r, ['3', '$1'], ['x', '-1'])
+    if k < .3: return r.choice(['import', 'reexport', 'writes']) + ' ' + pick(r, ['3', '$1'], ['x', '-1'])
+    if k < .35: return pick(r, ['@$2000:index $3000', 'pure'], ['@$2000:index', '@$2000:index x'])
     if k < .5: return r.choice(['forever', 'a:keep', 'part', 'may-end'])
     if k < .6: return 'A:' + pick(r, ['cell', rule(r), 'u8'], ['', 'zz'])
     if k < .9: return mem(r)
@@ -141,6 +142,7 @@ if __name__ == '__main__':
     # a formula is only marked by the table; formula.fs reads it (test_formula.py)
     for src in (':aa ([ n -- | dec [ n 1 - ] ]) ;', ':aa ([ n -- f:[ m ] ]) ;', '([ module ]) ([ export ]) ([ end-module ]) ([ unload ])',
                 '([ @$2000..$203f:buffer ]) ([ @$3000:var ]) ([ import 2 ]) ([ reexport $1 ])',
+                '([ @$2000..$203f:index $3000 ]) :aa ([ -- | pure writes $2000 writes $3000 ]) ;',
                 ':aa ([ x:s32:..100 c:char -- f:flag ]) ;', ':aa ([ s32 n:u32:1.. -- p:addr:cell ]) ;'):
         assert compare(run(src), src) == 'ok', src
     for code, src in EACH.items():

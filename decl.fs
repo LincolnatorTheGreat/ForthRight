@@ -149,6 +149,9 @@ tag-words 4 + @ CONSTANT tag-root
   the kind's number. A RANGE may not take one of these names, error 29 )
 MODULE region-kinds
 ROW: var 1 ,   ROW: buffer 2 ,   ROW: arena 3 ,   ROW: ring 4 ,   ROW: memory 5 ,
+( and index, M4: @first..last:index R, each cell an index into the region
+  holding address R; R follows as the next token. Key 21: start, end, R )
+ROW: index 6 ,
 END-MODULE
 region-kinds 4 + @ CONSTANT kind-root
 : kind-find ([ a n -- en ]) kind-root rd-look ;
@@ -217,8 +220,9 @@ tag-names 4 + @ CONSTANT tagn-root
 : nm-find   ([ a n -- k f ]) nm-tn ! nm-ta ! -1 nhit !  n-names FOR n-names r@ - nm-step NEXT
    nhit @ dup -1 = 0 = ;
 : dec-name  ([ a n -- ]) over over nm-find IF nip nip nin @ swap - r, ELSE drop 8 unsigned-as r, THEN ;
-: tag-num   ([ a n -- ]) pkey @ 2 = IF dec-name ELSE pkey @ 10 = IF drop drop 24 fail 0 r, ELSE 8 unsigned-as r, THEN THEN
-   4 zeros, 0 pend ! ;
+: tag-num   ([ a n -- ]) pkey @ 21 = IF 8 unsigned-as r, 2 zeros, ELSE
+   pkey @ 2 = IF dec-name ELSE pkey @ 10 = IF drop drop 24 fail 0 r, ELSE 8 unsigned-as r, THEN THEN
+   4 zeros, THEN 0 pend ! ;
 
 ( ---- formulas: [ ... ] is read later, by formula.fs [module formula], into
   the run's nodes. Here only where it is: the first byte after its [ , the
@@ -254,7 +258,8 @@ tag-names 4 + @ CONSTANT tagn-root
    dup ma @ u< IF 12 fail THEN  4 + -4 and mend ! ;
 : m-start   ([ -- ]) 7 r, ma @ r, mend @ r, sa @ 1 + sn @ 1 - read-number 2 = IF 0 swap - THEN r, 0 r, 0 r, ;
 : m-rule    ([ -- ]) 6 r, ma @ r, mend @ r, sa @ sn @ rule-t read-rule rule-t rule, ;
-: m-region  ([ en -- ]) 16 r, ma @ r, mend @ r, >row @ r, 0 r, 0 r, ;
+: m-index   ([ -- ]) 21 r, ma @ r, mend @ r,  21 pkey !  1 pend ! ;
+: m-region  ([ en -- ]) >row @ dup 6 = IF drop m-index ELSE 16 r, ma @ r, mend @ r, r, 0 r, 0 r, THEN ;
 : m-ruled   ([ -- ]) sa @ sn @ kind-find dup IF m-region ELSE drop m-rule THEN ;
 : m-body    ([ -- ]) m-where m-bad? IF 10 fail ELSE m-head sa @ c@ 61 = IF m-start ELSE m-ruled THEN
    1 ntg +! THEN ;

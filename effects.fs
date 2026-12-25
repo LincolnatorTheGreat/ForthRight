@@ -110,8 +110,11 @@ IMPORT nodes
 : x-top?   ([ D -- f ]) nsw @ IF nsw @ 1 - 0 sw@ @ = ELSE drop 0 THEN ;
 : sx       ([ -- ]) pk @ 4 = 0 = IF 10 fail 1 done ! ELSE 1 0 apply  pv @ dup mask-of ent @ or ent !
    dup x-top? IF drop x-back ELSE dup sw-has IF drop 11 fail 1 done ! ELSE x-in THEN THEN THEN ;
+( lit D ! stores an arena's descriptor cell: it counts as entering that
+  arena [Memory safety M4, 2026-12-25] )
+: st-desc  ([ -- ]) pk @ 4 = IF pv @ mask-of ent @ or ent ! THEN ;
 : op1      ([ op -- ]) 63 and dup 35 = IF drop 6 fail 1 done ! ELSE dup 55 = IF drop sx
-   ELSE op-row dup 4 + @ swap 8 + @ apply THEN THEN ;
+   ELSE dup 26 = IF st-desc THEN op-row dup 4 + @ swap 8 + @ apply THEN THEN ;
 : item     ([ pay kind -- ]) CASE 3 OF op1 ENDOF 4 OF drop 0 1 apply ENDOF 9 OF drop 0 1 apply ENDOF
    8 OF drop x-exit 1 done ! ENDOF 5 OF 5 ref ENDOF 6 OF 6 ref ENDOF 7 OF 1 0 apply 7 ref ENDOF
    >r drop r> ENDCASE ;

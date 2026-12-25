@@ -71,13 +71,13 @@ ERRORS = {
     26: 'not a tag: the middle of name:tag:rule',
     27: 'an input named like a formula word: an operation or A',
     28: 'no room in the run for the formula',
-    29: 'a range named like a region kind: var buffer arena ring memory',
+    29: 'a range named like a region kind or index: var buffer arena ring memory index',
 }
 
 # tag keys
 REC, DEC, FOREVER, KEEP, PART = 1, 2, 3, 4, 5
 MEM_RULE, MEM_START = 6, 7
-REGION, IMPORT, REEXPORT, PURE, WRITES = 16, 17, 18, 19, 20
+REGION, IMPORT, REEXPORT, PURE, WRITES, INDEX = 16, 17, 18, 19, 20, 21
 # region kinds (Memory safety M1, 2026-12-24): @first..last:kind
 KINDS = {'var': 1, 'buffer': 2, 'arena': 3, 'ring': 4, 'memory': 5}
 WHERE, DECF = 10, 11            # where [ ... ], and dec [ ... ]: a formula's start, end, and text start
@@ -214,6 +214,7 @@ def memory(tok, ranges):
         v, sign = number(sp[1:])
         return (MEM_START, start, end, (-v if sign == 2 else v) & M32, 0, 0)
     if sp in KINDS: return (REGION, start, end, KINDS[sp], 0, 0)
+    if sp == 'index': return (INDEX, start, end, None, 0, 0)     # R follows (tags)
     lo, hi, tz = spec(sp, ranges)
     return (MEM_RULE, start, end, lo, hi, tz)
 
@@ -306,7 +307,14 @@ def tags(toks, ranges, names=()):
     while i < len(toks):
         t = toks[i]; i += 1
         if isinstance(t, Formula): raise DeclError(24, t.head + '[')
-        if t[:1] == '@': out.append(memory(t, ranges)); continue
+        if t[:1] == '@':
+            m = memory(t, ranges)
+            if m[0] == INDEX:                     # @first..last:index R (Memory safety M4)
+                if i >= len(toks): raise DeclError(8, t)
+                t2 = toks[i]; i += 1
+                if isinstance(t2, Formula): raise DeclError(24, t)
+                m = (INDEX, m[1], m[2], unsigned(t2, 8), 0, 0)
+            out.append(m); continue
         if t[:2] == 'A:':
             if A_RULE in seen: raise DeclError(9, t)
             seen.add(A_RULE)
@@ -359,7 +367,7 @@ def range_decl(text, ranges):
     toks = tokens(text)
     if len(toks) < 3: raise DeclError(17)
     name, rule = toks[1], ANY
-    if name in KINDS: raise DeclError(29, name)
+    if name in KINDS or name == 'index': raise DeclError(29, name)
     for t in toks[2:]: rule = meet(rule, spec(t, ranges))
     if name in ranges and ranges[name] != rule: raise DeclError(16, name)
     return name, rule

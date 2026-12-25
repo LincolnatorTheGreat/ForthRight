@@ -88,8 +88,12 @@ assert laws(':gp ([ x y -- | part ]) { $00003000 Sx } $00003000 Sx { $00003000 S
             '  :gd ([ x y -- | part ]) _ _ ;  :pg ([ x y -- ]) $00003000 @ $0000200L < Ugp Jgd ;') == 'ok'
 refused(':gp ([ x y -- | part ]) { $00003000 Sx } $00003000 Sx { $00003000 Sx } $00003000 Sx ;'
         '  :gd ([ x y -- | part ]) _ _ ;  :pg ([ x y -- ]) $00003000 @ $00002008 < Ugp Jgd ;', 'may overflow')
-# the descriptor cell: no stores, no reads while it holds the way back, and it needs a rule
-refused(PG + '  :sx ([ -- ]) $00002040 $00003000 ! ;', 'only Sx may write it')
+# the descriptor cell: stored only as lit D ! while its arena is out (Memory safety M4,
+# 2026-12-25), meeting its rule; no reads while it holds the way back; it needs a rule
+assert laws(PG + '  :sx ([ -- ]) $00002040 $00003000 ! ;') == 'ok'
+refused(PG + '  :sx ([ -- ]) $00002040 $00003000 $00000000 + ! ;', 'only Sx may write it')
+refused(PG + '  :sx ([ -- ]) $00003000 Sx $00002040 $00003000 ! $00003000 Sx ;', 'only Sx may write its descriptor cell now')
+refused(PG + '  :sx ([ -- ]) $00002044 $00003000 ! ;', 'whose invariant is')
 refused(':rr ([ -- ]) $00003000 Sx $00003000 @ _ $00003000 Sx ;', 'holds the way back')
 refused(':pp ([ -- ]) $00003008 Sx $00003008 Sx ;', 'needs a memory rule')
 

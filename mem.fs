@@ -148,10 +148,15 @@ IMPORT logs
    0 nheld ! 0 ntouch ! 0 pcode !  ms-nregs @ dup FOR dup r@ - pl1 NEXT drop
    nheld @ IF pcode @ ELSE ntouch @ IF 39 ELSE 38 THEN THEN THEN ; export
 
+( ---- M4: the cells of the first live region holding address a, for an
+  index rule; 0 when none holds it ---- )
+: cnt1     ([ i -- ]) ri @ -1 = IF dup 8 reg@ @ IF dup held? IF dup ri ! THEN THEN THEN drop ;
+: ms-count ([ a -- n ]) dup p-lo ! p-last !  -1 ri !  ms-nregs @ dup FOR dup r@ - cnt1 NEXT drop
+   ri @ -1 = IF 0 ELSE ri @ 4 reg@ @ ri @ 0 reg@ @ - 2 rshift THEN ; export
 ( ---- M2: every memory rule, in a record or program-wide, inside one region ---- )
 : rl-one   ([ i -- ]) dup 8 reg@ @ IF held? IF 1 nheld +! THEN ELSE drop THEN ;
 : rl-held? ([ st last -- f ]) p-last ! p-lo ! 0 nheld !  ms-nregs @ dup FOR dup r@ - rl-one NEXT drop nheld @ ;
-: rl-tag   ([ t:cell -- ]) dup @ 6 = IF dup 4 + @ swap 8 + @ 1 - rl-held? 0 = IF 42 fail THEN ELSE drop THEN ;
+: rl-tag   ([ t:cell -- ]) dup @ dup 6 = swap 21 = or IF dup 4 + @ swap 8 + @ 1 - rl-held? 0 = IF 42 fail THEN ELSE drop THEN ;
 : rl-rec   ([ r -- ]) -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup rl-tag 24 + NEXT drop ELSE drop THEN ;
 : ms-rules ([ -- ]) ndef @ dup FOR dup r@ - record rl-rec NEXT drop
    dt-pw @ -4 and dup @ FOR dup r@ 4 * + -4 and @ rl-rec NEXT drop ;

@@ -54,8 +54,8 @@ IMPORT run IMPORT nodes IMPORT logs IMPORT effects IMPORT depth IMPORT term IMPO
 0 VARIABLE or-st   0 VARIABLE or-w   0 VARIABLE or-c
 : or!       ([ c st -- ]) over IF or-st @ IF drop drop ELSE or-st ! or-c ! THEN ELSE drop drop THEN ;
 : one-run  ([ n -- st w c ]) or-setup  0 or-st ! 0 or-w ! 0 or-c !  or-dt 1 or!
-   or-st @ 0 = IF rn-regions rn-prog rn-err @ dup 0 = IF drop nd-err @ THEN 2 or! THEN
    or-st @ 0 = IF ms-gather ms-err @ 2 or! THEN
+   or-st @ 0 = IF rn-regions rn-prog rn-err @ dup 0 = IF drop nd-err @ THEN 2 or! THEN
    or-st @ 0 = IF part-table pt-err @ 2 or! THEN
    or-st @ 0 = IF rn-all rn-code @ rn-stage @ or!  rn-word @ or-w ! THEN
    or-st @ or-w @ or-c @ ;
@@ -195,11 +195,12 @@ TERR = [('excuse loops', 6), ('formula', 1), ('more than 64', 2),
         ('does not get provably smaller', 3), ('needs a witness', 4), ('is too small', 8),
         ('to a word that may never finish', 9), ('may never finish', 10), ('declared `forever`', 11),
         ("'X'", 12), ('allows at most', 13)]
-PREP = {'outside the image window': 47, 'but the image does not hold it': 26, 'a part with no parent after it': 1, 'which is a part of': 2, 'takes the address of': 3, 'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
+PREP = {'outside the image window': 47, 'index names an address in no region': 50, 'but the image does not hold it': 26, 'a part with no parent after it': 1, 'which is a part of': 2, 'takes the address of': 3, 'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
         'outside its rule': 24, 'holds only if': 25}
 ERR = {'touches no region': 38, 'is not inside one region': 39, 'a region another module owns': 40,
        'its module may not read': 41, "declaration's writes doesn't name": 44, 'is tagged pure, but': 45,
-       'writes names an address in no region': 46,
+       'writes names an address in no region': 46, 'its cells are the live stack': 48,
+       'may read a stale item': 49,
        'needs a memory rule giving the range': 27, 'must be one range of cell-aligned': 28,
        'may overflow the arena': 29, 'may underflow the arena': 30, 'that is switched in': 31, 'only Sx may': 32,
        'is tagged a:keep': 20, 'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
@@ -229,11 +230,18 @@ def expected(h):
     try: tab = Decls(prog)
     except DeclError as e: return (1, 0, e.code, str(e)), t
     eff, arenas, known, info, obls = t['eff'], {}, t['peaks'], t['info'], []
+    try:                                   # Memory safety's tables first: index rules need them (M4)
+        cells = log_cells(h); T = Table(cells)
+        t['mem'] = layout = mem_check.gather(cells, T, caps=mem_check.CAPS)
+        code = mem_check.rules(layout, T)
+        if code: return (2, 0, code, mem_check.ERRORS[code]), t
+    except mem_check.MemError as e: return (2, 0, e.code, str(e)), t
     try:
-        c = rc.Checker(prog, eff, info, tab, known, arenas)
+        c = rc.Checker(prog, eff, info, tab, known, arenas, mem=layout)
+        c.mem = layout
         c.arenas = arenas                  # filled word by word below
         from stack_check import descriptor_cells
-        c.descs = set(descriptor_cells(prog, check=False))
+        c.desc_order = descriptor_cells(prog, check=False); c.descs = set(c.desc_order)
         machine = Window(h)
         bad = None
         for st, en, v, _ in c.starts:
@@ -248,12 +256,6 @@ def expected(h):
             if bad is not None:
                 raise rc.RangeLawError('memory at %#x is declared to start at %d, but the image does not hold it'
                                        % (bad, v))
-        try:
-            cells = log_cells(h); T = Table(cells)
-            t['mem'] = c.mem = mem_check.gather(cells, T, caps=mem_check.CAPS)
-            code = mem_check.rules(c.mem, T)
-            if code: return (2, 0, code, mem_check.ERRORS[code]), t
-        except mem_check.MemError as e: return (2, 0, e.code, str(e)), t
         c.parts = parts = rc.group_parts(prog, tab, c)
     except rc.RangeLawError as e:
         return (2, 0, code_of(PREP, str(e), 'program-wide refusal'), str(e)), t
@@ -264,7 +266,7 @@ def expected(h):
         return (3, 0, 12, 'more than %d arena descriptor cells' % MAX_DESCS), t
     for w in prog:
         k, L = w['key'], label(w)
-        try: eff[k] = l1_word(w['ops'], L, k, tab.effect(k), eff, arenas)
+        try: eff[k] = l1_word(w['ops'], L, k, tab.effect(k), eff, arenas, c.descs)
         except StackLawError as e: return (3, w['num'], code_of(L1ERR, str(e), 'Law 1 refusal'), str(e)), t
         try: known[k] = word_peaks(w['ops'], L, k, tab.tags(k), eff, known)
         except DepthLawError as e:
@@ -281,7 +283,7 @@ def expected(h):
         try: t['sums'][k] = c.summary(k, [c.label[k]])
         except rc.RangeLawError as e:
             code = code_of(ERR, str(e), 'Value ranges refusal')
-            return (8 if 38 <= code <= 46 else 7, w['num'], code, str(e)), t
+            return (8 if 38 <= code <= 49 else 7, w['num'], code, str(e)), t
     return None, t
 
 

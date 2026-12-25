@@ -102,8 +102,9 @@ def check(h, tab=None, arenas=None):
     tab = decls_for(tab if tab is not None else prog, StackLawError)
     effects = {}
     arenas = {} if arenas is None else arenas
+    descs = set(descriptor_cells(prog, check=False))
     for w in prog:
-        effects[w['key']] = check_word(w['ops'], label(w), w['key'], tab.effect(w['key']), effects, arenas)
+        effects[w['key']] = check_word(w['ops'], label(w), w['key'], tab.effect(w['key']), effects, arenas, descs)
     return effects
 
 
@@ -134,7 +135,7 @@ def descriptor_cells(prog, check=True):
     return out
 
 
-def check_word(ops, name, entry, declared, effects, arenas=None):
+def check_word(ops, name, entry, declared, effects, arenas=None, descs=()):
     """`arenas`: {key: ArenaUse} for the words already checked; this word's
     own use is added to it. Arenas (stack-arenas-study.md §11): `lit D Sx`
     exchanges the data-stack pointer with the cell at D. The first exchange
@@ -185,6 +186,8 @@ def check_word(ops, name, entry, declared, effects, arenas=None):
             else:                                              # switch in
                 switched.append((D, state)); state = (0, 0)
             prev = op; continue
+        if k == 'store' and prev is not None and prev[0] == 'lit' and (prev[1] & 0xFFFFFFFF) in descs:
+            enters.add(prev[1] & 0xFFFFFFFF)         # lit D ! stores a descriptor: it enters that arena (M4)
         prev = op
         if k in ('call', 'tj', 'tjz') and op[1] != entry:
             u = arenas.get(op[1], NO_ARENAS)

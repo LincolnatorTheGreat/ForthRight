@@ -156,7 +156,7 @@ def rules(L, t):
     """Each memory rule, in any record or program-wide, inside one live region: 42."""
     for rec in list(t.words.values()) + t.pw:
         for tag in rec[3]:
-            if tag[0] != MEM_RULE: continue
+            if tag[0] not in (MEM_RULE, 21): continue          # memory rules and index rules
             st, last = tag[1], (tag[2] - 1) & M32
             if not any(r[2] and r[0] <= st and last <= (r[1] - 1) & M32 for r in L.regions): return 42
     return None
@@ -185,3 +185,12 @@ def fp_check(L, writes, pure, fp):
         if not set(fp[1]) <= allowed: return 44
     if pure and (fp[0] or fp[1] or fp[2]): return 45
     return None
+
+
+def index_count(L, a):
+    """M4: the cells of the first live region holding address a, for an
+    index rule; 0 when none holds it."""
+    for r in L.regions:
+        if r[2] and r[0] <= a <= (r[1] - 1) & M32:
+            return ((r[1] or 1 << 32) - r[0]) // 4
+    return 0

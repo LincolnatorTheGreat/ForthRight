@@ -47,6 +47,7 @@
               30 an arena may give items it never had
               31 reads the descriptor cell of an arena switched in
               32 a store to a descriptor cell: only Sx writes it
+              50 an index rule whose R is in no region
               47 a starting value outside the image the checker was given
                  [rn-img-at, rn-img-n]: not checkable, so refused
   Memory safety, M2 [mem.fs], in the same pass and reported as stage 8:
@@ -56,6 +57,8 @@
               M3, at the word's end: 44 a write outside its writes tags
               45 pure, but its footprint isn't empty
               46 writes names an address in no region
+              M4, arenas: 48 an access to an arena's cells while it is
+              switched in   49 a load from them not known to be live
   and, with it, a store that might touch a ruled cell or a descriptor cell
   and break it is refused, 18 or 32: no obligation is left for Law 5
   The program-wide part, rn-prog:
@@ -279,7 +282,12 @@ IMPORT mem
 : reg+     ([ t:cell -- ]) nregs @ 64 u< IF >r nregs @ 0 reg r@ 4 + @ swap !  nregs @ 4 reg r@ 8 + @ 1 - swap !
    nregs @ 8 reg r@ 12 + @ swap !  nregs @ 12 reg r@ 16 + @ swap !  nregs @ 16 reg r> 20 + @ swap !
    1 nregs +! ELSE drop 17 sfail THEN ;
-: rg-tag   ([ t:cell -- ]) dup @ 6 = IF reg+ ELSE drop THEN ;
+( an index rule, M4: values 0 .. count-1, count the cells of the region
+  holding its R; none holds R: 50 )
+: reg-ix   ([ t:cell -- ]) dup 12 + @ ms-count dup 0 = IF drop drop 50 sfail ELSE nregs @ 64 u< IF >r
+   nregs @ 0 reg over 4 + @ swap !  nregs @ 4 reg over 8 + @ 1 - swap !  drop
+   0 nregs @ 8 reg !  r> 1 - nregs @ 12 reg !  0 nregs @ 16 reg !  1 nregs +! ELSE drop drop 17 sfail THEN THEN ;
+: rg-tag   ([ t:cell -- ]) dup @ 6 = IF reg+ ELSE dup @ 21 = IF reg-ix ELSE drop THEN THEN ;
 : rg-rec   ([ r -- ]) -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup rg-tag 24 + NEXT drop ELSE drop THEN ;
 : rn-regions ([ -- ]) 0 nregs ! 0 rn-obl !  ndef @ dup FOR dup r@ - record rg-rec NEXT drop
    dt-pw @ -4 and dup @ FOR dup r@ 4 * + -4 and @ rg-rec NEXT drop ; export
@@ -309,17 +317,21 @@ IMPORT mem
 : lands?   ([ i -- f ]) dup 0 reg @ fl @ swap u< 0 = swap 4 reg @ s-last @ u< 0 = and ;
 : touches? ([ i -- f ]) dup 0 reg @ s-last @ swap u< 0 = swap 4 reg @ fl @ u< 0 = and ;
 : s-reg    ([ i -- ]) dup touches? IF s-ok? 0 = IF 18 fail THEN ELSE drop THEN ;
-: s-desc1  ([ i -- ]) dsc@ dup 3 + fl @ u< IF drop ELSE s-last @ swap u< IF ELSE 32 fail THEN THEN ;
 ( ---- Memory safety: each access inside one region its word's module may
   use [mem.fs, ms-place]; the code, if not, as the pass's error ---- )
+( ---- M4: an access to an arena's cells, the addresses its pointer's rule
+  allows below its empty end. While the arena is switched in they are the
+  live stack: no access, 48. While it is out, a load needs a live item, at
+  or above the pointer: known from the ranges, the pointer's highest value
+  at most the address, or because the address is P + c, c >= 0, P the very
+  value the path holds as the pointer; else 49 ---- )
+0 VARIABLE pl-a   0 VARIABLE pl-s   0 VARIABLE pl-w   0 VARIABLE ac-lo   0 VARIABLE ac-last   0 VARIABLE ac-i
+0 VARIABLE rp-p
+: rel1?    ([ x y -- f ]) dup const? IF ulo $80000000 u< IF root rp-p @ = ELSE drop 0 THEN ELSE drop drop 0 THEN ;
+: rel?     ([ P a -- f ]) swap root rp-p !  dup root rp-p @ = IF drop 1 ELSE dup 0 nf @ 8 = IF
+   dup 4 nf @ over 8 nf @ rel1? swap dup 8 nf @ swap 4 nf @ rel1? or ELSE drop 0 THEN THEN ;
 ( the footprint is recorded while Value ranges is on [mem.fs, M3] )
 : rec!     ([ -- ]) nd-vr @ ms-rec ! ;
-: place    ([ a size w -- ]) rec!  60 fr @ ms-for  >r >r uv r> r> ms-place dup IF fail ELSE drop THEN ;
-( a store must keep every rule it could touch, and only Sx writes a
-  descriptor cell: one that might touch either and break it is refused,
-  18 or 32 [Memory safety, M2] )
-: store    ([ a n size -- ]) >r over r@ 1 place r>  s-size ! s-n ! uv fh ! fl !  fh @ s-size @ + 1 - s-last !
-   se-nd @ dup FOR dup r@ - s-desc1 NEXT drop  nregs @ dup FOR dup r@ - s-reg NEXT drop ;
 ( ---- arenas, as range_check: lit D Sx switches the arena with descriptor
   cell D in, the next switches it out. Its pointer rule is the memory rule
   on D's cell, one range of cell-aligned addresses. While it is in, the
@@ -338,9 +350,18 @@ IMPORT mem
 : active?  ([ i -- f ]) dsc@ ad ! 0 af-f ! naf @ dup FOR dup r@ - act1 NEXT drop af-f @ ;
 ( the rule on D's cell: every region holding it, met; one range, aligned )
 0 VARIABLE dcnt   0 VARIABLE xlo   0 VARIABLE xhi   0 VARIABLE xd
-: d-rule   ([ D -- ]) dup fl ! fh !  0 pa ! -1 pa 4 + ! 1 npa ! 0 ptz !  0 dcnt !  0 xlo ! -1 xhi !
-   nregs @ dup FOR dup r@ - dup covers? IF 1 dcnt +! meet-r ELSE drop THEN NEXT drop
+: d-meet   ([ D -- ]) dup fl ! fh !  0 pa ! -1 pa 4 + ! 1 npa ! 0 ptz !  0 dcnt !
+   nregs @ dup FOR dup r@ - dup covers? IF 1 dcnt +! meet-r ELSE drop THEN NEXT drop ;
+: d-ok?    ([ -- f ]) dcnt @ 0 = 0 =  npa @ 1 = and  ptz @ 2 u< 0 = and ;
+: d-rule   ([ D -- ]) 0 xlo ! -1 xhi !  d-meet
    dcnt @ 0 = IF 27 fail ELSE npa @ 1 = ptz @ 2 u< 0 = and IF pa @ xlo ! pa 4 + @ xhi ! ELSE 28 fail THEN THEN ;
+: ac1      ([ i -- ]) ac-i @ -1 = IF dup dsc@ d-meet d-ok? IF pa @ ac-last @ swap u< 0 =  pa 4 + @ 1 - ac-lo @ u< 0 = and
+   IF dup ac-i ! THEN THEN THEN drop ;
+: ac-live? ([ i -- f ]) desc-v dup >r uhi pl-a @ ulo swap u< 0 =  r> pl-a @ rel? or ;
+: ac-chk   ([ -- ]) pl-a @ uv swap ac-lo ! pl-s @ 1 - + ac-last !  -1 ac-i !  ndv dup FOR dup r@ - ac1 NEXT drop
+   ac-i @ -1 = IF ELSE ac-i @ active? IF 48 fail ELSE pl-w @ 0 = IF ac-i @ ac-live? 0 = IF 49 fail THEN THEN THEN THEN ;
+: place    ([ a size w -- ]) pl-w ! pl-s ! pl-a !  rec!  60 fr @ ms-for
+   pl-a @ uv pl-s @ pl-w @ ms-place dup IF fail ELSE drop ac-chk THEN ;
 : x-in-vr  ([ D i -- ]) naf @ 8 u< IF 1 naf +!  desc-v 4 af !  0 af !  rn-sp 8 af !  16 FOR any push NEXT
    rn-sp 12 af !  0 16 af !  0 20 af !  fp @ 24 af ! ELSE drop drop 8 sfail THEN ;
 : adepth   ([ -- n ]) rn-sp 12 af @ - ;
@@ -364,9 +385,23 @@ IMPORT mem
    5 OF dup n-in adepth swap - amin  8 * dp-peak @ + -4 and @ adepth + amax ENDOF >r drop r> ENDCASE ELSE drop drop THEN ;
 : a-post   ([ -- ]) mine? IF adepth amax  adepth -16 < IF 8 sfail THEN THEN ;
 
+( a descriptor store, M4: lit D ! at exactly D while its arena is switched
+  out; the path then knows the pointer as the value stored. Switched in,
+  or any other store that might reach D, is refused, 32 )
+0 VARIABLE s-26
+: d-lit?   ([ D -- f ]) nd-cur @ 8 - -4 and @ 28 rshift 4 = swap nd-cur @ 4 - -4 and @ = and ;
+: d-exact? ([ D -- f ]) dup fl @ = over fh @ = and s-size @ 4 = and s-26 @ and swap d-lit? and ;
+: d-st     ([ i -- ]) dup active? IF drop 32 fail ELSE s-n @ swap dv! THEN ;
+: s-desc1  ([ i -- ]) dup dsc@ dup 3 + fl @ u< IF drop drop ELSE s-last @ over u< IF drop drop ELSE
+   d-exact? IF d-st ELSE drop 32 fail THEN THEN THEN ;
+( a store must keep every rule it could touch: one that might touch a
+  ruled cell and break it is refused, 18 [Memory safety, M2] )
+: store    ([ a n size -- ]) >r over r@ 1 place r>  s-size ! s-n ! uv fh ! fl !  fh @ s-size @ + 1 - s-last !
+   se-nd @ dup FOR dup r@ - s-desc1 NEXT drop  nregs @ dup FOR dup r@ - s-reg NEXT drop ;
+
 ( A must be a multiple of 4 for a cell through A )
 : a-cell   ([ -- ]) areg@ 24 nf @ 2 u< IF 3 fail THEN ;
-: mem      ([ op -- ]) CASE 25 OF fetch-vr ENDOF 26 OF pop1 pop1 4 store ENDOF
+: mem      ([ op -- ]) CASE 25 OF fetch-vr ENDOF 26 OF 1 s-26 ! pop1 pop1 4 store 0 s-26 ! ENDOF
    28 OF pop1 pop1 1 store ENDOF 49 OF pop1 pop1 2 store ENDOF
    31 OF a-cell areg@ dup 4 0 place fetched push 4 lit-node a+ ENDOF 52 OF a-cell areg@ dup 4 0 place fetched push ENDOF
    32 OF a-cell areg@ pop1 4 store 4 lit-node a+ ENDOF 53 OF a-cell areg@ pop1 4 store ENDOF
@@ -596,8 +631,8 @@ IMPORT mem
   Stack effects, Max stack depth, Termination, the rec N bound, Value
   ranges; more than 64 inputs counts as Termination's error 2 ---- )
 0 VARIABLE rn-stage export   0 VARIABLE rn-word export   0 VARIABLE rn-code export
-( the pass's codes 38-46 are Memory safety's, stage 8 )
-: vr-st    ([ code -- st ]) 38 - 9 u< IF 8 ELSE 7 THEN ;
+( the pass's codes 38-49 are Memory safety's, stage 8 )
+: vr-st    ([ code -- st ]) 38 - 12 u< IF 8 ELSE 7 THEN ;
 : stage    ([ -- code st ]) se-err @ IF se-err @ 3 ELSE dp-err @ IF dp-err @ 4 ELSE te-err @ IF te-err @ 5 ELSE
    nd-err @ 2 = IF 2 5 ELSE pn-err @ IF pn-err @ 6 ELSE rn-err @ IF rn-err @ dup vr-st ELSE nd-err @ IF nd-err @ 7 ELSE 0 0
    THEN THEN THEN THEN THEN THEN THEN ;
