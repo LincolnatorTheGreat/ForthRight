@@ -125,3 +125,16 @@ assert [t[1] for t in tags if t[0] == 20] == [cnt[0]], (tags, cnt)
 assert 'nosuch' in ''.join(forth_on(B, ': bad ([ -- | writes nosuch ]) ;').out)
 print('mem: M3 footprints, writes and pure agree with the oracles on %d hand cases (44-46); '
       'ForthRight writes `writes name` as the address it gives' % len(cases3))
+
+# ---- limits both checkers share (review, 2026-12-25) ------------------------
+# at most 8 arena descriptor cells: the run keeps what each path knows of 8
+arenas = lambda n: '  '.join(':a%s ([ -- ]) %s Sx %s Sx ;' % ('abcdefghij'[i], L(0x3000 + 4 * i), L(0x3000 + 4 * i))
+                             for i in range(n))
+assert judged(arenas(9))[:3] == (3, 0, 12), judged(arenas(9))
+assert judged(arenas(8))[:3] != (3, 0, 12)
+# a starting value past the image window the checker is handed is refused as not checkable
+assert judged('([ @$4000..$4003:var @$4000:0..9 @$4000:=1 ]) :ww ([ -- ]) ;')[:3] == (2, 0, 47)
+src_ = '([ @$3ffc..$4003:buffer @$3ffc..$4003:0..9 @$3ffc..$4003:=1 ]) :ww ([ -- ]) ;'
+h_ = run(src_); RH.boot(h_); r_ = RH.model(h_); RH.judge(src_, h_, r_)
+assert r_.refusal()[:3] == (2, 0, 47), r_.refusal()        # the cell in the window holds 1; the next is past it
+print('mem: at most 8 arena descriptor cells (12); a start past the image window is error 47')

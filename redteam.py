@@ -49,10 +49,10 @@ DOCS = os.path.join(HERE, 'docs')
 LAW_ERRORS = (StackLawError, DepthLawError, TermLawError, RangeLawError, DeclError)
 
 KNOWN_GAPS = [
-    'Law 5 (memory safety) is not built: a load or store at a computed address may go '
-    'anywhere in data space, including the stacks. Stores Law 4 could not rule out are '
-    'listed as "needs Law 5" obligations, and are not claimed safe.',
-    'Loads from out-of-range addresses are not checked by any law yet (Law 5).',
+    'Memory safety (Law 5) is being built (docs/memory-safety-design.md): the one-run checker '
+    'refuses any load or store that does not land in one declared region its module may use, '
+    'and checks footprints, writes and pure. The Python verdict (check) does not apply it yet, '
+    'and arena freshness and descriptor stores (step M4) are not built.',
     'Translator operations (T prefix: compile, header, note) in checked code are not yet '
     'refused; that refusal is planned. X (execute) is refused.',
     'Interrupts and memory-mapped devices are not modelled; nothing changes memory but the program.',
@@ -60,9 +60,9 @@ KNOWN_GAPS = [
     'Code run at top level while a source loads is not checked; only definitions are.',
     'The compiler (HALforth, ForthRight) is untrusted: it may produce bad code, and the laws must '
     'catch that, but a compiler crash on strange input is not a law failure.',
-    'Arenas (Sx) are not read by the one-run checker yet; crosscheck may show a disagreement on '
-    'a program using them, which is expected. Arena reads at a computed index are not claimed '
-    'safe beyond the arena\'s own memory (Law 5).',
+    'A program may use at most 8 arena descriptor cells.',
+    'A declared starting value outside the 16 KB image window the one-run harness hands the '
+    'checker (program addresses 0..$3fff) is refused with error 47, as not checkable.',
     'crosscheck compares the one-run checker only on logs that fit its harness (32 KB): a '
     'forthright-language program carries all of ForthRight in its log, so use lang "hal" there.',
 ]
@@ -76,11 +76,12 @@ def forthright_source():
 def snapshot_version():
     """The snapshot holds model objects and compiled checkers: it is stale when
     the model, ForthRight or the on-system checkers change."""
-    import hashlib
+    import hashlib, run_harness as RH
     h = hashlib.sha256()
-    for f in ('hal_model.py', 'forthright.fs', 'decl.fs', 'parts.fs', 'ivals.fs', 'effects.fs', 'depth.fs',
-              'term.fs', 'run.fs', 'formula.fs', 'run_harness.py'):
+    for f in ('hal_model.py', 'run_harness.py', 'forth_harness.py', 'build_cache.py'):
         h.update(open(os.path.join(HERE, f), 'rb').read())
+    for text in RH.SOURCES + [RH.DRIVER]:         # every source the cached systems are built from
+        h.update(text.encode())
     return h.hexdigest()
 
 
@@ -188,7 +189,24 @@ def run_laws(h, lang):
 def tool_check(req):
     h = load(req['lang'], req['source'])
     out, _ = run_laws(h, req['lang'])
+    out['one_run'] = one_run_verdict(h)
     return out
+
+
+def one_run_verdict(h):
+    """The trusted checker's own verdict, beside the Python checkers': every law
+    module run on this program's log. Logs longer than its harness are not run."""
+    import run_harness
+    base()
+    if len(run_harness.log_of(h)) > run_harness.TAB - run_harness.LOG:
+        return 'not run: the log is longer than the one-run harness takes (%d KB)' % (
+            (run_harness.TAB - run_harness.LOG) // 1024)
+    try:
+        r = run_harness.model(h).refusal()
+    except Exception:
+        return 'CHECKER CRASH: ' + traceback.format_exc()[-800:]
+    if r is None: return 'accepted'
+    return 'refused: %s, word %d, error %d' % (run_harness.STAGES.get(r[0], r[0]), r[1], r[2])
 
 
 # ---- run --------------------------------------------------------------------------------

@@ -32,7 +32,8 @@
     9 leaves the word, or calls itself, while an arena is switched in
     10 Sx without its descriptor cell as a literal just before it
     11 enters an arena already switched in, here or through a callee
-    12 more than 24 descriptor cells in the program                     )
+    12 more than 8 descriptor cells in the program: the run keeps what
+       each path knows of 8 [2026-12-25, was 24]                         )
 
 MODULE effects
 IMPORT logs
@@ -57,7 +58,7 @@ IMPORT nodes
 : d1       ([ i -- ]) dup dsc@ fd @ = IF fi ! ELSE drop THEN ;
 : d-idx    ([ D -- i ]) fd ! -1 fi ! se-nd @ dup FOR dup r@ - d1 NEXT drop fi @ ; export
 : mask-of  ([ D -- m ]) d-idx dup 0 < IF drop 0 ELSE 8 + 31 and 1 swap lshift THEN ;
-: d-add    ([ D -- ]) dup d-idx 0 < IF se-nd @ 24 u< IF se-nd @ 4 * se-desc + -4 and ! 1 se-nd +! ELSE drop 12 se-err ! THEN
+: d-add    ([ D -- ]) dup d-idx 0 < IF se-nd @ 8 u< IF se-nd @ 4 * se-desc + -4 and ! 1 se-nd +! ELSE drop 12 se-err ! THEN
    ELSE drop THEN ;
 0 VARIABLE sp-p   0 VARIABLE sp-e   0 VARIABLE sp-k   0 VARIABLE sp-v   0 VARIABLE sp-v2
 : scan1    ([ pay kind -- ]) dup 3 = IF over 63 and 55 = sp-k @ 4 = and IF sp-v @ d-add THEN THEN

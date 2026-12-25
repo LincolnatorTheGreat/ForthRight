@@ -1,6 +1,6 @@
 """Tests for forthright.fs: the real : ; with control structures, compiled by
 HALforth. The compiled user words, with all their helper words, are then
-checked by Laws 1-3, the Merkle layer and the HAL-written Law 1 checker."""
+checked by Laws 1-3 and the Merkle layer."""
 import os as _os
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
 from forth_harness import forth_on, forth, signed, dictionary_names
@@ -295,5 +295,5 @@ assert 'can return' in l3_error(': wait ([ -- | forever ]) BEGIN key 113 = 0 = W
 assert 'may never finish' in l3_error(': spin ([ -- | forever ]) BEGIN AGAIN ;  : go ([ -- ]) spin ;')
 
 print('ForthRight: %d behaviour cases pass; %d user words + %d helper words pass Laws 1-3 '
-      'with certificates; the HAL Law 1 checker agrees; FOR passes carry dec 1, and Law 3 '
+      'with certificates; FOR passes carry dec 1, and Law 3 '
       'sorts BEGIN loops into forever and may-end' % (len(cases), len(want), helpers))

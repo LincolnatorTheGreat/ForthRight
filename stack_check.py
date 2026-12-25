@@ -117,6 +117,21 @@ class ArenaUse(tuple):
 
 
 NO_ARENAS = ArenaUse()
+MAX_DESCS = 8                     # the run keeps what each path knows of 8 descriptor cells
+
+
+def descriptor_cells(prog, check=True):
+    """Every lit D just before an Sx, in the whole program, in order; more
+    than MAX_DESCS is refused (effects.fs's error 12)."""
+    out = []
+    for w in prog:
+        ops = w['ops']
+        for j, op in enumerate(ops):
+            if op[0] == 'xchg' and j and ops[j - 1][0] == 'lit' and (ops[j - 1][1] & 0xFFFFFFFF) not in out:
+                out.append(ops[j - 1][1] & 0xFFFFFFFF)
+    if check and len(out) > MAX_DESCS:
+        raise StackLawError('the program has more than %d arena descriptor cells' % MAX_DESCS)
+    return out
 
 
 def check_word(ops, name, entry, declared, effects, arenas=None):

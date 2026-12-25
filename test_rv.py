@@ -141,5 +141,7 @@ for s_, h, raw in zip(samples, hs, raws):
         assert nat.effect(k) == mod.effect(k) and nat.term(k) == mod.term(k), (s_, k)
     RH.judge(s_, h, nat)
 
-print('rv: %d instructions match llvm-mc; %d operation runs, %d random programs, arenas, and the one-run checker on '
-      '%d programs gives the model\'s results natively' % (checked_llvm, n_ops, progs, len(samples)))
+llvm_note = ('%d instructions match llvm-mc' % checked_llvm if have_llvm else
+             'llvm-mc NOT INSTALLED: the encodings were not compared')
+print('rv: %s; %d operation runs, %d random programs, arenas, and the one-run checker on '
+      '%d programs gives the model\'s results natively' % (llvm_note, n_ops, progs, len(samples)))

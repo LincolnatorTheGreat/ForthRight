@@ -1218,3 +1218,15 @@ These were given in the Memory safety discussion before the decision audit and w
 - **Certificates get footprints with M5,** not now: merkle.py's checks of the trusted code run range_check without a layout until then. range_check's per-word results (check_one) carry them, by the words owning the regions.
 - **Tests:** test_mem.py adds 12 M3 hand cases and ForthRight's `writes` resolution; gen_programs.memory_src tags words `pure` or `writes` and chains calls; the judge compares every summary's footprint.
 - **Fix (2026-12-25, test_merkle):** merkle.py restores summaries from certificates without footprints, so a call to such a callee failed with KeyError. range_check now reads a missing footprint as empty when it has no layout, and refuses the call when it has one (a certificate can't vouch for a footprint until M5 puts footprints in certificates).
+
+## 2026-12-25: The outside review's issues fixed (Grok, of ff80b8e)
+
+- **Red-team snapshot:** `snapshot_version()` hashes every text in `run_harness.SOURCES` and the driver, plus the harness files, so nodes.fs, mem.fs, halforth.hal and prims.fs can't go stale.
+- **The image window: a distinct refusal, 47.** A declared start reaching past the window the checker is handed (program addresses 0..$3fff in the harness) is refused as not checkable, not as error 26 ("the image does not hold it"); the oracle's window check does the same. The window stays 16 KB: the harness's copy area has no room for all of data space.
+- **The red team reports both verdicts:** `check` gives the Python checkers' verdict and, under `one_run`, the trusted checker's own (stage, word, code), for logs that fit its 32 KB harness; longer logs are said so. The cap is documented in KNOWN_GAPS; raising it waits for M5's move of the harness's work areas.
+- **At most 8 arena descriptor cells (was 24, my number when building Sx):** the run keeps what each path knows of 8; effects.fs's error 12 and stack_check.descriptor_cells now agree, checked before any word; test_mem has 8- and 9-arena programs.
+- **exact_audit.py:** the run set includes nodes.fs and mem.fs, with the current roots (decl-table, rn-regions, rn-prog, rn-all, fo-all, part-table, ms-gather); a root that isn't defined stops it. It audits 2069 words of the run set, all passing.
+- **merkle.CHECKER_FILES** also hashes the trusted checker's Forth sources and mem_check.py, so a change to the checker voids every certificate.
+- **Docs:** README (the native emitter, Memory safety's status, mem.fs and nodes.fs), KNOWN_GAPS, the test docstrings naming the retired HAL Law 1 checker, run.fs's frame size. test_rv says plainly when llvm-mc isn't installed.
+- **CI:** docs/ci-tests.yml (to be copied to .github/workflows/ by the user: this session's GitHub access may not add workflows) runs the quick suite on every push and pull request, and the full suite nightly and by hand, with llvm installed.
+- **Left for M5, as decided:** ForthRight's hand-placed addresses, the harness's fixed copy areas, and the Python DRIVER string.

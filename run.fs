@@ -47,6 +47,8 @@
               30 an arena may give items it never had
               31 reads the descriptor cell of an arena switched in
               32 a store to a descriptor cell: only Sx writes it
+              47 a starting value outside the image the checker was given
+                 [rn-img-at, rn-img-n]: not checkable, so refused
   Memory safety, M2 [mem.fs], in the same pass and reported as stage 8:
               38 an access touching no region   39 one not inside one region
               40 a store to another module's region
@@ -113,7 +115,7 @@ IMPORT mem
 : acc!     ([ lo hi tz rd a:cell -- ]) >r r@ 12 + ! r@ 8 + ! r@ 4 + ! r> ! ;
 : acc@     ([ a:cell -- lo hi tz rd ]) >r r@ @ r@ 4 + @ r@ 8 + @ r> 12 + @ ;
 
-( ---- frames: 64, of 208 bytes. +0 the stack's base, below the inputs
+( ---- frames: 64, of 384 bytes. +0 the stack's base, below the inputs
   +4 inputs  +8 outputs, at most 8  +12 where the caller goes on  +16 how
   it was entered: 0 the word, 1 a call, 2 a jump  +20 the return stack's
   base  +24 exits so far  +28 the saved paths' height at entry  +32 A,
@@ -575,7 +577,7 @@ IMPORT mem
 : in-img?  ([ c -- f ]) rn-img-at @ - rn-img-n @ 3 - u< ;
 : img@     ([ c -- v ]) rn-img-at @ - rn-img @ + -4 and @ ;
 : img-c    ([ -- ]) i-l @ ic @ u< IF 0 i-go ! ELSE ic @ in-img? IF ic @ img@ i-v @ = IF ic @ 4 + dup ic ! 0 = IF 0 i-go ! THEN
-   ELSE 26 fail 0 i-go ! THEN ELSE 26 fail 0 i-go ! THEN THEN ;
+   ELSE 26 fail 0 i-go ! THEN ELSE 47 fail 0 i-go ! THEN THEN ;
 : img1     ([ j -- ]) dup 0 st@ @ ic !  dup 4 st@ @ i-l !  8 st@ @ i-v !  1 i-go !
    rn-img-n @ 2 rshift 2 + FOR i-go @ WHILE img-c NEXT ;
 : p-image  ([ -- ]) rn-img-n @ 4 u< 0 = IF nsts @ dup FOR dup r@ - img1 NEXT drop THEN ;

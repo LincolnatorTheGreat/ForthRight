@@ -1,0 +1,31 @@
+# ForthRight's tests. The quick suite runs on every push and pull request;
+# the full suite (fuzzers and cross-checks, about 5 minutes on 24 cores) runs
+# by hand from the Actions tab, and nightly.
+name: tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: quick or full
+        default: full
+  schedule:
+    - cron: '17 9 * * *'
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: llvm-mc, so test_rv compares the RISC-V encodings
+        run: sudo apt-get update && sudo apt-get install -y llvm
+      - name: quick suite
+        if: github.event_name == 'push' || github.event_name == 'pull_request' || inputs.suite == 'quick'
+        run: python3 run_tests.py -j "$(nproc)"
+      - name: full suite
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.suite != 'quick')
+        run: python3 run_tests.py -j "$(nproc)" full

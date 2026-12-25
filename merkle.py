@@ -60,8 +60,11 @@ def content_hash(w, hashes):
     return hashlib.sha256(canonical(w, hashes)).digest()[:HASH_BYTES]
 
 
-CHECKER_FILES = ('stack_check.py', 'depth_check.py', 'term_check.py', 'range_check.py',
-                 'decl_table.py', 'program.py', 'hal_model.py', 'merkle.py', 'parts.py')
+CHECKER_FILES = ('stack_check.py', 'depth_check.py', 'term_check.py', 'range_check.py', 'mem_check.py',
+                 'decl_table.py', 'program.py', 'hal_model.py', 'merkle.py', 'parts.py',
+                 # the trusted checker itself: a change to it voids every certificate too
+                 'forthright.fs', 'decl.fs', 'parts.fs', 'ivals.fs', 'nodes.fs', 'effects.fs', 'depth.fs',
+                 'term.fs', 'mem.fs', 'run.fs', 'formula.fs')
 
 
 def checker_hash():

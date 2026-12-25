@@ -1,6 +1,5 @@
 """Tests for halforth.hal (the Forthright bootstrap compiler) and prims.fs.
-Every compiled Forth word is then checked by Laws 1-3, by the Merkle layer,
-and by the HAL-written Law 1 checker, which must agree with the Python one."""
+Every compiled Forth word is then checked by Laws 1-3 and by the Merkle layer."""
 from forth_harness import forth, forth_words, signed
 from stack_check import check as l1, StackLawError
 from depth_check import peaks as l2

@@ -189,13 +189,13 @@ def native_result(raw, h):
 
 # ---- the oracles ----------------------------------------------------------------------
 L1ERR = {'switch it out first': 9, 'calls itself while the arena': 9, "descriptor cell as a literal": 10,
-         'already switched in': 11, 'paths leave different': 1, 'loop changes': 2, 'self-call needs': 3, 'but body does': 4,
+         'already switched in': 11, 'arena descriptor cells': 12, 'paths leave different': 1, 'loop changes': 2, 'self-call needs': 3, 'but body does': 4,
          'but body needs': 5, "'X'": 6, 'unchecked': 7}
 TERR = [('excuse loops', 6), ('formula', 1), ('more than 64', 2),
         ('does not get provably smaller', 3), ('needs a witness', 4), ('is too small', 8),
         ('to a word that may never finish', 9), ('may never finish', 10), ('declared `forever`', 11),
         ("'X'", 12), ('allows at most', 13)]
-PREP = {'but the image does not hold it': 26, 'a part with no parent after it': 1, 'which is a part of': 2, 'takes the address of': 3, 'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
+PREP = {'outside the image window': 47, 'but the image does not hold it': 26, 'a part with no parent after it': 1, 'which is a part of': 2, 'takes the address of': 3, 'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
         'outside its rule': 24, 'holds only if': 25}
 ERR = {'touches no region': 38, 'is not inside one region': 39, 'a region another module owns': 40,
        'its module may not read': 41, "declaration's writes doesn't name": 44, 'is tagged pure, but': 45,
@@ -232,8 +232,8 @@ def expected(h):
     try:
         c = rc.Checker(prog, eff, info, tab, known, arenas)
         c.arenas = arenas                  # filled word by word below
-        c.descs = {w['ops'][j - 1][1] & 0xFFFFFFFF for w in prog for j, op in enumerate(w['ops'])
-                   if op[0] == 'xchg' and j and w['ops'][j - 1][0] == 'lit'}
+        from stack_check import descriptor_cells
+        c.descs = set(descriptor_cells(prog, check=False))
         machine = Window(h)
         bad = None
         for st, en, v, _ in c.starts:
@@ -242,7 +242,9 @@ def expected(h):
             else:
                 end_cells = st + -(-(en - st) // 4) * 4
                 first_out = max(st, st + -(-(len(machine.mem) - 3 - st) // 4) * 4)
-                if first_out < end_cells: bad = first_out
+                if first_out < end_cells:              # past the window: not checkable (47)
+                    raise rc.RangeLawError('memory at %#x is declared to start at %d, outside the image window '
+                                           'the checker was given' % (first_out, v))
             if bad is not None:
                 raise rc.RangeLawError('memory at %#x is declared to start at %d, but the image does not hold it'
                                        % (bad, v))
@@ -257,6 +259,9 @@ def expected(h):
         return (2, 0, code_of(PREP, str(e), 'program-wide refusal'), str(e)), t
     loops = lambda w: any(op[0] in ('call', 'tj', 'tjz') and op[1] == w['key'] for op in w['ops'])
     c.inline = t['inline'] = {w['key'] for w in prog if w['key'] in parts and not loops(w)}
+    from stack_check import descriptor_cells, MAX_DESCS
+    if len(c.descs) > MAX_DESCS:                       # se-scan, before any word: effects.fs's 12
+        return (3, 0, 12, 'more than %d arena descriptor cells' % MAX_DESCS), t
     for w in prog:
         k, L = w['key'], label(w)
         try: eff[k] = l1_word(w['ops'], L, k, tab.effect(k), eff, arenas)

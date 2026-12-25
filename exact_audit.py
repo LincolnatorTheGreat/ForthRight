@@ -19,9 +19,9 @@ src = lambda f: open(os.path.join(_HERE, f)).read()
 B = src('forthright.fs')
 SETS = {
     'decl': (lambda: src('decl.fs') + src('parts.fs'), ('decl-table', 'part-table')),
-    'run': (lambda: ''.join(src(f) for f in ('decl.fs', 'parts.fs', 'ivals.fs', 'effects.fs', 'depth.fs', 'term.fs',
-                                             'run.fs', 'formula.fs')),
-            ('rn-regions', 'rn-prog', 'rn-check', 'se-all', 'dp-all', 'te-all', 'fo-all', 'part-table')),
+    'run': (lambda: ''.join(src(f) for f in ('decl.fs', 'parts.fs', 'ivals.fs', 'nodes.fs', 'effects.fs', 'depth.fs',
+                                             'term.fs', 'mem.fs', 'run.fs', 'formula.fs')),
+            ('decl-table', 'rn-regions', 'rn-prog', 'rn-all', 'fo-all', 'part-table', 'ms-gather')),
     'reader': (lambda: '', ('rd-blank?', 'rd-span', 'rd-token', 'rd-tok', 'rd-number', 'rd-look', 'rd-find')),
     'arith': (lambda: src('arith.fs'), ('clz', 'um/mod')),
 }
@@ -32,6 +32,9 @@ def audit(name):
     h = forth_on(B, text())
     prog = from_log(h); names = dictionary_names(h)
     by = {w['key']: w for w in prog}
+    found = {names.get(w['num']) for w in prog}
+    missing = [r for r in roots if r not in found]
+    if missing: raise SystemExit('exact_audit %s: roots not defined: %s' % (name, ' '.join(missing)))
     need = {w['key'] for w in prog if names.get(w['num']) in roots}; todo = list(need)
     while todo:
         for op in by[todo.pop()]['ops']:
