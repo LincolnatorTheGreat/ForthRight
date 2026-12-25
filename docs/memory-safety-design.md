@@ -1,6 +1,6 @@
 # Memory safety: design (2026-12-24)
 
-Status: proposed 2026-12-24, for approval. It gathers what the record already decides about Memory safety (each item names its source) and adds a build order. Nothing here is built yet, except where it says so.
+Status: approved 2026-12-24. M1 built 2026-12-24 (see §7). It gathers what the record already decides about Memory safety (each item names its source) and adds a build order. Nothing here is built yet, except where it says so.
 
 ## 1. The law
 
@@ -63,7 +63,7 @@ A region is a named range of memory with one owning module (2026-12-20, study §
 
 Each step is built in the Python oracle (range_check.py, with Memory safety as its own part) and in the one run together, and cross-checked as now.
 
-1. **M1, regions in the log:** `VARIABLE`, `BUFFER:`, `ARENA:`, `RING:`, `table:` and `values:` emit region declarations with their owner; the checker gathers them.
+1. **M1, regions in the log:** `VARIABLE`, `BUFFER:`, `ARENA:`, `RING:`, `table:` and `values:` emit region declarations with their owner; the checker gathers them. *Built 2026-12-24:* `@$first..$last:kind` (var buffer arena ring memory, and `a n memory` for hand-placed memory); the owner is the module the log has it in, and a region belongs to the definition before it, exported with it. `IMPORT` and `REEXPORT` write `import N` and `reexport N`, modules numbered by their marks from 1, 0 outside every module. mem.fs gathers the tables in the run's program-wide stage, mem_check.py is its oracle (codes 33–37 for a full table or marks that don't nest). `table:`, `values:` and `TVARIABLE` get regions when they are built.
 2. **M2, placement:** every load and store must land in one allowed region; read and write permissions by module.
 3. **M3, footprints:** read and write sets in summaries and certificates; `writes R` checked; calls compose.
 4. **M4, arenas:** fixed-offset fresh reads, descriptor stores while inactive, P-relative indexes.

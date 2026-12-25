@@ -21,7 +21,7 @@ import time
 
 QUICK = ['test_hal_model', 'test_stack_check', 'test_depth_check', 'test_term_check',
          'test_range_check', 'test_emission_log', 'test_merkle', 'test_halforth',
-         'test_forthright', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith', 'test_ring', 'test_modules', 'test_ops', 'test_reader', 'test_dictionary', 'test_rv_batch', 'test_ivals', 'test_run', 'test_formula']
+         'test_forthright', 'test_decl_table', 'test_decl_forth', 'test_parts', 'test_redteam', 'test_arena', 'test_rv', 'test_arith', 'test_ring', 'test_modules', 'test_ops', 'test_reader', 'test_dictionary', 'test_rv_batch', 'test_ivals', 'test_run', 'test_formula', 'test_mem']
 FULL = ['test_build_cache', 'crosscheck_decl', 'crosscheck_parts', 'crosscheck_logs', 'crosscheck_run', 'fuzz_stack_check', 'fuzz_depth_check',
         'fuzz_term_check', 'fuzz_range_check', 'native_run',
         'test_seed', 'test_tr_native']

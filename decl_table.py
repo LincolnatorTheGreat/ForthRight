@@ -71,11 +71,15 @@ ERRORS = {
     26: 'not a tag: the middle of name:tag:rule',
     27: 'an input named like a formula word: an operation or A',
     28: 'no room in the run for the formula',
+    29: 'a range named like a region kind: var buffer arena ring memory',
 }
 
 # tag keys
 REC, DEC, FOREVER, KEEP, PART = 1, 2, 3, 4, 5
 MEM_RULE, MEM_START = 6, 7
+REGION, IMPORT, REEXPORT = 16, 17, 18
+# region kinds (Memory safety M1, 2026-12-24): @first..last:kind
+KINDS = {'var': 1, 'buffer': 2, 'arena': 3, 'ring': 4, 'memory': 5}
 WHERE, DECF = 10, 11            # where [ ... ], and dec [ ... ]: a formula's start, end, and text start
 FORMULA = 0xFFFFFFFF            # in an item's tz cell: the item is a formula: start end -1 text-start
 MAY_END = 8
@@ -85,7 +89,9 @@ TAGS = {'where': (10, True), 'rec': (1, True), 'dec': (2, True), 'forever': (3, 
         'part': (5, False), 'may-end': (8, False),
         # what the log records about modules (2026-12-23); program-wide, no effect on the laws yet
         # keys 12-15: 11 is dec [ ... ]'s, DECF (fixed 2026-12-23)
-        'module': (12, False), 'end-module': (13, False), 'export': (14, False), 'unload': (15, False)}
+        'module': (12, False), 'end-module': (13, False), 'export': (14, False), 'unload': (15, False),
+        # a module's imports, by the number of its module mark, from 1 (Memory safety M1)
+        'import': (17, True), 'reexport': (18, True)}
 
 
 class DeclError(Exception):
@@ -205,6 +211,7 @@ def memory(tok, ranges):
     if sp[0] == '=':
         v, sign = number(sp[1:])
         return (MEM_START, start, end, (-v if sign == 2 else v) & M32, 0, 0)
+    if sp in KINDS: return (REGION, start, end, KINDS[sp], 0, 0)
     lo, hi, tz = spec(sp, ranges)
     return (MEM_RULE, start, end, lo, hi, tz)
 
@@ -350,6 +357,7 @@ def range_decl(text, ranges):
     toks = tokens(text)
     if len(toks) < 3: raise DeclError(17)
     name, rule = toks[1], ANY
+    if name in KINDS: raise DeclError(29, name)
     for t in toks[2:]: rule = meet(rule, spec(t, ranges))
     if name in ranges and ranges[name] != rule: raise DeclError(16, name)
     return name, rule

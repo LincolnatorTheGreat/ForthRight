@@ -129,3 +129,25 @@ def arena_src(r):
         src.append(f':p{i} ([ {ins} -- {outs} | part ]) {body} ;  :z{i} ([ {ins} -- {outs} | part ]) {zb} ;'
                    f'  :w{i} ([ -- ]) {pre} {lit(d)} @ {lit(bound)} {cmp} Up{i} Jz{i} {post} ;')
     return '  '.join(src)
+
+
+# ---- Memory safety M1: module marks, regions, imports and exports ----------
+KINDS = ['var', 'buffer', 'arena', 'ring', 'memory']
+
+
+def memory_src(r):
+    """Words between program-wide declarations: modules opened and ended
+    (now and then one end too many), regions of each kind, imports and
+    exports."""
+    out, depth, mods, w = [], 0, 0, 0
+    for _ in range(r.randint(1, 12)):
+        c = r.randrange(7)
+        if c == 0: out.append('([ module ])'); depth += 1; mods += 1
+        elif c == 1 and (depth or r.randrange(10) == 0): out.append('([ end-module ])'); depth -= 1
+        elif c == 2:
+            a = 4 * r.randrange(0x800, 0x900)
+            out.append('([ @$%x..$%x:%s ])' % (a, a + 4 * r.randint(1, 8) - 1, r.choice(KINDS)))
+        elif c == 3: out.append('([ %s $%x ])' % (r.choice(['import', 'reexport']), r.randint(1, mods + 1)))
+        elif c == 4: out.append('([ export ])')
+        else: out.append(':w%s ([ -- ]) ;' % 'abcdefghijklmnop'[w % 16]); w += 1
+    return '  '.join(out + [':zz ([ -- ]) ;'])

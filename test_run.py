@@ -200,7 +200,7 @@ if __name__ == '__main__':
     from forth_harness import dictionary_names
     g = system(); prog = from_log(g); names = dictionary_names(g)
     by = {w['key']: w for w in prog}
-    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith(('rn-', 'nd-', 'se-', 'dp-', 'te-', 'fo-'))}; todo = list(need)
+    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith(('rn-', 'nd-', 'se-', 'dp-', 'te-', 'fo-', 'ms-'))}; todo = list(need)
     while todo:
         for op_ in by[todo.pop()]['ops']:
             if op_[0] in ('call', 'tj', 'tjz', 'addr') and op_[1] not in need: need.add(op_[1]); todo.append(op_[1])

@@ -51,7 +51,7 @@ hal0-inline: ring-pass  ([ R j -- ])
    rg-r @ rg-k @ 4 * 16 + +     rg-r @ 12 + rg-const
    rg-n @ rg-s @ * allot        rg-r @ 16 + rg-const
    rg-r @ 20 + rg-k @ 4 *  over over 0 starts  0 rg-n @ 2 * 1 - holds-range
-   rg-r @ const, ;
+   rg-r @ const,  rg-r @ rg-k @ 4 * 20 + region-ring  rg-r @ 16 + @ rg-n @ rg-s @ * region-ring ;
 
 ( ---- stack arenas: one private counter, stack-arenas-study.md §11 ----
   ARENA: name, from n, makes an arena for n items: its cells, and a
@@ -72,4 +72,4 @@ hal0-inline: arena-hi  ([ D -- hi ]) #08 + @ ;hal0
    12 allot >r
    r@ 4 ar-hi @ starts  r@ 4 ar-lo @ ar-hi @ holds-range  r@ 4 holds-cell
    ar-lo @ r@ 4 + rg-const  ar-hi @ r@ 8 + rg-const
-   r> const, ;
+   r@ const,  r> 12 region-arena  ar-lo @ ar-hi @ ar-lo @ - 4 + region-arena ;

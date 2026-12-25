@@ -138,9 +138,18 @@ ROW: part 5 , 0 ,   ROW: may-end 8 , 0 ,   ROW: where 10 , 1 ,
 ( what the log records about modules: program-wide, no effect on the laws yet )
 ( keys 12-15: 11 is dec [ ... ]'s )
 ROW: module 12 , 0 ,   ROW: end-module 13 , 0 ,   ROW: export 14 , 0 ,   ROW: unload 15 , 0 ,
+( a module's imports, by the number of its module mark, from 1: Memory safety M1 )
+ROW: import 17 , 1 ,   ROW: reexport 18 , 1 ,
 END-MODULE
 tag-words 4 + @ CONSTANT tag-root
 : kw-find   ([ a n -- en ]) tag-root rd-look ;
+( region kinds, Memory safety M1: @first..last:kind declares a region. A row:
+  the kind's number. A RANGE may not take one of these names, error 29 )
+MODULE region-kinds
+ROW: var 1 ,   ROW: buffer 2 ,   ROW: arena 3 ,   ROW: ring 4 ,   ROW: memory 5 ,
+END-MODULE
+region-kinds 4 + @ CONSTANT kind-root
+: kind-find ([ a n -- en ]) kind-root rd-look ;
 
 ( ---- one rule, and one stack item ---- )
 0 VARIABLE sr ([ cell ])   0 VARIABLE ir ([ cell ])
@@ -241,7 +250,9 @@ tag-names 4 + @ CONSTANT tagn-root
    dup ma @ u< IF 12 fail THEN  4 + -4 and mend ! ;
 : m-start   ([ -- ]) 7 r, ma @ r, mend @ r, sa @ 1 + sn @ 1 - read-number 2 = IF 0 swap - THEN r, 0 r, 0 r, ;
 : m-rule    ([ -- ]) 6 r, ma @ r, mend @ r, sa @ sn @ rule-t read-rule rule-t rule, ;
-: m-body    ([ -- ]) m-where m-bad? IF 10 fail ELSE m-head sa @ c@ 61 = IF m-start ELSE m-rule THEN
+: m-region  ([ en -- ]) 16 r, ma @ r, mend @ r, >row @ r, 0 r, 0 r, ;
+: m-ruled   ([ -- ]) sa @ sn @ kind-find dup IF m-region ELSE drop m-rule THEN ;
+: m-body    ([ -- ]) m-where m-bad? IF 10 fail ELSE m-head sa @ c@ 61 = IF m-start ELSE m-ruled THEN
    1 ntg +! THEN ;
 : mem-tag   ([ a n -- ]) over over 58 index found? IF m-split m-body ELSE drop drop drop 10 fail THEN ;
 ( A:rule, the rule on the A register: key 9, the rule in its first 3 arguments )
@@ -297,7 +308,8 @@ tag-names 4 + @ CONSTANT tagn-root
 : rng-add   ([ -- ]) dt-rng @ dup @ 20 * + 4 + >r nm-a @ r@ ! nm-n @ r@ 4 + ! rule-t r> 8 + 12 cmove
    1 dt-rng @ +! ;
 : rng-def   ([ -- ]) nm-a @ nm-n @ rng-find dup IF 8 + rule-t rule= 0 = IF 16 fail THEN ELSE drop rng-add THEN ;
-: range-decl ([ -- ]) 2 scan tk-i @ 3 u< IF 17 fail ELSE rule-t rule-any 4 scan rng-def THEN ;
+: rng-name  ([ -- ]) nm-a @ nm-n @ kind-find IF 29 fail THEN ;
+: range-decl ([ -- ]) 2 scan tk-i @ 3 u< IF 17 fail ELSE rule-t rule-any 4 scan rng-name rng-def THEN ;
 : pw-add    ([ r0 -- ]) dt-pw @ dup @ 1 + over ! dup @ 4 * + ! ;
 : owned?    ([ -- f ]) cur @ -1 = 0 = ;
 : slot      ([ -- a ]) dt-index @ cur @ 4 * + ;

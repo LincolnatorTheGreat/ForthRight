@@ -1169,3 +1169,18 @@ These were given in the Memory safety discussion before the decision audit and w
 - **Settled from the record:** a module's fixed data area is automatic (study §19.3); a stack arena exists only where the code writes `ARENA:` ("what is written is what is compiled"). `main`'s variables are `main`'s, since the top level is an implicit module (2026-12-20).
 - **Noted:** error 32 (2026-12-24) refuses every store to a descriptor cell, copied from range_check. The 2026-12-19 memory model allows a store while the arena is inactive, with a value meeting its pointer rule; Memory safety relaxes it to that.
 - memory-safety-design.md gathers the design, proposed for approval.
+
+## 2026-12-24: Memory safety approved; M1's log additions
+
+- **Approved (user):** memory-safety-design.md and its build order, M1 to M5.
+- **Decided (user): imports and exported regions go into the log.** `IMPORT` writes an import mark naming the module; `export` after a `VARIABLE` or `BUFFER:` marks its region exported. M2 then checks reads exactly as designed: a word's own module's regions, and the exported regions of modules it imports.
+- **Decided (user): hand-placed memory is declared, then moved.** M1 adds a raw region declaration for memory not made by a defining word, owned by the module it appears in. M5 declares ForthRight's own areas with it, and moves the checker's work areas (today addresses held in variables, such as `rn-arena @`) into buffers and arenas of its own, since a pointer held in a variable can't be placed in a region.
+
+## 2026-12-24: Memory safety M1 built: regions, owners and imports in the log
+
+- **Decided (user), the plan as asked:** a region is `@$first..$last:kind`, kind one of var, buffer, arena, ring, memory, so those words can't be RANGE names (decl error 29). Its owner is the module the log has it in; it belongs to the definition just before it, and is exported when that definition is. Modules are numbered by their module marks, from 1; everything outside every module is module 0, so main and the kernel are one module in the log for now. `table:`, `values:` and `TVARIABLE` get regions when they are built. M1 only gathers; nothing is refused until M2.
+- **ForthRight:** `VARIABLE` records a var region and `BUFFER:` a buffer region, right after the word's definition; `ARENA:` records its descriptor and its cells, and `RING:` its descriptor with the counters and its elements, both after the name's definition; `a n memory` records hand-placed memory. `MODULE` numbers each module (descriptor +48, counter at $70090); `IMPORT` and `REEXPORT` write `import N` or `reexport N`.
+- **decl.fs and decl_table.py:** region tags, key 16 (start, end, kind); `import` 17 and `reexport` 18, each with a number; error 29 for a RANGE named like a kind.
+- **mem.fs** (module mem, the Memory safety law module) and **mem_check.py**, its oracle: one walk of the log after decl-table gives each definition's module, the regions (start, end, kind, owner, definition, exported), the imports, and each module's enclosing module. In the run's program-wide stage, after `rn-prog` and before the groups of parts. Codes 33 to 37: a table full, or module marks that don't nest.
+- **Harness:** the copy area moved up 16 KB (LOG at $34000; the node arena 48 KB, the summaries 16 KB), since ForthRight's data space had reached $30000; Memory safety's tables at $64000 to $67400, read back natively too. The judge compares them cell for cell.
+- **Tests:** test_mem.py (ForthRight's defining words, exports, imports, nesting); gen_programs.memory_src in crosscheck_run and native_run; crosscheck_decl's fuzzer has the new forms and error 29. The checker's own words, mem.fs's included, pass Laws 1–4 (1904 words; 1278 stores left for Memory safety).

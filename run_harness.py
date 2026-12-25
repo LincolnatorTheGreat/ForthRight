@@ -27,23 +27,27 @@ _HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, _HERE)
 from forth_harness import HALFORTH, PRIMS
 from hal_model import LOG_LO, SYSVARS
 
-B, D, G, I, N, E, P, T, R, F = (open(_HERE + '/' + f).read() for f in
+B, D, G, I, N, E, P, T, R, F, M = (open(_HERE + '/' + f).read() for f in
                                 ('forthright.fs', 'decl.fs', 'parts.fs', 'ivals.fs', 'nodes.fs', 'effects.fs',
-                                 'depth.fs', 'term.fs', 'run.fs', 'formula.fs'))
-SOURCES = [HALFORTH + PRIMS, B, D, G, I, N, E, P, T, R, F]
+                                 'depth.fs', 'term.fs', 'run.fs', 'formula.fs', 'mem.fs'))
+SOURCES = [HALFORTH + PRIMS, B, D, G, I, N, E, P, T, R, F, M]
 # the copy area; from $70000, HALforth's and ForthRight's own variables
-LOG, TAB, INDEX, RECS, ARENA, HASH = 0x30000, 0x38000, 0x3a000, 0x3c000, 0x40000, 0x50000
+LOG, TAB, INDEX, RECS, ARENA, HASH = 0x34000, 0x3c000, 0x3e000, 0x40000, 0x44000, 0x50000
 PW, RNG, PEAK, TTAB, EFF, SUMS = 0x52000, 0x53000, 0x54000, 0x56000, 0x58000, 0x5c000
 SARENA, IMAGE, PARENT = 0x60000, 0x68000, 0x6e000
+# Memory safety's tables (mem.fs): module per definition, regions, imports, enclosing module
+MSMOD, MSREG, MSIMP, MSUP = 0x64000, 0x65000, 0x66800, 0x67000
 IMG_AT, IMG_N = 0, 0x4000                 # the image window: program addresses 0..$3fff
 SCELLS = 0x800                     # summary cells read back from a native run
 DRIVER = '''
-IMPORT run IMPORT nodes IMPORT logs IMPORT effects IMPORT depth IMPORT term IMPORT formula
+IMPORT run IMPORT nodes IMPORT logs IMPORT effects IMPORT depth IMPORT term IMPORT formula IMPORT mem
 0 VARIABLE or-n
 : or-setup ([ n -- ]) or-n !  $%(LOG)x or-n @ $%(TAB)x lg-index drop
-   $%(ARENA)x nd-arena !  $10000 nd-size !  $%(HASH)x nd-hash !  11 nd-hmax !
-   $%(EFF)x se-eff !  $%(SUMS)x rn-sums !  $%(SARENA)x rn-sarena !  $8000 rn-ssize !  $%(PEAK)x dp-peak !
+   $%(ARENA)x nd-arena !  $c000 nd-size !  $%(HASH)x nd-hash !  11 nd-hmax !
+   $%(EFF)x se-eff !  $%(SUMS)x rn-sums !  $%(SARENA)x rn-sarena !  $4000 rn-ssize !  $%(PEAK)x dp-peak !
    $%(PARENT)x pt-parent !  $%(TTAB)x te-tab !
+   $%(MSMOD)x ms-mod !  $%(MSREG)x ms-regs !  $%(MSIMP)x ms-imps !  $%(MSUP)x ms-up !
+   1024 ms-maxd !  256 ms-maxr !  128 ms-maxi !  255 ms-maxm !
    $%(IMAGE)x rn-img !  $%(IMG_AT)x rn-img-at !  $%(IMG_N)x rn-img-n !
    $%(LOG)x dt-log !  or-n @ dt-n !  $%(INDEX)x dt-index !  $%(RECS)x dt-recs !  $%(PW)x dt-pw !  $%(RNG)x dt-rng ! ;
 : or-dt    ([ -- e ]) decl-table dt-err @ dup 0 = IF drop fo-all fo-err @ THEN ;
@@ -51,11 +55,12 @@ IMPORT run IMPORT nodes IMPORT logs IMPORT effects IMPORT depth IMPORT term IMPO
 : or!       ([ c st -- ]) over IF or-st @ IF drop drop ELSE or-st ! or-c ! THEN ELSE drop drop THEN ;
 : one-run  ([ n -- st w c ]) or-setup  0 or-st ! 0 or-w ! 0 or-c !  or-dt 1 or!
    or-st @ 0 = IF rn-regions rn-prog rn-err @ dup 0 = IF drop nd-err @ THEN 2 or! THEN
+   or-st @ 0 = IF ms-gather ms-err @ 2 or! THEN
    or-st @ 0 = IF part-table pt-err @ 2 or! THEN
    or-st @ 0 = IF rn-all rn-code @ rn-stage @ or!  rn-word @ or-w ! THEN
    or-st @ or-w @ or-c @ ;
 ''' % dict(LOG=LOG, TAB=TAB, ARENA=ARENA, HASH=HASH, EFF=EFF, SUMS=SUMS, SARENA=SARENA, PEAK=PEAK,
-           TTAB=TTAB, PARENT=PARENT, IMAGE=IMAGE, IMG_AT=IMG_AT, IMG_N=IMG_N, INDEX=INDEX, RECS=RECS, PW=PW, RNG=RNG)
+           TTAB=TTAB, PARENT=PARENT, MSMOD=MSMOD, MSREG=MSREG, MSIMP=MSIMP, MSUP=MSUP, IMAGE=IMAGE, IMG_AT=IMG_AT, IMG_N=IMG_N, INDEX=INDEX, RECS=RECS, PW=PW, RNG=RNG)
 _sys = None
 
 
@@ -95,6 +100,13 @@ class Result:
     def peaks(self, num):
         return tuple(v - (1 << 32) if v >> 31 else v for v in (self.get(PEAK + 8 * num + 4 * j) for j in range(2)))
     def term(self, num): return tuple(self.get(TTAB + 12 * num + 4 * j) for j in range(3))
+    def mem(self, ndefs, nregs, nimps, nmods):
+        """Memory safety's tables, in mem_check.Layout's shape (lists for comparing)."""
+        g = self.get
+        return ([g(MSMOD + 4 * k) for k in range(ndefs)],
+                [[g(MSREG + 24 * i + 4 * j) for j in range(6)] for i in range(nregs)],
+                [tuple(g(MSIMP + 12 * i + 4 * j) for j in range(3)) for i in range(nimps)],
+                [g(MSUP + 4 * m) for m in range(nmods + 1)])
     def summary(self, num):
         """-> (outs top first, A), each an interval (lo, hi, tz, reading)."""
         a = self.get(SUMS + 4 * num); o = self.get(a)
@@ -144,18 +156,24 @@ def native_case(h):
     from rv_batch import Case
     log = log_of(h); n = len(log) // 4; fits(log)
     nd = h.ld32(SYSVARS + 12)
-    outs = [(EFF, 3 * nd), (PEAK, 2 * nd), (TTAB, 3 * nd), (SUMS, nd), (SARENA, SCELLS)]
-    return Case([n], [(LOG, log), (IMAGE, image_of(h))], outs)
+    return Case([n], [(LOG, log), (IMAGE, image_of(h))], read_back(nd))
+
+
+def read_back(nd):
+    """The tables a native run reads back: (address, cells). Memory safety's
+    are read for up to 64 regions, 32 imports and 63 modules."""
+    return [(EFF, 3 * nd), (PEAK, 2 * nd), (TTAB, 3 * nd), (SUMS, nd), (SARENA, SCELLS),
+            (MSMOD, nd), (MSREG, 6 * 64), (MSIMP, 3 * 32), (MSUP, 64)]
 
 
 def native_result(raw, h):
     stack, cols = raw
     nd = h.ld32(SYSVARS + 12)
     cells = {}
-    for (base, cnt), col in zip([(EFF, 3 * nd), (PEAK, 2 * nd), (TTAB, 3 * nd), (SUMS, nd), (SARENA, SCELLS)], cols):
+    for (base, cnt), col in zip(read_back(nd), cols):
         for j, v in enumerate(col): cells[base + 4 * j] = v
     def get(a):
-        assert a in cells, ('a summary outside what a native run reads back: raise SCELLS', hex(a))
+        assert a in cells, ('a table cell outside what a native run reads back: see read_back', hex(a))
         return cells[a]
     return Result(stack[::-1], get, nd)
 
@@ -191,7 +209,8 @@ def expected(h):
     from decl_table import Decls, DeclError
     from depth_check import word_peaks, DepthLawError
     from term_check import check_word as l3_word, TermLawError
-    import range_check as rc
+    import range_check as rc, mem_check
+    from decl_table import log_cells
     from program import label
     prog = program(h)
     t = {'prog': prog, 'eff': {}, 'peaks': {}, 'info': {}, 'sums': {}, 'inline': set()}
@@ -215,6 +234,8 @@ def expected(h):
             if bad is not None:
                 raise rc.RangeLawError('memory at %#x is declared to start at %d, but the image does not hold it'
                                        % (bad, v))
+        try: t['mem'] = mem_check.gather(log_cells(h), caps=mem_check.CAPS)
+        except mem_check.MemError as e: return (2, 0, e.code, str(e)), t
         c.parts = parts = rc.group_parts(prog, tab, c)
     except rc.RangeLawError as e:
         return (2, 0, code_of(PREP, str(e), 'program-wide refusal'), str(e)), t
@@ -250,6 +271,13 @@ def judge(src, h, res):
     assert (got is None) == (want is None) and (got is None or got == want[:3]), \
         (src, 'the run', got, 'the oracles', want)
     stop = want[1] if want else None
+    if 'mem' in t:                                   # Memory safety's tables (M1)
+        L = t['mem']
+        got_m = res.mem(len(t['prog']), len(L.regions), len(L.imports), L.nmods)
+        want_m = ([L.mod.get(k, 0) for k in range(len(t['prog']))],
+                  [[x & 0xFFFFFFFF for x in r] for r in L.regions], L.imports,
+                  [L.up[m] for m in range(L.nmods + 1)])
+        assert got_m == want_m, (src, 'memory safety tables', got_m, want_m)
     for w in t['prog']:
         k, num = w['key'], w['num']
         if stop is not None and num >= stop: break

@@ -524,8 +524,23 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 : rule-list  ([ a n -- | may-end ]) BEGIN word eof? 0 = WHILE close? 0 = WHILE over over tok holds AGAIN
    drop drop  eof? IF eof-err THEN ;
 : rules    ([ a n -- | may-end ]) word eof? IF drop drop ELSE decl? IF rule-list ELSE drop drop unread THEN THEN ;
-: BUFFER:   ([ v n -- | may-end ]) swap >r dup var, swap  over over r> starts  rules ;
-: VARIABLE  ([ v -- | may-end ]) 4 BUFFER: ;
+( ---- regions, Memory safety M1 [memory-safety-design.md §2] ----
+  @$first..$last:kind declares a region. Its owner is the module the log has
+  it in; it belongs to the definition just before it, and is exported when
+  that word is. Kinds: var buffer arena ring, from their defining words, and
+  memory, for memory placed by hand: a n memory )
+: k-var    ([ -- ]) 118 n-c 97 n-c 114 n-c ;
+: k-buffer ([ -- ]) 98 n-c 117 n-c 102 n-c 102 n-c 101 n-c 114 n-c ;
+: k-arena  ([ -- ]) 97 n-c 114 n-c 101 n-c 110 n-c 97 n-c ;
+: k-ring   ([ -- ]) 114 n-c 105 n-c 110 n-c 103 n-c ;
+: k-memory ([ -- ]) 109 n-c 101 n-c 109 n-c 111 n-c 114 n-c 121 n-c ;
+: region-var    ([ a n -- ]) inv-start k-var inv-end ;
+: region-buffer ([ a n -- ]) inv-start k-buffer inv-end ;
+: region-arena  ([ a n -- ]) inv-start k-arena inv-end ;
+: region-ring   ([ a n -- ]) inv-start k-ring inv-end ;
+: memory   ([ a n -- ]) inv-start k-memory inv-end ;
+: BUFFER:   ([ v n -- | may-end ]) swap >r dup var, swap  over over region-buffer  over over r> starts  rules ;
+: VARIABLE  ([ v -- | may-end ]) >r 4 var, 4  over over region-var  over over r> starts  rules ;
 
 ( ---- declarations and compile-time code ----
   At top level, a declaration in the declaration brackets is program-wide:
@@ -686,7 +701,10 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-f2   ([ en -- en ]) drop md-cur @ 24 + @ md-imps md-cur @ @ swap md-up ;0
 :0 md-find ([ -- en ]) cb-tok $70058 @ cb-look dup U0 md-f2 ;0
 ( a new descriptor's cells )
-:0 md-new  ([ -- d ]) 48 allot dup 48 0 fill-cells ;0
+:0 md-new  ([ -- d ]) 52 allot dup 52 0 fill-cells ;0
+( a module's number: its module mark's place among the log's module marks,
+  from 1; $70090 counts them. 0 is the system, outside every module )
+:0 md-num  ([ d -- d ]) $70090 @ 1 + dup $70090 ! over 48 + ! ;0
 :0 export1 ([ -- ]) latest @ 8 + dup @ 16 or swap !  latest @ 4 + @ U0 noop  $70660 8 decl, ;0
 ( export needs a definition made since MODULE or END-MODULE: $70094 holds the
   newest entry as either left it, the module's name or its last word )
@@ -696,7 +714,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 :0 md-x0   ([ en mark -- ]) drop drop ;0
 :0 md-xi   ([ en -- ]) dup 8 + @ 16 and U0 cb-z cb-ins ;0
 :0 md-ex   ([ en mark -- ]) over over = 0 = U0 md-x0 over >r >r @ r> md-ex r> md-xi ;0
-:0 MODULE  ([ -- ]) md-chere latest @ dp @ md-new
+:0 MODULE  ([ -- ]) md-chere latest @ dp @ md-new md-num
    dup 12 + md-rot swap !  dup 16 + md-rot swap !  dup 8 + md-rot swap !
    dup const,  latest @ over 40 + !  $7008c @ over 44 + !  dup $7008c !
    md-cur @ over !  $70058 @ md-cur @ 4 + !  0 $70058 !  md-cur !  $70640 8 decl,  latest @ $70094 ! ;0
@@ -720,7 +738,12 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
 : md-name  ([ -- d ]) word find dup IF md-by ELSE drop 0 THEN dup 0 = IF error THEN ;
 : md-ended ([ -- d ]) md-name dup IF dup 20 + @ 0 = IF drop error 0 THEN THEN ;
 : md-slot  ([ f d -- ]) 12 allot dup >r 4 + !  r@ 8 + !  0 r@ !  md-cur @ 24 + md-last r> swap ! ;
-: md-imp   ([ f -- ]) md-ended dup IF md-slot ELSE drop drop THEN ;
+( the log's mark: import or reexport, and the module's number )
+: k-import ([ -- ]) 105 n-c 109 n-c 112 n-c 111 n-c 114 n-c 116 n-c ;
+: k-reexp  ([ -- ]) 114 n-c 101 n-c 101 n-c 120 n-c 112 n-c 111 n-c 114 n-c 116 n-c ;
+: imp-mark ([ f d -- f d ]) 0 $70020 !  32 n-c  over IF k-reexp ELSE k-import THEN  32 n-c
+   dup 48 + @ n-hex  inv-end ;
+: md-imp   ([ f -- ]) md-ended dup IF imp-mark md-slot ELSE drop drop THEN ;
 :0 IMPORT  ([ -- ]) 0 md-imp ;0
 :0 REEXPORT ([ -- ]) 1 md-imp ;0
 ( UNLOAD name: only the newest thing, and only an ended module started here )
@@ -730,7 +753,7 @@ hal0: rewind   ([ a -- ]) Tu ;hal0
    dup 44 + @ $7008c !  dup 40 + @ latest !  cb-unlink  dup 8 + @ rewind  12 + @ dp !  $70670 8 decl,  latest @ $70094 ! ;0
 : UNLOAD   ([ -- ]) md-name dup IF md-un ELSE drop THEN ;
 ( the system is the first module; from here on, finding a word searches the modules )
-md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
+0 $70090 !  md-new md-cur !  md-new $70080 !  ' md-pass $7007c !
 ' md-find $70048 !
 ( a name may be defined again unless the current module already has it: so a
   module may shadow a name it imports, or one from a module it is inside )
