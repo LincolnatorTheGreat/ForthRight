@@ -92,3 +92,36 @@ for src, want in cases:
     assert (got[:3] if got else None) == want, (src, got, want)
 print('mem: M2 placement and permissions agree with the oracles on %d hand cases '
       '(codes 38-43, 18 for a store that might break a rule)' % len(cases))
+
+# ---- M3: footprints, writes and pure ------------------------------------------
+R2 = '([ @$2000:var @$2004:var ]) '
+cases3 = [
+    (R2 + ':ww ([ -- | writes $2000 ]) %s ;' % ST(0x2000), None),
+    (R2 + ':ww ([ -- | writes $2000 ]) %s %s ;' % (ST(0x2000), ST(0x2004)), (8, 0, 44)),
+    (R2 + ':ww ([ -- | writes $2000 writes $2004 ]) %s %s ;' % (ST(0x2000), ST(0x2004)), None),
+    (R2 + ':ww ([ -- | writes $3000 ]) ;', (8, 0, 46)),
+    (R2 + ':ww ([ -- | writes $2004 ]) %s ;' % LD(0x2000), None),                 # reads aren't limited
+    # a callee's writes count as the caller's
+    (R2 + ':st ([ -- ]) %s ;  :ww ([ -- | writes $2000 ]) st ;' % ST(0x2004), (8, 1, 44)),
+    (R2 + ':st ([ -- ]) %s ;  :ww ([ -- | writes $2004 ]) st ;' % ST(0x2004), None),
+    # pure: an empty footprint, no I/O, and callees likewise
+    (R2 + ':ww ([ x -- y | pure ]) %s + ;' % L(1), None),
+    (R2 + ':ww ([ -- | pure ]) %s ;' % LD(0x2000), (8, 0, 45)),
+    (R2 + ':ww ([ -- | pure ]) Ik _ ;', (8, 0, 45)),
+    (R2 + ':st ([ -- ]) %s ;  :ww ([ -- | pure ]) st ;' % LD(0x2000), (8, 1, 45)),
+    (R2 + ':ad ([ x -- y ]) %s + ;  :ww ([ x -- y | pure ]) ad ;' % L(1), None),   # an untagged callee, pure in fact
+]
+for src, want in cases3:
+    got = judged(src)
+    assert (got[:3] if got else None) == want, (src, got, want)
+# ForthRight writes `writes name` as the address the name gives
+h = forth_on(B, '0 VARIABLE cnt  : bump ([ -- | writes cnt ]) 1 cnt +! ;')
+import decl_table as DT
+Tb = DT.Table(log_cells(h))
+last = max(Tb.words); tags = Tb.words[last][3]
+Lh = M.gather(log_cells(h), Tb, caps=BIG)
+cnt = next(r for r in reversed(Lh.regions) if r[2] == 1)
+assert [t[1] for t in tags if t[0] == 20] == [cnt[0]], (tags, cnt)
+assert 'nosuch' in ''.join(forth_on(B, ': bad ([ -- | writes nosuch ]) ;').out)
+print('mem: M3 footprints, writes and pure agree with the oracles on %d hand cases (44-46); '
+      'ForthRight writes `writes name` as the address it gives' % len(cases3))

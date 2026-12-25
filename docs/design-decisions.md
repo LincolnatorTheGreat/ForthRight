@@ -1202,3 +1202,18 @@ These were given in the Memory safety discussion before the decision audit and w
 - **The run:** the byte and half-word fetches and `c@a+` moved from the special cases to the memory operations, after `place` is defined; a store's "might touch" branches are refusals. The stage of a pass error is 8 for codes 38–41.
 - **range_check keeps a mode without Memory safety** (no layout): the trusted code's Laws 1–4 tests (test_forthright, test_decl_forth, the run's own words) use it until M5, and there "might touch" stays an obligation.
 - **Test programs:** test_run's straight-line words and gen_programs' programs declare all of memory one region, so they test the same laws as before; test_run's groups declare the regions their accesses use; the arena programs declare their descriptor cells. gen_programs.memory_src now plans regions and has words load and store in and near them, with unloads. test_mem.py has 20 hand cases for codes 38–43 and 18.
+
+## 2026-12-25: Memory safety M3 planned: footprints, `writes`, `pure`
+
+- **Decided (user): ForthRight resolves `writes name`.** The log stays name-free: ForthRight looks the name up while compiling the declaration, runs it for the address it gives, and writes `writes $a`; the checker reads the region holding a. The name must be a constant: `const,` marks its entries with flag 64 (VARIABLE, BUFFER:, ARENA:, RING: and the like). Anything else is a compile error; an address in no region is refused by the checker (46). This is the option chosen, with one address in place of the range, since ForthRight's dictionary doesn't hold a region's size.
+- **Decided (user): `pure` means an empty footprint:** no loads, no stores, no `Sx`, no I/O or translator operations, and callees likewise; refusal 45. This settles the detail left open on 2026-12-22 (reads are forbidden too). Callees count by what they do, from their footprints, not by their tags.
+- **The plan (sent 2026-12-25):** read and write sets of regions, a bit each by their place in mem.fs's table, in the run's summaries and range_check's results, compared by the judge; loads, stores and calls add to them, inline parts add to the word running them, only paths with Value ranges on count; `lit D Sx` writes the regions holding D and those its pointer's range touches; 44 a write outside a declared `writes`.
+
+## 2026-12-25: Memory safety M3 built: footprints, `writes`, `pure`
+
+- **As planned (entry above),** with these specifics:
+  - mem.fs keeps the word's footprint (fpr, fpw, fpx), recorded while Value ranges is on (`ms-rec`, set by the run before each hook); `ms-sx`, `ms-add` (a callee's footprint from its summary), `ms-fx`, `ms-check` (46, 44, 45 in that order); a summary ends with 17 cells, reads, writes, fpx. The run's `fp-told` checks at the word's end, after a:keep and before the summary.
+  - range_check: `fp` per body pass, returned in each result and unioned at every call; `fp_check` in `summary`; IMPURE (mem_check) are the operations whose rows have effect bits 16, 32, 64, 128 or 256.
+  - ForthRight: `:` passes its declaration through `decl-hook` ($70098, set to `fix-writes` once it exists); `const,` marks constants with flag 64, so `writes` runs only a constant for its address; any other name is an error.
+- **Certificates get footprints with M5,** not now: merkle.py's checks of the trusted code run range_check without a layout until then. range_check's per-word results (check_one) carry them, by the words owning the regions.
+- **Tests:** test_mem.py adds 12 M3 hand cases and ForthRight's `writes` resolution; gen_programs.memory_src tags words `pure` or `writes` and chains calls; the judge compares every summary's footprint.

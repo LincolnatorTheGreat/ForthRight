@@ -140,6 +140,8 @@ ROW: part 5 , 0 ,   ROW: may-end 8 , 0 ,   ROW: where 10 , 1 ,
 ROW: module 12 , 0 ,   ROW: end-module 13 , 0 ,   ROW: export 14 , 0 ,   ROW: unload 15 , 0 ,
 ( a module's imports, by the number of its module mark, from 1: Memory safety M1 )
 ROW: import 17 , 1 ,   ROW: reexport 18 , 1 ,
+( Memory safety M3: pure, an empty footprint; writes $n, definition n's regions )
+ROW: pure 19 , 0 ,   ROW: writes 20 , 1 ,
 END-MODULE
 tag-words 4 + @ CONSTANT tag-root
 : kw-find   ([ a n -- en ]) tag-root rd-look ;
@@ -196,8 +198,10 @@ tag-names 4 + @ CONSTANT tagn-root
 ( ---- tags ---- )
 0 VARIABLE ntg   0 VARIABLE seen   0 VARIABLE pend   0 VARIABLE pkey
 : seen-check ([ key -- ]) 31 and 1 swap lshift dup seen @ and IF 9 fail THEN seen @ or seen ! ;
+( writes, key 20, may be given more than once )
+: seen-kw   ([ key -- ]) dup 20 = IF drop ELSE seen-check THEN ;
 0 VARIABLE kat ([ cell ])
-: kw-hit    ([ e:cell -- ]) dup @ dup pkey ! dup seen-check  dt-here @ kat !  r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
+: kw-hit    ([ e:cell -- ]) dup @ dup pkey ! dup seen-kw  dt-here @ kat !  r, 1 ntg +! 4 + @ IF 1 pend ! ELSE 5 zeros, THEN ;
 : kw-tag    ([ a n -- ]) kw-find dup IF >row kw-hit ELSE drop 7 fail THEN ;
 ( the inputs' names, deepest first, 2 cells each, so  dec n  can name one;
   the top-most input of that name is meant. A bare rule or tag has no name )

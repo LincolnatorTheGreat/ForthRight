@@ -51,6 +51,9 @@
               38 an access touching no region   39 one not inside one region
               40 a store to another module's region
               41 a load from a region the word's module may not read
+              M3, at the word's end: 44 a write outside its writes tags
+              45 pure, but its footprint isn't empty
+              46 writes names an address in no region
   and, with it, a store that might touch a ruled cell or a descriptor cell
   and break it is refused, 18 or 32: no obligation is left for Law 5
   The program-wide part, rn-prog:
@@ -307,7 +310,9 @@ IMPORT mem
 : s-desc1  ([ i -- ]) dsc@ dup 3 + fl @ u< IF drop ELSE s-last @ swap u< IF ELSE 32 fail THEN THEN ;
 ( ---- Memory safety: each access inside one region its word's module may
   use [mem.fs, ms-place]; the code, if not, as the pass's error ---- )
-: place    ([ a size w -- ]) 60 fr @ ms-for  >r >r uv r> r> ms-place dup IF fail ELSE drop THEN ;
+( the footprint is recorded while Value ranges is on [mem.fs, M3] )
+: rec!     ([ -- ]) nd-vr @ ms-rec ! ;
+: place    ([ a size w -- ]) rec!  60 fr @ ms-for  >r >r uv r> r> ms-place dup IF fail ELSE drop THEN ;
 ( a store must keep every rule it could touch, and only Sx writes a
   descriptor cell: one that might touch either and break it is refused,
   18 or 32 [Memory safety, M2] )
@@ -342,7 +347,7 @@ IMPORT mem
    0 16 af @ - 4 * qh @ um+ swap IF drop 30 fail ELSE xhi @ swap u< IF 30 fail THEN THEN ;
 : x-out-vr ([ -- ]) x-chk  adepth 4 *  dup ql @ swap - swap qh @ swap -  4 af @ 24 nf @ 0 iv-z! iv-z@ fresh
    0 af @ d-idx dv!  8 af @ sp!  -1 naf +! ;
-: sx-vr    ([ -- ]) pop1 ulo dup xd ! d-rule  naf @ IF 0 af @ xd @ = ELSE 0 THEN
+: sx-vr    ([ -- ]) pop1 ulo dup xd ! d-rule  rec! xd @ xlo @ xhi @ ms-sx  naf @ IF 0 af @ xd @ = ELSE 0 THEN
    IF x-out-vr ELSE xd @ dup d-idx x-in-vr THEN ;
 ( a fetch: from a descriptor cell, the pointer as the path knows it; it
   holds the way back while its arena is in, error 31 )
@@ -371,6 +376,7 @@ IMPORT mem
    over 32 = or over 53 = or over 51 = or over 27 = or over 48 = or swap 50 = or ;
 ( ---- one operation: by its row, or one of the run's special cases ---- )
 : rn-op    ([ op -- ]) row!  pre-ok? 0 = IF 3 fail THEN
+   op# 63 and op-row 20 + -4 and @ $1f0 and IF rec! ms-fx THEN
    rf 255 and IF step ELSE op# 55 = IF sx-vr ELSE op# mem-op? IF op# mem ELSE special THEN THEN THEN ; export
 
 ( ---- calls ---- )
@@ -388,7 +394,8 @@ IMPORT mem
   value, and A any value. For a callee with no summary, after error 10, and
   on a path where Value ranges is off )
 : by-table ([ t -- ]) dup dv-clear  dup n-in pops  n-out 15 and FOR any push NEXT  any areg! ;
-: by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! dup dv-clear sm-go ELSE drop 10 fail by-table THEN ;
+: sm-fp    ([ -- ]) rec!  sm @ dup @ 15 and 16 * 24 + + -4 and ms-add ;
+: by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! dup dv-clear sm-go sm-fp ELSE drop 10 fail by-table THEN ;
 ( a part, inline: a frame in the caller's stack )
 : frame!   ([ t mode -- ]) 1 fp +!  16 fr !  dup 60 fr !  dup n-in rn-sp swap - 0 fr !  dup n-in 4 fr !
    n-out dup 9 u< 0 = IF drop 8 8 sfail THEN 8 fr !
@@ -454,7 +461,8 @@ IMPORT mem
 : res@     ([ d -- lo hi tz rd ]) dup acc acc@ iv-x! dup out-rd dup IF nip iv-retag iv-z@ ELSE drop acc acc@ THEN ;
 : s4v      ([ lo hi tz rd -- ]) >r >r >r s, r> s, r> s, r> s, ;
 : summary  ([ -- ]) 24 fr @ 0 = IF none THEN  60 fr @ cr-set  rn-sarena @ s-top @ + 60 fr @ 4 * rn-sums @ + -4 and !
-   8 fr @ s,  52 fr @ s,  32 fr s4  8 fr @ 15 and dup FOR dup r@ - res@ s4v NEXT drop ;
+   8 fr @ s,  52 fr @ s,  32 fr s4  8 fr @ 15 and dup FOR dup r@ - res@ s4v NEXT drop
+   17 FOR 17 r@ - ms-fp@ s, NEXT ;
 : f-res    ([ j -- ]) res@ fresh push ;
 ( a part done: its inputs replaced by its outputs, A by its A, and on in the caller )
 : dv-b1    ([ i -- ]) 1 over 31 and lshift dm @ and IF 1 over 31 and lshift 240 fr @ and IF dup dacc acc@ fresh swap dv!
@@ -469,11 +477,13 @@ IMPORT mem
    12 fr @ pc !  16 fr @ -1 fp +!  2 = IF 1 ELSE 0 THEN state ! ;
 : keeps?   ([ -- ]) 60 fr @ record 4 find-tag nip 52 fr @ 0 = and IF 20 fail THEN ;
 : told     ([ -- ]) 192 fr @ 1 and IF 15 fail THEN  192 fr @ 2 and IF 4 fail THEN ;
+( the footprint against the word's writes and pure tags [mem.fs, M3] )
+: fp-told  ([ -- ]) 60 fr @ ms-check dup IF fail ELSE drop THEN ;
 ( the word's end: the laws' verdicts, then its exits joined and its summary
   written, unless it is a part run alone )
 0 VARIABLE vr-word
 : word-end ([ -- ]) se-end dp-end te-end  vr-word @ nd-vr !
-   vr-word @ IF 60 fr @ n-out dup 9 u< IF 8 fr ! joins told keeps? summary ELSE drop 8 sfail THEN THEN  4 state ! ;
+   vr-word @ IF 60 fr @ n-out dup 9 u< IF 8 fr ! joins told keeps? fp-told summary ELSE drop 8 sfail THEN THEN  4 state ! ;
 : finish   ([ -- ]) fp @ 1 = IF word-end ELSE told keeps? back THEN ;
 
 ( ---- one item of the log, at pc ---- )
@@ -497,7 +507,7 @@ IMPORT mem
 : inputs   ([ -- ]) 64 FOR r@ 1 - in-k1 NEXT ;
 : a-start  ([ k -- ]) a-rule? IF ar-lo @ ar-hi @ ar-tz @ 0 iv-entry iv-z@ ELSE 0 -1 0 0 THEN rn-a! ;
 : dv0      ([ -- ]) 8 FOR 0 r@ 1 - dv! NEXT  0 naf ! ;
-: top!     ([ k -- ]) dv0  1 fp !  0 16 fr !  dup 60 fr !  cr-set  0 0 fr !  64 4 fr !  0 8 fr !  0 12 fr !  0 20 fr !
+: top!     ([ k -- ]) dv0 ms-fp0  1 fp !  0 16 fr !  dup 60 fr !  cr-set  0 0 fr !  64 4 fr !  0 8 fr !  0 12 fr !  0 20 fr !
    0 24 fr !  0 192 fr !  0 28 fr !  0 nex !  60 fr @ lg-def@ pc ! ;
 ( does word k call or jump to itself )
 0 VARIABLE wk   0 VARIABLE sr-p   0 VARIABLE sr-e   0 VARIABLE sr-f
@@ -584,8 +594,8 @@ IMPORT mem
   Stack effects, Max stack depth, Termination, the rec N bound, Value
   ranges; more than 64 inputs counts as Termination's error 2 ---- )
 0 VARIABLE rn-stage export   0 VARIABLE rn-word export   0 VARIABLE rn-code export
-( the pass's codes 38-41 are Memory safety's, stage 8 )
-: vr-st    ([ code -- st ]) 38 - 4 u< IF 8 ELSE 7 THEN ;
+( the pass's codes 38-46 are Memory safety's, stage 8 )
+: vr-st    ([ code -- st ]) 38 - 9 u< IF 8 ELSE 7 THEN ;
 : stage    ([ -- code st ]) se-err @ IF se-err @ 3 ELSE dp-err @ IF dp-err @ 4 ELSE te-err @ IF te-err @ 5 ELSE
    nd-err @ 2 = IF 2 5 ELSE pn-err @ IF pn-err @ 6 ELSE rn-err @ IF rn-err @ dup vr-st ELSE nd-err @ IF nd-err @ 7 ELSE 0 0
    THEN THEN THEN THEN THEN THEN THEN ;

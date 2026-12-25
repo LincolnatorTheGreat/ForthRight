@@ -60,6 +60,10 @@ hal0: decl,      ([ a n -- ]) Tw ;hal0
 ( ' of an unknown name is an error, and gives 0 )
 :0 t-none ([ z -- z ]) error ;0
 :0 '     ([ -- xt ]) word find dup U0 t-none 4 + @ ;0
+( a colon definition's declaration, once read, goes through the word in
+  $70098 before it is kept, once Memory safety's writes is defined; 0 before )
+:0 hk-none ([ z -- ]) drop ;0
+:0 decl-hook ([ -- ]) $70098 @ dup U0 hk-none execute ;0
 
 ( ---- the crit-bit dictionary, built first: HALforth keeps a plain list ----
   Each entry has 3 cells just before it, its node: -12 the bit it tests,
@@ -450,7 +454,7 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 :0 abandon  ([ -- ]) unlink ;0
 :0 c-emit   ([ -- ]) emit-word free-hlpr clean? U0 abandon ;0
 :0 c-bad    ([ -- ]) cerr abandon ;0
-:0 :  ([ -- ]) errs!  0 header  latest @ $71004 !  decl-text save-note  0 $71000 !  $74000 $71090 !  parse
+:0 :  ([ -- ]) errs!  0 header  latest @ $71004 !  decl-text decl-hook save-note  0 $71000 !  $74000 $71090 !  parse
    clean? U0 abandon  struct-ok? U0 c-bad  rstack-ok U0 rs-err  c-emit ;0
 
 ( ---- HAL: name, stack comment, words, ;HAL ----
@@ -485,7 +489,7 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
   memory from data space, at here, aligned to whole cells; fresh memory is zero.
   From dp on, ForthRight's own colon is used. )
 : note-n  ([ -- ]) 32 $70200 c!  45 $70201 c!  45 $70202 c!  32 $70203 c!  110 $70204 c!  5 $70020 ! ;
-: const,  ([ n -- ]) 2 header  note-n  begin-def latest @ 4 + !  note decl,
+: const,  ([ n -- ]) 66 header  note-n  begin-def latest @ 4 + !  note decl,
    dp @ latest @ 12 + !  num,  dp @ latest @ 12 + @ - latest @ 16 + !
    dp @ 3 + 3 invert and dp !  latest @ compile,  ret, ;
 : allot     ([ n -- a:cell ]) 3 + 3 invert and  dp @ 3 + 3 invert and  dup >r + dp !  r> ;
@@ -539,6 +543,8 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 : region-arena  ([ a n -- ]) inv-start k-arena inv-end ;
 : region-ring   ([ a n -- ]) inv-start k-ring inv-end ;
 : memory   ([ a n -- ]) inv-start k-memory inv-end ;
+
+
 : BUFFER:   ([ v n -- | may-end ]) swap >r dup var, swap  over over region-buffer  over over r> starts  rules ;
 : VARIABLE  ([ v -- | may-end ]) >r 4 var, 4  over over region-var  over over r> starts  rules ;
 
@@ -918,6 +924,37 @@ END-MODULE
   from j lg-def@ to k+1 lg-def@. Definitions must be numbered 0, 1, 2 ...
   in the log's order, or lg-ok fails. )
 : +!       ([ n a:cell -- ]) swap over @ + swap ! ;
+
+( ---- writes name, in a colon definition's declaration [Memory safety M3]:
+  the log stays name-free, so the name is replaced by the address it gives,
+  writes $a, and the checker reads the region holding a. The name must be a
+  constant [flag 64, set by const, for VARIABLE BUFFER: ARENA: RING: and
+  the like], run here for its address; anything else is an error. The text is rebuilt in wr-buf, then copied back
+  to the note at $70200, its length at $70020 ---- )
+0 1024 BUFFER: wr-buf   0 VARIABLE wr-n   0 VARIABLE wr-i   0 VARIABLE wr-s   0 VARIABLE wr-w   0 VARIABLE wr-any
+: wr-c     ([ c -- ]) wr-n @ 1023 and wr-buf + c!  1 wr-n +! ;
+: nt@      ([ i -- c ]) 1023 and $70200 + c@ ;
+: nt-len   ([ -- n ]) $70020 @ 1023 and ;
+: blank?   ([ c -- f ]) 33 u< ;
+: in-tok?  ([ -- f ]) wr-i @ nt-len u< IF wr-i @ nt@ blank? 0 = ELSE 0 THEN ;
+: in-gap?  ([ -- f ]) wr-i @ nt-len u< IF wr-i @ nt@ blank? ELSE 0 THEN ;
+( the token wr-s..wr-i: is it  writes  )
+: tk-c=    ([ k c -- f ]) swap wr-s @ + nt@ = ;
+: writes?  ([ -- f ]) wr-i @ wr-s @ - 6 = IF 0 119 tk-c= 1 114 tk-c= and 2 105 tk-c= and 3 116 tk-c= and
+   4 101 tk-c= and 5 115 tk-c= and ELSE 0 THEN ;
+: wr-copy  ([ -- ]) wr-i @ wr-s @ - FOR wr-i @ r@ - nt@ wr-c NEXT ;
+: wr-hex   ([ n -- ]) 36 wr-c 8 FOR dup r@ 1 - 4 * rshift 15 and hexch wr-c NEXT drop ;
+( the name as the token, looked up: the address a constant gives, or 0 after an error )
+: wr-const ([ en -- a ]) dup flags 64 and IF 4 + @ execute ELSE drop 0 error THEN ;
+: wr-name  ([ -- ]) wr-i @ wr-s @ - dup $70008 !  FOR wr-i @ r@ - nt@ $70100 wr-i @ wr-s @ - + r@ - c! NEXT
+   find dup IF wr-const ELSE error THEN wr-hex ;
+: wr-tok   ([ -- ]) wr-i @ wr-s !  nt-len FOR in-tok? WHILE 1 wr-i +! NEXT
+   wr-w @ IF wr-name ELSE wr-copy THEN  writes? wr-w !  wr-w @ wr-any @ or wr-any ! ;
+: wr-gap   ([ -- ]) nt-len FOR in-gap? WHILE wr-i @ nt@ wr-c 1 wr-i +! NEXT ;
+: wr-back  ([ -- ]) wr-n @ 1023 and dup $70020 !  FOR wr-n @ r@ - wr-buf + c@ $70200 wr-n @ + r@ - c! NEXT ;
+: fix-writes ([ -- | may-end ]) 0 wr-n ! 0 wr-i ! 0 wr-w ! 0 wr-any !
+   nt-len FOR wr-i @ nt-len u< WHILE wr-gap wr-i @ nt-len u< IF wr-tok THEN NEXT  wr-any @ IF wr-back THEN ;
+' fix-writes $70098 !
 MODULE logs
 0 VARIABLE lg-in   0 VARIABLE lg-bad   0 VARIABLE lg-nd   0 VARIABLE lg-tab
 : lg-start ([ -- ]) 0 lg-in ! 0 lg-bad ! ; export

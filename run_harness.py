@@ -100,6 +100,15 @@ class Result:
     def peaks(self, num):
         return tuple(v - (1 << 32) if v >> 31 else v for v in (self.get(PEAK + 8 * num + 4 * j) for j in range(2)))
     def term(self, num): return tuple(self.get(TTAB + 12 * num + 4 * j) for j in range(3))
+    def footprint(self, num):
+        """Memory safety M3: (reads, writes, impure) from word num's summary,
+        as sets of region numbers, or None with no summary."""
+        a = self.get(SUMS + 4 * num)
+        if not a: return None
+        n = self.get(a) & 15; f = a + 24 + 16 * n
+        bits = lambda b: frozenset(i for i in range(256) if self.get(b + 4 * (i // 32)) >> (i % 32) & 1)
+        return bits(f), bits(f + 32), self.get(f + 64)
+
     def mem(self, ndefs, nregs, nimps, nmods):
         """Memory safety's tables, in mem_check.Layout's shape (lists for comparing)."""
         g = self.get
@@ -189,7 +198,8 @@ TERR = [('excuse loops', 6), ('formula', 1), ('more than 64', 2),
 PREP = {'but the image does not hold it': 26, 'a part with no parent after it': 1, 'which is a part of': 2, 'takes the address of': 3, 'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
         'outside its rule': 24, 'holds only if': 25}
 ERR = {'touches no region': 38, 'is not inside one region': 39, 'a region another module owns': 40,
-       'its module may not read': 41,
+       'its module may not read': 41, "declaration's writes doesn't name": 44, 'is tagged pure, but': 45,
+       'writes names an address in no region': 46,
        'needs a memory rule giving the range': 27, 'must be one range of cell-aligned': 28,
        'may overflow the arena': 29, 'may underflow the arena': 30, 'that is switched in': 31, 'only Sx may': 32,
        'is tagged a:keep': 20, 'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
@@ -266,7 +276,7 @@ def expected(h):
         try: t['sums'][k] = c.summary(k, [c.label[k]])
         except rc.RangeLawError as e:
             code = code_of(ERR, str(e), 'Value ranges refusal')
-            return (8 if 38 <= code <= 41 else 7, w['num'], code, str(e)), t
+            return (8 if 38 <= code <= 46 else 7, w['num'], code, str(e)), t
     return None, t
 
 
@@ -303,6 +313,8 @@ def judge(src, h, res):
             outs, A = res.summary(num)
             assert outs == [cells(v) for v in r['outs']], (src, num, 'outputs', outs, [cells(v) for v in r['outs']])
             assert A == cells(r['A']), (src, num, 'A', A, cells(r['A']))
+            fp = res.footprint(num)                     # Memory safety M3
+            assert fp == r['fp'], (src, num, 'footprint', fp, r['fp'])
     if want is None: return 'agree'
     return '%s both refuse %d' % (STAGES[want[0]], want[2])
 

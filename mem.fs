@@ -34,7 +34,14 @@
     42 a memory rule not inside one region   43 unload with nothing to unload
   ms-place's codes: 38 an access touching no region   39 one not inside one
     region   40 a store to another module's region   41 a load from a
-    region the module may not read                                      )
+    region the module may not read
+  M3, 2026-12-25: the word's footprint, the regions it reads and writes, a
+  bit each by their place in the table, and fpx, 1 if it does anything else
+  a pure word may not: I/O, the translator, X, Sx. ms-rec says whether to
+  record: on while Value ranges is. Loads, stores, Sx [ms-sx] and calls
+  [ms-add, from the callee's summary] add to it; ms-check holds it against
+  the word's tags: 46 writes names an address in no region, 44 a write
+  outside them, 45 pure but the footprint isn't empty.                  )
 
 MODULE mem
 IMPORT logs
@@ -127,7 +134,12 @@ IMPORT logs
 : allow?   ([ i -- f ]) p-w @ IF 12 reg@ @ pm-m @ = ELSE dup 12 reg@ @ anc has? swap
    dup 20 reg@ @ swap 12 reg@ @ exps has? and or THEN ;
 : deny     ([ -- ]) pcode @ 0 = IF p-w @ IF 40 ELSE 41 THEN pcode ! THEN ;
-: pl-held  ([ i -- ]) 1 nheld +! allow? 0 = IF deny THEN ;
+( ---- M3: the footprint ---- )
+0 32 BUFFER: fpr   0 32 BUFFER: fpw   0 VARIABLE fpx   0 VARIABLE ms-rec export
+: ms-fp0   ([ -- ]) fpr clear32  fpw clear32  0 fpx ! ; export
+: fp-add   ([ i -- ]) p-w @ IF fpw ELSE fpr THEN set! ;
+: ms-fx    ([ -- ]) ms-rec @ IF 1 fpx ! THEN ; export
+: pl-held  ([ i -- ]) 1 nheld +!  ms-rec @ IF dup fp-add THEN  allow? 0 = IF deny THEN ;
 : pl1      ([ i -- ]) dup 8 reg@ @ IF dup touch? IF 1 ntouch +! THEN dup held? IF pl-held ELSE drop THEN
    ELSE drop THEN ;
 ( an access of size bytes at an address in lo..hi, w 1 for a store, by a
@@ -143,6 +155,32 @@ IMPORT logs
 : rl-rec   ([ r -- ]) -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup rl-tag 24 + NEXT drop ELSE drop THEN ;
 : ms-rules ([ -- ]) ndef @ dup FOR dup r@ - record rl-rec NEXT drop
    dt-pw @ -4 and dup @ FOR dup r@ 4 * + -4 and @ rl-rec NEXT drop ;
+
+( Sx with descriptor cell D, its pointer's rule lo..hi: it writes the
+  regions holding D and those the pointer's range touches )
+0 VARIABLE t-lo   0 VARIABLE t-hi
+: tch2?    ([ i -- f ]) dup 0 reg@ @ t-hi @ swap u< 0 = swap r-last t-lo @ u< 0 = and ;
+: sx1      ([ i -- ]) dup 8 reg@ @ IF dup held? over tch2? or IF dup fpw set! THEN THEN drop ;
+: ms-sx    ([ D lo hi -- ]) ms-rec @ IF t-hi ! t-lo ! dup p-lo ! 3 + p-last !  1 fpx !
+   ms-nregs @ dup FOR dup r@ - sx1 NEXT drop ELSE drop drop drop THEN ; export
+( a callee's footprint, from its summary: 17 cells, reads, writes, fpx )
+0 VARIABLE os   0 VARIABLE od
+: or1      ([ j -- ]) 4 * >r r@ os @ + -4 and @ r@ od @ + -4 and @ or r> od @ + -4 and ! ;
+: or8      ([ src dst -- ]) od ! os !  8 FOR r@ 1 - or1 NEXT ;
+: ms-add   ([ a -- ]) ms-rec @ IF dup fpr or8 dup 32 + fpw or8 64 + -4 and @ fpx @ or fpx ! ELSE drop THEN ; export
+( cell i of the footprint, for a summary: 0-7 reads, 8-15 writes, 16 fpx )
+: ms-fp@   ([ i -- v ]) dup 16 = IF drop fpx @ ELSE dup 8 u< IF 4 * fpr ELSE 8 - 4 * fpw THEN + -4 and @ THEN ; export
+( the footprint against word k's tags: 0, or 46, 44 or 45 in that order )
+0 32 BUFFER: alw   0 VARIABLE wr-has   0 VARIABLE ck
+: ck!      ([ c -- ]) ck @ IF drop ELSE ck ! THEN ;
+: al1      ([ i -- ]) dup 8 reg@ @ IF dup held? IF dup alw set! 1 nheld +! THEN THEN drop ;
+: wr-tag   ([ t:cell -- ]) dup @ 20 = IF 1 wr-has !  4 + @ dup p-lo ! p-last !  0 nheld !
+   ms-nregs @ dup FOR dup r@ - al1 NEXT drop  nheld @ 0 = IF 46 ck! THEN ELSE drop THEN ;
+: outside? ([ -- f ]) 0 8 FOR fpw r@ 1 - 4 * + -4 and @ alw r@ 1 - 4 * + -4 and @ invert and or NEXT 0 = 0 = ;
+: any?     ([ -- f ]) fpx @ 8 FOR fpr r@ 1 - 4 * + -4 and @ or fpw r@ 1 - 4 * + -4 and @ or NEXT 0 = 0 = ;
+: ms-check ([ k -- code ]) 0 ck ! 0 wr-has !  alw clear32
+   dup record -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup wr-tag 24 + NEXT drop ELSE drop THEN
+   wr-has @ IF outside? IF 44 ck! THEN THEN  record 19 find-tag nip IF any? IF 45 ck! THEN THEN  ck @ ; export
 
 : ms-gather ([ -- ]) 0 ms-err ! 0 ms-at ! 0 ms-nregs ! 0 ms-nimps ! 0 ms-nmods ! 0 nopen ! 0 pwk ! 0 nends !
    -1 cur ! -1 last ! -1 pm-m !  0 0 up@ !  64 FOR 0 r@ 1 - 4 * gone + -4 and ! NEXT  lg-start

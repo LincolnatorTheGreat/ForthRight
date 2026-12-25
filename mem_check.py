@@ -11,6 +11,12 @@ M2 (2026-12-25): `place` -- each access must lie inside one region the
 word's module may use (38-41); `rules` -- each memory rule inside one
 region (42). range_check calls them from its Value ranges pass.
 
+M3 (2026-12-25): footprints -- the regions a word reads and writes, by
+their place in the table, and whether it does anything else a pure word
+may not (IMPURE operations). `held` gives the regions an access adds;
+`fp_check` checks a word's footprint against its `writes` and `pure` tags
+(46, 44, 45).
+
 Modules are numbered by their module marks in the log, from 1; 0 is
 everything outside every module. A region, @first..last:kind, is owned by
 the innermost module open where the log has it, belongs to the definition
@@ -26,7 +32,14 @@ ERRORS = {33: 'more regions than the table holds', 34: 'more modules than the ta
           37: 'end-module with no module open, or more than 32 open',
           38: 'touches no region', 39: 'is not inside one region',
           40: 'stores into a region another module owns', 41: 'reads a region its module may not read',
-          42: 'a memory rule not inside one region', 43: 'unload with no module to unload'}
+          42: 'a memory rule not inside one region', 43: 'unload with no module to unload',
+          44: "writes a region its declaration's writes doesn't name",
+          45: 'is tagged pure, but touches memory or does I/O',
+          46: 'writes names an address in no region'}
+# operations a pure word may not use: their rows' effect bits 16 input, 32
+# output, 64 translator, 128 X, 256 Sx (decided 2026-12-25)
+IMPURE = {'key', 'emitc', 'exec', 'comma', 'sysvars', 'defn', 'complit', 'compref', 'compchar', 'note',
+          'xchg', 'rewind'}
 
 
 class MemError(Exception):
@@ -146,4 +159,29 @@ def rules(L, t):
             if tag[0] != MEM_RULE: continue
             st, last = tag[1], (tag[2] - 1) & M32
             if not any(r[2] and r[0] <= st and last <= (r[1] - 1) & M32 for r in L.regions): return 42
+    return None
+
+
+def held(L, lo, last):
+    """The live regions holding every byte lo..last, by their place in the table."""
+    return [i for i, r in enumerate(L.regions) if r[2] and r[0] <= lo and last <= (r[1] - 1) & M32]
+
+
+def touching(L, lo, hi):
+    """The live regions holding any byte lo..hi."""
+    return [i for i, r in enumerate(L.regions) if r[2] and r[0] <= hi and lo <= (r[1] - 1) & M32]
+
+
+def fp_check(L, writes, pure, fp):
+    """A word's footprint (reads, writes, impure) against its tags: writes,
+    the addresses its `writes` tags give (None for no tag), and pure.
+    -> None, or 46, 44 or 45, in that order."""
+    if writes is not None:
+        allowed = set()
+        for a in writes:
+            h = held(L, a, a)
+            if not h: return 46
+            allowed.update(h)
+        if not set(fp[1]) <= allowed: return 44
+    if pure and (fp[0] or fp[1] or fp[2]): return 45
     return None

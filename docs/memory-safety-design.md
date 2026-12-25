@@ -1,6 +1,6 @@
 # Memory safety: design (2026-12-24)
 
-Status: approved 2026-12-24. M1 built 2026-12-24, M2 built 2026-12-25 (see §7). It gathers what the record already decides about Memory safety (each item names its source) and adds a build order. Nothing here is built yet, except where it says so.
+Status: approved 2026-12-24. M1 built 2026-12-24, M2 and M3 built 2026-12-25 (see §7). It gathers what the record already decides about Memory safety (each item names its source) and adds a build order. Nothing here is built yet, except where it says so.
 
 ## 1. The law
 
@@ -65,7 +65,7 @@ Each step is built in the Python oracle (range_check.py, with Memory safety as i
 
 1. **M1, regions in the log:** `VARIABLE`, `BUFFER:`, `ARENA:`, `RING:`, `table:` and `values:` emit region declarations with their owner; the checker gathers them. *Built 2026-12-24:* `@$first..$last:kind` (var buffer arena ring memory, and `a n memory` for hand-placed memory); the owner is the module the log has it in, and a region belongs to the definition before it, exported with it. `IMPORT` and `REEXPORT` write `import N` and `reexport N`, modules numbered by their marks from 1, 0 outside every module. mem.fs gathers the tables in the run's program-wide stage, mem_check.py is its oracle (codes 33–37 for a full table or marks that don't nest). `table:`, `values:` and `TVARIABLE` get regions when they are built.
 2. **M2, placement:** every load and store must land in one allowed region; read and write permissions by module. *Built 2026-12-25:* `@ ! c! w! c@ w@` and the operations through A, in range_check (when given mem_check's layout) and the run together; codes 38–41 in stage 8, 42 for a memory rule not inside one region, 43 for an unload with nothing to unload. A nested module reads the regions of the modules around it and what they import; it writes only its own. A store that might touch a ruled or descriptor cell and break it is refused (18, 32). range_check without a layout, as the trusted code's Laws 1–4 tests use it, still leaves those as obligations until M5.
-3. **M3, footprints:** read and write sets in summaries and certificates; `writes R` checked; calls compose.
+3. **M3, footprints:** read and write sets in summaries and certificates; `writes R` checked; calls compose. *Built 2026-12-25:* the read and write sets, a bit per region of mem.fs's table, plus a bit for anything else a pure word may not do (I/O, the translator, X, Sx), in the run's summaries and range_check's results; loads, stores, `Sx` (the regions holding its descriptor and those its pointer's range touches) and calls add to them, on paths with Value ranges on. ForthRight writes `writes name` as `writes $a`, the address the constant gives (const, marks constants with flag 64); 44 a write outside the named regions, 45 `pure` with a non-empty footprint, 46 an address in no region. range_check's per-word results name the footprint's regions by their owning words; certificates (merkle.py) get them with M5, when the trusted code is checked with a layout.
 4. **M4, arenas:** fixed-offset fresh reads, descriptor stores while inactive, P-relative indexes.
 5. **M5, the trusted code passes:** ForthRight and the checker's own words (938 stores are Law 5 obligations today) are made to place every access, by guards or masks where the ranges don't already do it.
 

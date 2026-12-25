@@ -77,7 +77,7 @@ ERRORS = {
 # tag keys
 REC, DEC, FOREVER, KEEP, PART = 1, 2, 3, 4, 5
 MEM_RULE, MEM_START = 6, 7
-REGION, IMPORT, REEXPORT = 16, 17, 18
+REGION, IMPORT, REEXPORT, PURE, WRITES = 16, 17, 18, 19, 20
 # region kinds (Memory safety M1, 2026-12-24): @first..last:kind
 KINDS = {'var': 1, 'buffer': 2, 'arena': 3, 'ring': 4, 'memory': 5}
 WHERE, DECF = 10, 11            # where [ ... ], and dec [ ... ]: a formula's start, end, and text start
@@ -91,7 +91,9 @@ TAGS = {'where': (10, True), 'rec': (1, True), 'dec': (2, True), 'forever': (3, 
         # keys 12-15: 11 is dec [ ... ]'s, DECF (fixed 2026-12-23)
         'module': (12, False), 'end-module': (13, False), 'export': (14, False), 'unload': (15, False),
         # a module's imports, by the number of its module mark, from 1 (Memory safety M1)
-        'import': (17, True), 'reexport': (18, True)}
+        'import': (17, True), 'reexport': (18, True),
+        # Memory safety M3: pure, an empty footprint; writes $n, the regions of definition n (repeatable)
+        'pure': (19, False), 'writes': (20, True)}
 
 
 class DeclError(Exception):
@@ -311,7 +313,7 @@ def tags(toks, ranges, names=()):
             out.append((A_RULE,) + spec(t[2:], ranges) + (0, 0)); continue
         if t not in TAGS: raise DeclError(7, t)
         key, takes = TAGS[t]
-        if key in seen: raise DeclError(9, t)
+        if key in seen and key != WRITES: raise DeclError(9, t)
         seen.add(key)
         if takes:
             if i >= len(toks): raise DeclError(24 if key == WHERE else 8, t)
@@ -516,6 +518,12 @@ class Decls:
         """{tag key: first argument} for the word's tags other than memory rules."""
         r = self.words.get(key)
         return {} if r is None else {t[0]: t[1] for t in r[3] if t[0] not in (MEM_RULE, MEM_START, A_RULE)}
+
+    def writes(self, key):
+        """The definitions a word's `writes` tags name, in order, or None if it has none."""
+        r = self.words.get(key)
+        w = [t[1] for t in (r[3] if r else ()) if t[0] == WRITES]
+        return w or None
 
     def a_rule(self, key):
         """The rule on A, (lo, hi, tz), from the tag A:rule, or None."""

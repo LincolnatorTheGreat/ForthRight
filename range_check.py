@@ -483,11 +483,14 @@ class Checker:
         self.words = {w['key']: w for w in prog}
         self.label = {w['key']: label(w) for w in prog}
         self.con, self.arule, self.keep = {}, {}, set()
+        self.pure, self.wr = set(), {}
         from decl_table import KEEP, WHERE, FORMULA, S32
         for w in prog:
             a = tab.a_rule(w['key'])
             if a is not None: self.arule[w['key']] = arc_rule(a)
             if KEEP in tab.tags(w['key']): self.keep.add(w['key'])
+            if 19 in tab.tags(w['key']): self.pure.add(w['key'])        # pure (Memory safety M3)
+            self.wr[w['key']] = tab.writes(w['key']) if hasattr(tab, 'writes') else None
             if WHERE in tab.tags(w['key']):
                 raise RangeLawError('%s: where [ ... ]: using a formula needs Law 8 (the proof kernel)' % label(w))
         for w in prog:                     # contracts: the rules on the stack items
@@ -565,6 +568,10 @@ class Checker:
             res = self.body(key, self.contract_entry(key), self.a_entry(key), path)
         finally:
             self.cur.pop()
+        if self.mem is not None:                   # M3: the footprint against writes and pure
+            import mem_check
+            code = mem_check.fp_check(self.mem, self.wr.get(key), key in self.pure, res['fp'])
+            if code: raise RangeLawError('%s: %s' % (' -> '.join(path), mem_check.ERRORS[code]))
         self.sums[key] = res
         return res
 
@@ -662,9 +669,9 @@ class Checker:
 
     mem = None                                     # Memory safety's layout (mem_check, M2), or not checked
 
-    def place(self, key, a, size, write, fail):
+    def place(self, key, a, size, write, fail, fp):
         """Memory safety, M2: the access must lie inside one region key's
-        module may use."""
+        module may use; M3: those regions go into the footprint fp."""
         if self.mem is None: return
         import mem_check
         m = self.mem.mod.get(self.words[key]['num'], 0)
@@ -673,12 +680,14 @@ class Checker:
         code = mem_check.place(self.mem, m, a.lo, a.hi, size, write, self._pm[m])
         if code:
             fail('%s of %d bytes at %r %s' % ('store' if write else 'load', size, a, mem_check.ERRORS[code]))
+        fp[1 if write else 0].update(mem_check.held(self.mem, a.lo, a.hi + size - 1))
 
     # -- one pass over the body from a given entry state
     def body(self, key, st, A, path, desc=None):
         name = ' -> '.join(path)
         def fail(msg): raise RangeLawError('%s: %s' % (name, msg))
-        def place(a, size, write): self.place(key, a, size, write, fail)
+        fp = [set(), set(), 0]                         # Memory safety M3: reads, writes, impure
+        def place(a, size, write): self.place(key, a, size, write, fail, fp)
         con, effects = self.con[key], self.effects
         st, rs = list(st), []
         exits, back = [], []                   # exits: (stack, A or None if unknown)
@@ -750,6 +759,7 @@ class Checker:
                 stack += [con.get(('out', j), ANY).entry() for j in range(o - 1, -1, -1)]
                 return FULL()
             r = self.use(tgt, args, A, path + [self.label[tgt]], d)
+            fp[0].update(r['fp'][0]); fp[1].update(r['fp'][1]); fp[2] |= r['fp'][2]
             stack += [fresh(v) for v in reversed(r['outs'])]
             for D in self.arenas.get(tgt, self.no_arenas).enters:
                 if tgt in self.inline and D in r.get('desc', {}): d[D] = r['desc'][D]
@@ -762,14 +772,20 @@ class Checker:
             (s2, r2, A2), dead = refine((st + [desc[x] for x in dk], rs, A), f, nz)
             return s2[:len(st)], r2, A2, dict(zip(dk, s2[len(st):])), dead
 
+        from mem_check import IMPURE
         for op in self.words[key]['ops']:
             k = op[0]
+            if k in IMPURE: fp[2] = 1                # M3: what a pure word may not do
             if frames:                             # how deep the arena went with the last op
                 f = frames[-1]; f['rmax'] = max(f['rmax'], len(st) - f['below'])
             if k == 'xchg':
                 D = pop().lo                       # Stack effects: a literal is just before Sx
                 rule = self.desc_rule(D, fail)
                 lo, hi = rule.parts[0]
+                if self.mem is not None:                       # M3: Sx writes its arena
+                    import mem_check
+                    fp[1].update(mem_check.held(self.mem, D, D + 3)); fp[1].update(mem_check.touching(self.mem, lo, hi))
+                fp[2] = 1
                 if frames and frames[-1]['D'] == D:            # switch out
                     f = frames.pop()
                     Q, r = f['Q'], len(st) - f['below']
@@ -924,7 +940,8 @@ class Checker:
                 v = exits[0][2][D]
                 for _, _a, d in exits[1:]: v = join(v, d[D])
                 dout[D] = v
-        return {'outs': outs, 'A': Aout, 'back': back, 'keepsA': keepsA, 'desc': dout}
+        return {'outs': outs, 'A': Aout, 'back': back, 'keepsA': keepsA, 'desc': dout,
+                'fp': (frozenset(fp[0]), frozenset(fp[1]), fp[2])}
 
 
 def check(h, roots=None, decls=None, machine=None):
@@ -1011,7 +1028,13 @@ def check_one(c, k):
     has_in = any(side == 'in' for side, _ in c.con[k]) or k in c.arule
     how = 'invariant' if k in c.parts else 'contract' if has_in else 'any input'
     r = c.summary(k, [c.label[k]])
-    return {'name': c.label[k], 'checked': how, 'outs': r['outs']}
+    out = {'name': c.label[k], 'checked': how, 'outs': r['outs']}
+    if c.mem is not None:                # Memory safety M3: the footprint, by the words owning its regions
+        by_num = {w['num']: c.label[key] for key, w in c.words.items()}
+        name = lambda i: by_num.get(c.mem.regions[i][4], 'region %#x' % c.mem.regions[i][0])
+        out['footprint'] = {'reads': sorted(name(i) for i in r['fp'][0]),
+                            'writes': sorted(name(i) for i in r['fp'][1]), 'pure': not any(r['fp'])}
+    return out
 
 
 def group_parts(prog, tab, c):

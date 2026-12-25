@@ -167,6 +167,9 @@ def memory_src(r):
         elif c == 3: out.append('([ %s $%x ])' % (r.choice(['import', 'reexport']), r.randint(1, mods + 1)))
         elif c == 4: out.append('([ export ])')
         elif c == 5 and depth == 0 and (ended or r.randrange(8) == 0): out.append('([ unload ])'); ended -= 1
-        else: out.append(':w%s ([ -- ]) %s ;' % ('abcdefghijklmnop'[w % 16], access(r, regs))); w += 1
+        else:                         # a word: an access, maybe a call to the word before, maybe tagged
+            tag = r.choice(['', '', ' | pure', ' | writes $%x' % (r.choice(regs)[0] if regs else 0x2000)])
+            call = ' w' + 'abcdefghijklmnop'[(w - 1) % 16] if w and r.randrange(3) == 0 else ''
+            out.append(':w%s ([ --%s ]) %s%s ;' % ('abcdefghijklmnop'[w % 16], tag, access(r, regs), call)); w += 1
     out += ['([ @$%x..$%x:%s ])' % (a, a + 4 * n - 1, r.choice(KINDS)) for a, n in todo]
     return '  '.join(out + [':zz ([ -- ]) ;'])
