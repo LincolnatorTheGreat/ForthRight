@@ -18,6 +18,15 @@ def generators():
     return [('word', lambda r: t.word(r)[0], 0), ('group', t.group, 500009), ('program', ce.program_src, 900007)]
 
 
+def prepared(src):
+    """The program, booted with its declared starts four times in five (the
+    rest test the image check): -> h, or None if it isn't HAL."""
+    try: h = run(src)
+    except TranslateError: return None
+    if sum(src.encode()) % 5: RH.boot(h)
+    return h
+
+
 def sources(seed, n):
     """(case, src) for this shard's cases, three programs each."""
     r = random.Random()
@@ -32,7 +41,7 @@ if __name__ == '__main__':
     n = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else 100
     tally = {}
     for _, src in sources(seed, n):
-        try: h = run(src)
-        except TranslateError: tally['not HAL'] = tally.get('not HAL', 0) + 1; continue
+        h = prepared(src)
+        if h is None: tally['not HAL'] = tally.get('not HAL', 0) + 1; continue
         k = RH.judge(src, h, RH.model(h)); tally[k] = tally.get(k, 0) + 1
     print('seed %d: %s' % (seed, dict(sorted(tally.items()))))

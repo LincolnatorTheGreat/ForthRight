@@ -5,9 +5,10 @@
   only marks where each one is: an output item holds the first byte after
   its [, the address of its ], -1, and t, the start of the declaration's
   text; a dec [ ] or where [ ] tag holds start end t as its arguments. This
-  reads each formula into the run's nodes: an input name pushes that
-  input's node, A the A node, a number a constant, and an operation runs
-  the run's step alone, with no precondition. Nothing is executed. Using a
+  reads each formula into the run's nodes [nodes.fs]: an input name
+  pushes that input's node, numbered from 0 at the top as at a word's
+  start, A the A node, a number a constant, and an operation runs the
+  run's step alone, with no precondition. Nothing is executed. Using a
   formula still needs Law 8: the checkers refuse it.
 
   The input names are read again from the text: the tokens before the
@@ -34,7 +35,7 @@ formula-words 4 + @ CONSTANT fop-root
 
 MODULE formula
 IMPORT reader
-IMPORT run
+IMPORT nodes
 
 0 VARIABLE fo-err export   0 VARIABLE fo-at export
 ( this formula's first error, and how many values it holds )
@@ -58,12 +59,12 @@ IMPORT run
 
 ( ---- the tokens: each pushes one node, or runs one step ---- )
 : fo-room? ([ -- f ]) fo-d @ 32 u< dup 0 = IF 23 fo-fail THEN ;
-: fo-in1   ([ k -- ]) >r 0 -1 0 0 r> rn-input 1 fo-d +! ;
+: fo-in1   ([ k -- ]) nin @ 1 - swap - >r 0 -1 0 0 r> rn-input 1 fo-d +! ;
 : fo-in    ([ k -- ]) fo-room? IF fo-in1 ELSE drop THEN ;
-: fo-reg   ([ -- ]) fo-room? IF rn-areg 1 fo-d +! THEN ;
+: fo-reg   ([ -- ]) fo-room? IF areg@ push 1 fo-d +! THEN ;
 : fo-lit   ([ v -- ]) fo-room? IF rn-lit 1 fo-d +! ELSE drop THEN ;
 : fo-takes ([ op -- k ]) 63 and op-row 4 + @ ;
-: fo-op1   ([ op -- ]) dup fo-takes 1 - 0 swap - fo-d +!  rn-step ;
+: fo-op1   ([ op -- ]) dup fo-takes 1 - 0 swap - fo-d +!  row! step ;
 : fo-op    ([ op -- ]) dup fo-takes fo-d @ swap u< IF drop 23 fo-fail ELSE fo-op1 THEN ;
 : fo-num   ([ a n -- ]) rd-number dup IF nip nip 2 = IF 2 ELSE 22 THEN fo-fail
    ELSE drop 2 = IF 0 swap - THEN fo-lit THEN ;
@@ -72,9 +73,9 @@ IMPORT run
    over over fop-find dup IF nip nip >row @ fo-op ELSE drop fo-num THEN THEN THEN ;
 
 ( ---- one formula: start end t ---- )
-: fo-toks  ([ a n -- ]) dup >r fo-cx rd-span  0 fo-d !  rn-start
+: fo-toks  ([ a n -- ]) dup >r fo-cx rd-span  0 fo-d !  64 nd-start  0 rn-err ! 0 nd-err !
    r> FOR fo-cx rd-token fo-code @ 0 = and WHILE fo-cx rd-tok fo-word NEXT ;
-: fo-end   ([ -- ]) rn-err @ IF 28 fo-fail ELSE fo-d @ 1 = 0 = IF 23 fo-fail THEN THEN ;
+: fo-end   ([ -- ]) rn-err @ nd-err @ or IF 28 fo-fail ELSE fo-d @ 1 = 0 = IF 23 fo-fail THEN THEN ;
 : fo-read  ([ start end t -- ]) 0 fo-code !  fo-names fo-check  over -
    fo-code @ IF drop drop ELSE fo-toks fo-code @ 0 = IF fo-end THEN THEN ; export
 

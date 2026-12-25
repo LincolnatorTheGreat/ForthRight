@@ -1126,3 +1126,15 @@ A read-only review of the repo (Gemini, in Antigravity) listed bugs; each was ch
 - **The decl harness's copy area grew** to fit that program: a 160 KB log, an index of 3072 definitions, 124 KB of records, below $70000 (decl_forth_harness.py; crosscheck_logs' dump is bounded by the program-wide area).
 - **Red team:** `crosscheck` compares decl.fs with decl_table.py, then the one-run checker with the Python checkers (run_harness.judge); a log longer than the harness's 32 KB is reported, not compared. The snapshot holds the one-run system and is stale when any of its sources changes. The sandbox's isolation and the host-only token are unchanged.
 - **Docs:** law1-hal-checker, law2-forth-checker, law3-forth-checker and walker-design carry a retirement note and stay as records.
+
+## 2026-12-24: The decision audit, and what it settled (decision-audit.md)
+
+- **Decided (user):** fix the deviations the audit found.
+  - **One run for every law, as approved** (run-design §1): Stack effects, Max stack depth and Termination become hook modules called by the run at each item of the word being checked, not passes of their own. Termination works on the run's nodes, so there is one interning mechanism.
+  - **Helper parts:** every definition is run once, in log order. A part run inline (tagged `part`, no reference to itself) is run alone first, for Laws 1–3 only, with Value ranges' checks off; its parent's run takes it inline for Value ranges, as now.
+  - **Errors:** the run stops at the first refusal in log order: declarations and formulas first, then the program-wide checks, then word by word; within one word, Stack effects, Max stack depth, Termination, the word's `rec N` bound, then Value ranges. Reported as stage, word and code.
+  - **Arenas (`Sx`) in the trusted checker,** at the checks the Python oracles already make, before the Memory safety design.
+  - **Starting values against memory:** the checker takes the image's data space as an input, an address and a length with the program address it starts at, like the log copy. On the target that is live memory, on a host the image file; the certificate is tied to the image hash.
+  - **Interning as decided** (2026-12-21): tables sized from the word's length, entries at or above the node arena's counter read as empty, nothing cleared.
+  - **Narrowing back through ±c, c−x and invert,** as decided (P5), in the run and in range_check together, so they still agree exactly.
+- **How the run serves Laws 1–3:** they read the items of the word being checked in log order, which the run visits exactly once each: a `U`'s jump side runs only its target, and its fall-through resumes at the next item. A path Value ranges finds impossible is not dropped in the word's own frame: the rest of it runs with Value ranges' checks off, since Laws 1–3 don't prune paths. Inputs are 64 nodes pushed at the start, numbered from the top, the declared rules on the top ones, so Stack effects can find how many a word uses.

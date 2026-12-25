@@ -30,7 +30,7 @@ for _, src in sources(11, 3):
 raws = parse(run_emu(g, entry, [RH.native_case(h) for _, h in progs]), len(progs))
 for (src, h), raw in zip(progs, raws):
     nat, mod = RH.native_result(raw, h), RH.model(h)
-    assert (nat.d, nat.s, nat.p, nat.t, nat.q, nat.k, nat.e) == (mod.d, mod.s, mod.p, mod.t, mod.q, mod.k, mod.e), src
+    assert nat.refusal() == mod.refusal(), (src, nat.refusal(), mod.refusal())
     RH.judge(src, h, nat)
 
 print('rv_batch: loads, inputs, outputs and the per-case reset work; the one-run checker natively agrees '

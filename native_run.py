@@ -11,7 +11,7 @@ from shard import first
 from hal_model import run, TranslateError
 import native
 import run_harness as RH
-from crosscheck_run import sources
+from crosscheck_run import sources, prepared
 
 if __name__ == '__main__':
     if not native.have_native() and os.environ.get('NATIVE_EMU') != '1':
@@ -22,8 +22,9 @@ if __name__ == '__main__':
     b, entry = RH.built() if native.use_native_build() else (RH.system(), native.entry_of(RH.system(), 'one-run'))
     todo = []
     for _, src in sources(seed, count):
-        try: todo.append((src, run(src)))
-        except TranslateError: st['not HAL'] += 1
+        h = prepared(src)
+        if h is None: st['not HAL'] += 1
+        else: todo.append((src, h))
     t0 = time.time()
     raws = native.run_batch(b, entry, [RH.native_case(h) for _, h in todo], timeout=3600)
     dt = time.time() - t0
@@ -31,8 +32,7 @@ if __name__ == '__main__':
         res = RH.native_result(raw, h)
         if first and i < 3:
             m = RH.model(h)
-            got = (res.d, res.s, res.p, res.t, res.q, res.k, res.e)
-            assert got == (m.d, m.s, m.p, m.t, m.q, m.k, m.e), ('native differs from the model', src, got)
+            assert res.refusal() == m.refusal(), ('native differs from the model', src, res.refusal(), m.refusal())
             st['  native == model'] += 1
         st[RH.judge(src, h, res)] += 1
     print('seed %d: %d programs natively in %.1fs;' % (seed, len(todo), dt), dict(sorted(st.items())))

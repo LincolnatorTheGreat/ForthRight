@@ -1,167 +1,76 @@
-( run.fs -- the run, stage F of the one-run checker. See run-design.md.
+( run.fs -- the run, the one-run checker. See run-design.md.
 
-  One pass over a word's operations, in order, keeping a stack of value
-  nodes. A node is an operation and its operands, with an interval from
-  ivals.fs. Nodes are interned: an operation on the same operands is the
-  same node, so equal expressions are one node. They live in an arena,
-  released when the next word starts.
+  One pass over each word's operations, in log order, on the nodes of
+  nodes.fs: a stack of values, each an operation and its operands with an
+  interval from ivals.fs, interned so equal expressions are one node. Every
+  law is served by this one run [decided 2026-12-24]: at each item of the
+  word being checked the run calls the law modules' hooks, se-item for
+  Stack effects [effects.fs], dp-item for Max stack depth [depth.fs] and
+  te-item for Termination [term.fs], before it runs the item itself for
+  Value ranges. A U test's jump side runs only its target, and its
+  fall-through resumes at the next item, so the word's own items are met
+  once each, in order, as the law modules need. A path Value ranges finds
+  impossible goes on in the word's own frame with Value ranges' checks off
+  [nd-vr 0], since Laws 1-3 don't drop paths; inside a part run inline it
+  is dropped.
 
-  F2, built 2026-12-24: the nodes, the generic step for pure operations,
-  and straight-line words. An operation's row says how many cells it takes
-  and gives, its precondition on the top input, and its range function:
-  one step serves every pure operation, with no case per opcode. The other
-  operations are the run's special cases, from F3; until then they are
-  error 1.
+  rn-all runs every definition in log order. A part run inline, tagged
+  part and never referring to itself, is run alone first, for Laws 1-3
+  only, with Value ranges off; its parent's run takes it inline. The first
+  refusal stops everything: rn-stage, rn-word, rn-code. Stages: 3 Stack
+  effects, 4 Max stack depth, 5 Termination, 6 a rec N bound outside the
+  measure's input rule, 7 Value ranges; within a word, in that order.
+  Stages 1 and 2, the declarations and the program-wide checks, are run
+  before: decl-table, fo-all, rn-regions, rn-prog, part-table.
 
-  A node, 40 bytes:  +0 its operation  +4 +8 +12 its operands  +16 +20 +24
-  +28 its interval: lo hi tz rd, as ivals.fs keeps it  +32 the next node in
-  its interning bucket. Operations: an opcode 0..63; for the second result
-  of a two-result opcode, the opcode + 64, held as W below Z; 128 a
-  constant, its value the first operand; 129 an input, its number the
-  first operand. A select keeps its flag as the third operand.
+  A word's inputs are 64 nodes pushed at its start, numbered from 0 at the
+  top, the declared rules on the top ones, so Stack effects finds how many
+  it uses; reaching below them is Termination's error 2. Its exits are kept
+  and joined at its end, when Stack effects has its outputs.
 
-  Inputs:   rn-arena rn-size   the node arena and its size in bytes
-            rn-hash rn-hbits   the interning table, 2**hbits cells, 1..16
-  Outputs:  rn-err rn-at       the first error and the log cell it is at:
+  Value ranges' errors, rn-err and rn-at:
               1 an operation the run doesn't do yet
-              2 the stack underflows
               3 a precondition may fail: a shift above 31, a divisor of 0,
                 a select flag other than 0 or 1
               4 + - * or < on a tagged number may not give the true result
-              5 the arena is full     6 the stack is full
-              7 more than 2**20 steps    8 frames or outputs past their room
-              9 the saved paths' room is full   10 a callee with no summary
-              11 the summaries' room is full
+              10 a callee with no summary
               12 a call's argument breaks the callee's rule
               13 at a jump back, the invariant may not hold
               14 A breaks the callee's A rule    15 an output breaks its rule
               16 a rule given by a formula: Law 8
-              17 more than 64 memory rules    18 a store breaks a memory rule
+              18 a store breaks a memory rule
               19 memory rules with no value in common
               20 tagged a:keep, but it may leave A changed
-  F4d, the program-wide part, rn-prog:
+  The program-wide part, rn-prog:
               21 a where tag: Law 8     22 two starting values for one cell
               23 a memory rule with no starting value for some cell
               24 a starting value outside its memory rule
-              25 rec N bounds a recursion only if its measure's input rule
-                 allows no more than the limit
-
-  F3a, 2026-12-24: the return stack, A, and the operations whose results
-  are opaque: a key, a byte or 16-bit fetch, the system variables, a new
-  definition, an address taken. Each opaque result is a node of its own,
-  its operation's opcode and a serial number, so no two are the same
-  value. A is a node too: 130 at a word's start, as rn-a! sets it.        )
+              26 a starting value the image doesn't hold
+  Per word, stage 6: 25 rec N bounds a recursion only if its measure's
+                input rule allows no more than the limit
+  The run's own limits, nd-err: 2 more than 64 inputs [reported as
+  Termination's 2], 5 the arena is full, 6 a stack is full, 7 more than
+  2**20 steps, 8 frames, outputs or exits past their room, 9 the saved
+  paths' room is full, 11 the summaries' room is full, 17 more than 64
+  memory rules or starting values.                                       )
 
 MODULE run
 IMPORT ivals
 IMPORT logs
+IMPORT nodes
 IMPORT effects
+IMPORT depth
 IMPORT term
 
-0 VARIABLE rn-arena export   0 VARIABLE rn-size export
-0 VARIABLE rn-hash export    0 VARIABLE rn-hbits export
-0 VARIABLE rn-err export     0 VARIABLE rn-at export
-0 VARIABLE cur-at   0 VARIABLE top   0 VARIABLE count
-: fail     ([ code -- ]) rn-err @ IF drop ELSE rn-err ! cur-at @ rn-at ! THEN ;
-
-( ---- nodes. A full arena gives the scratch node, after error 5, so every
-  store stays inside memory the run owns ---- )
-0 40 BUFFER: scratch
-: nf       ([ n off -- a:cell ]) + -4 and ;
-: new      ([ -- n ]) top @ 40 + rn-size @ swap u< IF 5 fail scratch
-   ELSE rn-arena @ top @ + 40 top +! 1 count +! THEN ;
-: ival     ([ n -- lo hi tz rd ]) >r r@ 16 nf @ r@ 20 nf @ r@ 24 nf @ r> 28 nf @ ;
-: >x       ([ n -- ]) ival iv-x! ;
-: >y       ([ n -- ]) ival iv-y! ;
-
-( ---- interning: the key is the operation and three operands ---- )
-0 VARIABLE k-op   0 VARIABLE k-a   0 VARIABLE k-b   0 VARIABLE k-c   0 VARIABLE hit
-: key!     ([ op a b c -- ]) k-c ! k-b ! k-a ! k-op ! ;
-: hashed   ([ -- h ]) k-op @ 7 * k-a @ + 31 * k-b @ + 31 * k-c @ + $9e3779b1 *
-   32 rn-hbits @ - 31 and rshift ;
-: slot     ([ -- a:cell ]) hashed 4 * rn-hash @ + -4 and ;
-: same?    ([ n -- f ]) dup 0 nf @ k-op @ =  over 4 nf @ k-a @ = and  over 8 nf @ k-b @ = and
-   swap 12 nf @ k-c @ = and ;
-: look1    ([ n -- n2 ]) dup same? IF dup hit ! THEN 32 nf @ ;
-: lookup   ([ -- ]) 0 hit !  slot @ count @ 1 + FOR ([ x1 -- y1 ]) dup WHILE look1 NEXT drop ;
-0 VARIABLE t-lo   0 VARIABLE t-hi   0 VARIABLE t-tz   0 VARIABLE t-rd
-: make     ([ -- n ]) new >r  t-lo @ r@ 16 nf !  t-hi @ r@ 20 nf !  t-tz @ r@ 24 nf !  t-rd @ r@ 28 nf !
-   k-op @ r@ 0 nf !  k-a @ r@ 4 nf !  k-b @ r@ 8 nf !  k-c @ r@ 12 nf !
-   slot @ r@ 32 nf !  r@ slot ! r> ;
-( the node for the key, with this interval if it is new )
-: intern   ([ lo hi tz rd -- n ]) t-rd ! t-tz ! t-hi ! t-lo ! lookup hit @ IF hit @ ELSE make THEN ;
-: z-node   ([ -- n ]) iv-z@ intern ;
-: w-node   ([ -- n ]) iv-w@ intern ;
-
-( ---- the stack of nodes, 256 cells ---- )
-0 1024 BUFFER: stk   0 VARIABLE sp
-: rn-sp    ([ -- n ]) sp @ ; export
-: push     ([ n -- ]) sp @ 256 u< IF sp @ 4 * stk + ! 1 sp +! ELSE drop 6 fail THEN ;
-: pick-n   ([ k -- n ]) sp @ 1 - swap - dup 256 u< IF 4 * stk + @ ELSE drop 2 fail scratch THEN ;
-: pops     ([ k -- ]) sp @ over u< IF drop 2 fail ELSE sp @ swap - sp ! THEN ;
-
-( ---- leaves ---- )
-: lit-node ([ v -- n ]) dup iv-k 128 swap 0 0 key! z-node ;
-: rn-lit   ([ v -- ]) lit-node push ; export
-( an input, numbered from 0 at the top )
-: rn-input ([ lo hi tz rd k -- ]) >r iv-z! 129 r> 0 0 key! z-node push ; export
-
-( ---- the row of the operation being stepped ---- )
-0 VARIABLE rw ([ cell ])
-: di       ([ -- n ]) rw @ 4 + @ ;
-: do       ([ -- n ]) rw @ 8 + @ ;
-: rf       ([ -- n ]) rw @ 24 + @ ;
-: pre      ([ -- n ]) rw @ 28 + @ ;
-: op#      ([ -- op ]) rw @ op-rows - 5 rshift ;
-
-( the precondition, on the top input: a rule in the unsigned reading )
-: rule     ([ kind -- ]) CASE 1 OF 0 31 0 ENDOF 2 OF 1 -1 0 ENDOF 3 OF 0 1 0 ENDOF 4 OF 0 -1 2 ENDOF
-   5 OF 0 -1 1 ENDOF >r 0 -1 0 r> ENDCASE 0 iv-y! ;
-: pre-ok?  ([ -- f ]) pre dup IF 0 pick-n >x rule iv-keeps? ELSE drop 1 THEN ;
-
-( a shuffle: output j, from the deepest, is input k from the top, k in
-  bits 8+4j of the range function. At most 3 outputs )
-0 12 BUFFER: outs
-: out!     ([ j -- ]) dup 4 * 8 + 31 and rf swap rshift 15 and pick-n swap 3 and 4 * outs + ! ;
-: out@     ([ j -- n ]) 3 and 4 * outs + @ ;
-: shuffle  ([ -- ]) do 3 and dup FOR dup r@ - out! NEXT drop  di pops
-   do 3 and dup FOR dup r@ - out@ push NEXT drop ;
-
-( the range functions, each by its ivals word: Z, and W for a second result )
-: range    ([ rf -- ]) CASE 1 OF iv-add ENDOF 2 OF iv-sub ENDOF 3 OF iv-mul ENDOF 4 OF iv-and ENDOF
-   5 OF iv-or ENDOF 6 OF iv-xor ENDOF 7 OF iv-inv ENDOF 8 OF iv-eq ENDOF 9 OF iv-ult ENDOF
-   10 OF iv-slt ENDOF 11 OF iv-lsh ENDOF 12 OF iv-rsh ENDOF 13 OF iv-ash ENDOF 14 OF iv-rotl ENDOF
-   15 OF iv-rotr ENDOF 16 OF iv-umul ENDOF 17 OF iv-uadd ENDOF 18 OF iv-umod ENDOF ENDCASE ;
-( one or two operands: X and Y, deepest first; the result's key names them )
-: unary    ([ -- ]) 0 pick-n dup >x op# swap 0 0 key! ;
-: binary   ([ -- ]) 1 pick-n dup >x 0 pick-n dup >y >r >r op# r> r> 0 key! ;
-: compute  ([ -- ]) rf 7 = IF unary ELSE binary THEN  0 iv-bad !  rf range  iv-bad @ IF 4 fail THEN
-   di pops  do 2 = IF k-op @ 64 + k-op ! w-node push  k-op @ 64 - k-op ! THEN  z-node push ;
-( select: a b f; f is 0 or 1 by its precondition. Decided, it is a or b
-  itself; else their join, keyed by all three )
-: flag?    ([ v -- f ]) dup 0 0 iv-y! 0 pick-n >x iv-keeps? ;
-: sel-key  ([ -- ]) 2 pick-n dup >x 1 pick-n dup >y 0 pick-n >r >r >r op# r> r> r> key! ;
-: joined   ([ -- n ]) sel-key 0 iv-bad ! iv-join iv-bad @ IF 4 fail THEN z-node ;
-: sel      ([ -- ]) 1 flag? IF 2 pick-n ELSE 0 flag? IF 1 pick-n ELSE joined THEN THEN  3 pops push ;
-
-( ---- the step: one operation, by its row ---- )
-: step     ([ -- ]) sp @ di u< IF 2 fail ELSE
-   rf 255 and CASE 20 OF shuffle ENDOF 19 OF sel ENDOF compute ENDCASE THEN ;
-: pop1     ([ -- n ]) 0 pick-n 1 pops ;
+: fail     ([ code -- ]) vfail ;
 
 ( ---- the special cases: the return stack, A, opaque values ---- )
-0 1024 BUFFER: rstk   0 VARIABLE rsp   0 VARIABLE areg
-: rpush    ([ n -- ]) rsp @ 256 u< IF rsp @ 4 * rstk + ! 1 rsp +! ELSE drop 6 fail THEN ;
-: rtop     ([ -- n ]) rsp @ 1 - dup 256 u< IF 4 * rstk + @ ELSE drop 2 fail scratch THEN ;
-: rpop     ([ -- n ]) rtop rsp @ IF -1 rsp +! THEN ;
-( an opaque value: lo..hi, a node no other is equal to )
-: opaque   ([ lo hi op -- n ]) >r 0 0 iv-z! r> count @ 0 0 key! z-node ;
 : opq      ([ lo hi -- ]) op# opaque push ;
 ( A + n on the machine words, untagged: an address moves, it is not a number )
 : plain    ([ n -- lo hi tz rd ]) >x 0 iv-retag iv-z@ ;
-: a+       ([ n -- ]) dup plain iv-y! >r areg @ plain iv-x! 54 areg @ r> 0 key! iv-add z-node areg ! ;
+: a+       ([ n -- ]) dup plain iv-y! >r areg@ plain iv-x! 54 areg@ r> 0 key! iv-add z-node areg! ;
 : special  ([ -- ]) op# CASE 5 OF pop1 rpush ENDOF 6 OF rpop push ENDOF 7 OF rtop push ENDOF
-   29 OF pop1 areg ! ENDOF 30 OF areg @ push ENDOF 54 OF pop1 a+ ENDOF
+   29 OF pop1 areg! ENDOF 30 OF areg@ push ENDOF 54 OF pop1 a+ ENDOF
    33 OF 0 -1 opq ENDOF 37 OF 0 -1 opq ENDOF 38 OF 0 -1 opq ENDOF
    27 OF 1 pops 0 255 opq ENDOF 48 OF 1 pops 0 $ffff opq ENDOF  50 OF 0 255 opq 1 lit-node a+ ENDOF
    34 OF 1 pops ENDOF 36 OF 1 pops ENDOF 39 OF 1 pops ENDOF 41 OF 1 pops ENDOF
@@ -186,9 +95,6 @@ IMPORT term
 : diverges? ([ t -- f ]) 8 eff@ 2 and ;
 : sum@     ([ t -- a ]) 4 * rn-sums @ + -4 and @ ;
 ( a value with this interval and an identity of its own )
-: fresh    ([ lo hi tz rd -- n ]) iv-z! 132 count @ 0 0 key! z-node ;
-: root     ([ n -- r ]) dup 0 nf @ 133 = IF 4 nf @ THEN ;
-: empty?   ([ n -- f ]) dup 20 nf @ swap 16 nf @ u< ;
 : acc!     ([ lo hi tz rd a:cell -- ]) >r r@ 12 + ! r@ 8 + ! r@ 4 + ! r> ! ;
 : acc@     ([ a:cell -- lo hi tz rd ]) >r r@ @ r@ 4 + @ r@ 8 + @ r> 12 + @ ;
 
@@ -209,13 +115,13 @@ IMPORT term
   The stack, the return stack, then their depths, A, where to go on, and
   the flag ---- )
 0 16384 BUFFER: saves   0 VARIABLE sv-top   0 VARIABLE sv-f
-: sv!      ([ v -- ]) sv-top @ 16380 u< IF sv-top @ saves + -4 and ! 4 sv-top +! ELSE drop 9 fail THEN ;
-: sv@      ([ -- v ]) sv-top @ IF -4 sv-top +! sv-top @ saves + -4 and @ ELSE 9 fail 0 THEN ;
-: save     ([ f -- ]) sv-f !  sp @ dup FOR dup r@ - 255 and 4 * stk + @ sv! NEXT drop
-   rsp @ dup FOR dup r@ - 255 and 4 * rstk + @ sv! NEXT drop
-   rsp @ sv! sp @ sv! areg @ sv! pc @ sv! sv-f @ sv! ;
-: restore  ([ -- f ]) sv@ sv-f ! sv@ pc ! sv@ areg ! sv@ 255 and sp ! sv@ 255 and rsp !
-   rsp @ FOR sv@ r@ 1 - 255 and 4 * rstk + ! NEXT  sp @ FOR sv@ r@ 1 - 255 and 4 * stk + ! NEXT  sv-f @ ;
+: sv!      ([ v -- ]) sv-top @ 16380 u< IF sv-top @ saves + -4 and ! 4 sv-top +! ELSE drop 9 sfail THEN ;
+: sv@      ([ -- v ]) sv-top @ IF -4 sv-top +! sv-top @ saves + -4 and @ ELSE 9 sfail 0 THEN ;
+: save     ([ f -- ]) sv-f !  rn-sp dup FOR dup r@ - stk@ sv! NEXT drop
+   rsp@ dup FOR dup r@ - rstk@ sv! NEXT drop
+   rsp@ sv! rn-sp sv! areg@ sv! pc @ sv! nd-vr @ sv! sv-f @ sv! ;
+: restore  ([ -- f ]) sv@ sv-f ! sv@ nd-vr ! sv@ pc ! sv@ areg! sv@ sp! sv@ rsp!
+   rsp@ FOR sv@ r@ 1 - rstk! NEXT  rn-sp FOR sv@ r@ 1 - stk! NEXT  sv-f @ ;
 
 ( ---- narrowing at a U test: what f = 0, or f <> 0, shows, as range_check's
   facts: from = against a constant, and from an unsigned < . Each fact
@@ -253,21 +159,22 @@ IMPORT term
    found @ 0 = nnew @ 32 u< and IF nnew @ 8 * news + -4 and dup want @ swap ! 4 + hitn @ swap ! 1 nnew +! THEN ;
 ( a slot of the frame with that identity, as the path holds it now )
 : sn1      ([ n -- ]) dup root want @ = IF hitn ! ELSE drop THEN ;
-: d-span   ([ -- n ]) sp @ 0 fr @ - 255 and ;
-: r-span   ([ -- n ]) rsp @ 20 fr @ - 255 and ;
-: d-slot   ([ j -- a:cell ]) 0 fr @ + 255 and 4 * stk + -4 and ;
-: r-slot   ([ j -- a:cell ]) 20 fr @ + 255 and 4 * rstk + -4 and ;
-: seen-of  ([ r -- n ]) want ! 0 hitn !  d-span dup FOR dup r@ - d-slot @ sn1 NEXT drop
-   r-span dup FOR dup r@ - r-slot @ sn1 NEXT drop  areg @ sn1 hitn @ ;
+: d-span   ([ -- n ]) rn-sp 0 fr @ - 255 and ;
+: r-span   ([ -- n ]) rsp@ 20 fr @ - 255 and ;
+: d-slot   ([ j -- j2 ]) 0 fr @ + 255 and ;
+: r-slot   ([ j -- j2 ]) 20 fr @ + 255 and ;
+: seen-of  ([ r -- n ]) want ! 0 hitn !  d-span dup FOR dup r@ - d-slot stk@ sn1 NEXT drop
+   r-span dup FOR dup r@ - r-slot rstk@ sn1 NEXT drop  areg@ sn1 hitn @ ;
 0 VARIABLE ap-a   0 VARIABLE ap-r   0 VARIABLE ap-c
 : cur-of   ([ -- n ]) ap-r @ new-of dup IF ELSE drop ap-r @ seen-of dup IF ELSE drop ap-a @ -4 and @ THEN THEN ;
 : fa@      ([ off -- v ]) ap-a @ + -4 and @ ;
 : apply    ([ i -- ]) 31 and 16 * facts + ap-a !  0 fa@ root ap-r !  cur-of >x
-   4 fa@ 8 fa@ iv-narrow  133 ap-r @ count @ 0 key! z-node
+   4 fa@ 8 fa@ iv-narrow  133 ap-r @ nd-count 0 key! z-node
    dup empty? IF 1 dead ! THEN  ap-r @ swap new! ;
-: subst1   ([ a:cell -- ]) dup @ root new-of dup IF swap ! ELSE drop drop THEN ;
-: substitute ([ -- ]) d-span dup FOR dup r@ - d-slot subst1 NEXT drop
-   r-span dup FOR dup r@ - r-slot subst1 NEXT drop  areg @ root new-of dup IF areg ! ELSE drop THEN ;
+: subst-d  ([ j -- ]) dup stk@ root new-of dup IF swap stk! ELSE drop drop THEN ;
+: subst-r  ([ j -- ]) dup rstk@ root new-of dup IF swap rstk! ELSE drop drop THEN ;
+: substitute ([ -- ]) d-span dup FOR dup r@ - d-slot subst-d NEXT drop
+   r-span dup FOR dup r@ - r-slot subst-r NEXT drop  areg@ root new-of dup IF areg! ELSE drop THEN ;
 ( narrow the path by f, as it is 0 or not: whether that path can't happen )
 : refine   ([ f pol -- dead ]) 0 nfacts ! 0 nwl ! 0 nnew ! 0 dead !  wl!
    16 FOR nwl @ WHILE -1 nwl +! nwl @ 15 and 8 * wl + -4 and dup @ swap 4 + @ read-f NEXT
@@ -300,7 +207,7 @@ IMPORT term
   jump back to the word itself, that is the loop's invariant ---- )
 0 VARIABLE i-back
 : in-k     ([ k -- ]) dup c-in 1 - swap - pick-n swap meets? 0 = IF i-back @ IF 13 ELSE 12 THEN fail THEN ;
-: a-into   ([ t -- ]) a-rule? IF areg @ >x ar-lo @ ar-hi @ ar-tz @ 0 iv-meets? 0 =
+: a-into   ([ t -- ]) a-rule? IF areg@ >x ar-lo @ ar-hi @ ar-tz @ 0 iv-meets? 0 =
    IF i-back @ IF 13 ELSE 14 THEN fail THEN THEN ;
 : into     ([ t back -- ]) i-back !  dup cr-set has? IF c-in dup FOR dup r@ - in-k NEXT drop THEN  a-into ;
 ( an output's reading, from its rule's tag: 0 none, 1 unsigned, 2 s32 )
@@ -308,8 +215,8 @@ IMPORT term
 ( a call to the word itself: its outputs as its contract gives them, A any value )
 : self-out ([ d -- ]) has? IF c-in + dup ruled? IF c-item iv-entry ELSE drop 0 -1 0 0 iv-z! THEN
    ELSE drop 0 -1 0 0 iv-z! THEN iv-z@ fresh push ;
-: by-self  ([ t -- ]) dup cr-set dup n-in pops  n-out 15 and dup FOR dup r@ - self-out NEXT drop
-   0 -1 0 0 fresh areg ! ;
+: by-self  ([ t -- ]) cr-set has? IF c-in pops  cr @ 4 + @ 15 and dup FOR dup r@ - self-out NEXT drop THEN
+   0 -1 0 0 fresh areg! ;
 
 ( ---- F3d: memory rules, from every record's tags: key 6, a rule on the
   cells start..end-1, end 0 meaning 2**32. Each region is kept by its last
@@ -324,7 +231,7 @@ IMPORT term
 : reg      ([ i off -- a:cell ]) swap 63 and 20 * + regs + -4 and ;
 : reg+     ([ t:cell -- ]) nregs @ 64 u< IF >r nregs @ 0 reg r@ 4 + @ swap !  nregs @ 4 reg r@ 8 + @ 1 - swap !
    nregs @ 8 reg r@ 12 + @ swap !  nregs @ 12 reg r@ 16 + @ swap !  nregs @ 16 reg r> 20 + @ swap !
-   1 nregs +! ELSE drop 17 fail THEN ;
+   1 nregs +! ELSE drop 17 sfail THEN ;
 : rg-tag   ([ t:cell -- ]) dup @ 6 = IF reg+ ELSE drop THEN ;
 : rg-rec   ([ r -- ]) -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup rg-tag 24 + NEXT drop ELSE drop THEN ;
 : rn-regions ([ -- ]) 0 nregs ! 0 rn-obl !  ndef @ dup FOR dup r@ - record rg-rec NEXT drop
@@ -359,17 +266,17 @@ IMPORT term
 : store    ([ a n size -- ]) s-size ! s-n ! uv fh ! fl !  fh @ s-size @ + 1 - s-last !
    nregs @ dup FOR dup r@ - s-reg NEXT drop ;
 ( A must be a multiple of 4 for a cell through A )
-: a-cell   ([ -- ]) areg @ 24 nf @ 2 u< IF 3 fail THEN ;
+: a-cell   ([ -- ]) areg@ 24 nf @ 2 u< IF 3 fail THEN ;
 : mem      ([ op -- ]) CASE 25 OF pop1 fetched push ENDOF 26 OF pop1 pop1 4 store ENDOF
    28 OF pop1 pop1 1 store ENDOF 49 OF pop1 pop1 2 store ENDOF
-   31 OF a-cell areg @ fetched push 4 lit-node a+ ENDOF 52 OF a-cell areg @ fetched push ENDOF
-   32 OF a-cell areg @ pop1 4 store 4 lit-node a+ ENDOF 53 OF a-cell areg @ pop1 4 store ENDOF
-   51 OF areg @ pop1 1 store 1 lit-node a+ ENDOF 1 fail ENDCASE ;
+   31 OF a-cell areg@ fetched push 4 lit-node a+ ENDOF 52 OF a-cell areg@ fetched push ENDOF
+   32 OF a-cell areg@ pop1 4 store 4 lit-node a+ ENDOF 53 OF a-cell areg@ pop1 4 store ENDOF
+   51 OF areg@ pop1 1 store 1 lit-node a+ ENDOF 1 fail ENDCASE ;
 ( a memory operation: @ ! c! w! and the cell and byte operations through A )
 : mem-op?  ([ op -- f ]) dup 25 = over 26 = or over 28 = or over 49 = or over 31 = or over 52 = or
    over 32 = or over 53 = or swap 51 = or ;
 ( ---- one operation: by its row, or one of the run's special cases ---- )
-: rn-op    ([ op -- ]) 63 and op-row rw !  pre-ok? 0 = IF 3 fail THEN
+: rn-op    ([ op -- ]) row!  pre-ok? 0 = IF 3 fail THEN
    rf 255 and IF step ELSE op# mem-op? IF op# mem ELSE special THEN THEN ; export
 
 ( ---- calls ---- )
@@ -378,39 +285,64 @@ IMPORT term
 0 VARIABLE sm ([ cell ])
 : sm-out   ([ j -- ]) 7 and 16 * 24 + sm @ + -4 and acc@ fresh push ;
 : sm-go    ([ t -- ]) n-in pops  sm @ @ 15 and dup FOR dup r@ - sm-out NEXT drop
-   sm @ 4 + @ 0 = IF sm @ 8 + acc@ fresh areg ! THEN ;
-: by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! sm-go ELSE drop drop 10 fail THEN ;
+   sm @ 4 + @ 0 = IF sm @ 8 + acc@ fresh areg! THEN ;
+( by the table alone: the callee's inputs replaced by its outputs, any
+  value, and A any value. For a callee with no summary, after error 10, and
+  on a path where Value ranges is off )
+: any      ([ -- n ]) 0 -1 0 0 fresh ;
+: by-table ([ t -- ]) dup n-in pops  n-out 15 and FOR any push NEXT  any areg! ;
+: by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! sm-go ELSE drop 10 fail by-table THEN ;
 ( a part, inline: a frame in the caller's stack )
-: frame!   ([ t mode -- ]) 1 fp +!  16 fr !  dup 60 fr !  dup n-in sp @ swap - 0 fr !  dup n-in 4 fr !
-   n-out dup 9 u< 0 = IF drop 8 8 fail THEN 8 fr !
-   pc @ 12 fr !  rsp @ 20 fr !  0 24 fr !  0 192 fr !  sv-top @ 28 fr !  areg @ 56 fr !  1 52 fr !
-   60 fr @ lg-def@ pc !  sp @ 0 fr @ u< IF 2 fail THEN ;
-: enter    ([ t mode -- ]) fp @ 63 u< IF frame! ELSE drop drop 8 fail THEN ;
+: frame!   ([ t mode -- ]) 1 fp +!  16 fr !  dup 60 fr !  dup n-in rn-sp swap - 0 fr !  dup n-in 4 fr !
+   n-out dup 9 u< 0 = IF drop 8 8 sfail THEN 8 fr !
+   pc @ 12 fr !  rsp@ 20 fr !  0 24 fr !  0 192 fr !  sv-top @ 28 fr !  areg@ 56 fr !  1 52 fr !
+   60 fr @ lg-def@ pc !  rn-sp 0 fr @ u< IF 2 sfail THEN ;
+: enter    ([ t mode -- ]) fp @ 63 u< IF frame! ELSE drop drop 8 sfail THEN ;
 : self?    ([ t -- f ]) 60 fr @ = ;
+( a part runs inline only where Value ranges is on )
+: inl?     ([ t -- f ]) inline? nd-vr @ and ;
+: by-off   ([ t -- ]) dup inline? IF by-table ELSE by-sum THEN ;
 : do-call  ([ t -- ]) dup 0 into dup self? IF by-self ELSE dup diverges? IF drop 2 state ! ELSE
-   dup inline? IF 1 enter ELSE by-sum THEN THEN THEN ;
+   dup inl? IF 1 enter ELSE by-off THEN THEN THEN ;
 ( a jump back to the word itself ends the path: the invariant holds again )
 : do-tj    ([ t -- ]) dup self? IF 1 into 2 state ! ELSE dup 0 into dup diverges? IF drop 2 state ! ELSE
-   dup inline? IF 2 enter ELSE by-sum 1 state ! THEN THEN THEN ;
+   dup inl? IF 2 enter ELSE by-off 1 state ! THEN THEN THEN ;
 : do-tjz   ([ t -- ]) pop1 dup save 0 refine IF drop 2 state ! ELSE do-tj THEN ;
 
-( ---- an exit: its outputs and A joined into the frame's ---- )
+( ---- an exit: its outputs and A joined into the frame's. In a part run
+  inline, at once; in the word's own frame, kept until its end, when Stack
+  effects has its outputs: A and the top 8 nodes, for each of up to 64
+  exits, on paths where Value ranges is on ---- )
 : put      ([ n a:cell -- ]) >r ival r> acc! ;
 : later    ([ bit -- ]) 192 fr @ or 192 fr ! ;
 : merge    ([ n a:cell -- ]) dup >r acc@ iv-x! >y 0 iv-bad ! iv-join iv-bad @ IF 2 later THEN iv-z@ r> acc! ;
 : take     ([ n a:cell -- ]) 24 fr @ IF merge ELSE put THEN ;
-: x-out    ([ j -- n ]) sp @ 8 fr @ - + 255 and 4 * stk + @ ;
+0 2304 BUFFER: exits   0 VARIABLE nex   0 VARIABLE ex-c
+( an exit's cells: A at 0, then the stack's top at 1, the one below at 2 ... )
+: ex-a     ([ e j -- a:cell ]) swap 63 and 36 * swap 15 and 4 * + exits + -4 and ;
+: ex@      ([ e j -- n ]) ex-a @ ;
+: ex!      ([ n e j -- ]) ex-a ! ;
+: keep1    ([ t -- ]) rn-sp 1 - over - dup 0 < IF drop scratch@ ELSE stk@ THEN swap 1 + nex @ swap ex! ;
+: keep     ([ -- ]) nex @ 64 u< IF areg@ nex @ 0 ex!  8 FOR 8 r@ - keep1 NEXT 1 nex +! ELSE 8 sfail THEN ;
+( output j, from the deepest of the 8 fr outputs: in a part, on the stack
+  now; in the word's own frame, in the exit being joined )
+: x-out    ([ j -- n ]) fp @ 1 = IF 8 fr @ swap - ex-c @ swap ex@ ELSE rn-sp 8 fr @ - + stk@ THEN ;
 : out-ok   ([ d -- ]) dup c-in + dup ruled? IF swap x-out swap meets? 0 = IF 1 later THEN ELSE drop drop THEN ;
-: exit!    ([ -- ]) sp @ 8 fr @ u< IF 2 fail ELSE
-   60 fr @ cr-set  has? IF 8 fr @ 15 and dup FOR dup r@ - out-ok NEXT drop THEN
+( one exit, with this A, joined into the frame's outputs and A )
+: join     ([ a -- ]) 60 fr @ cr-set  has? IF 8 fr @ 15 and dup FOR dup r@ - out-ok NEXT drop THEN
    8 fr @ 15 and dup FOR dup r@ - dup x-out swap acc take NEXT drop
-   areg @ 32 fr take  24 fr @ 0 = IF areg @ 48 fr ! THEN
-   areg @ root 56 fr @ root = 52 fr @ and 52 fr !  1 24 fr +! THEN ;
-( the next path of this frame, or the frame is done )
-: next     ([ -- ]) 28 fr @ sv-top @ u< IF restore 1 refine IF 2 ELSE 0 THEN state ! ELSE 3 state ! THEN ;
+   dup 32 fr take  24 fr @ 0 = IF dup 48 fr ! THEN
+   root 56 fr @ root = 52 fr @ and 52 fr !  1 24 fr +! ;
+: exit!    ([ -- ]) fp @ 1 = IF nd-vr @ IF keep THEN ELSE rn-sp 8 fr @ u< IF 2 sfail ELSE areg@ join THEN THEN ;
+: joins    ([ -- ]) 0 24 fr !  1 52 fr !  nex @ dup FOR dup r@ - dup ex-c ! 0 ex@ join NEXT drop ;
+( the next path of this frame, or the frame is done. A path found
+  impossible is dropped in a part; in the word's own frame it goes on with
+  Value ranges off )
+: next     ([ -- ]) 28 fr @ sv-top @ u< IF restore 1 refine IF fp @ 1 = IF 0 nd-vr ! 0 ELSE 2 THEN ELSE 0 THEN state !
+   ELSE 3 state ! THEN ;
 ( a frame with no exits: every output, and A, may be any value )
 : none     ([ -- ]) 8 fr @ 15 and dup FOR dup r@ - acc >r 0 -1 0 0 r> acc! NEXT drop  0 -1 0 0 32 fr acc! ;
-: s,       ([ v -- ]) s-top @ rn-ssize @ u< IF rn-sarena @ s-top @ + -4 and ! 4 s-top +! ELSE drop 11 fail THEN ;
+: s,       ([ v -- ]) s-top @ rn-ssize @ u< IF rn-sarena @ s-top @ + -4 and ! 4 s-top +! ELSE drop 11 sfail THEN ;
 : s4       ([ a:cell -- ]) dup @ s, dup 4 + @ s, dup 8 + @ s, 12 + @ s, ;
 ( output d as the word gives it: joined, and read as its rule's tag says )
 : res@     ([ d -- lo hi tz rd ]) dup acc acc@ iv-x! dup out-rd dup IF nip iv-retag iv-z@ ELSE drop acc acc@ THEN ;
@@ -419,57 +351,62 @@ IMPORT term
    8 fr @ s,  52 fr @ s,  32 fr s4  8 fr @ 15 and dup FOR dup r@ - res@ s4v NEXT drop ;
 : f-res    ([ j -- ]) res@ fresh push ;
 ( a part done: its inputs replaced by its outputs, A by its A, and on in the caller )
-: back     ([ -- ]) 24 fr @ 0 = IF none THEN  60 fr @ cr-set  0 fr @ sp !  20 fr @ rsp !
+: back     ([ -- ]) 24 fr @ 0 = IF none THEN  60 fr @ cr-set  0 fr @ sp!  20 fr @ rsp!
    8 fr @ 15 and dup FOR dup r@ - f-res NEXT drop
-   24 fr @ 1 = IF 48 fr @ ELSE 32 fr acc@ fresh THEN areg !
+   24 fr @ 1 = IF 48 fr @ ELSE 32 fr acc@ fresh THEN areg!
    12 fr @ pc !  16 fr @ -1 fp +!  2 = IF 1 ELSE 0 THEN state ! ;
 : keeps?   ([ -- ]) 60 fr @ record 4 find-tag nip 52 fr @ 0 = and IF 20 fail THEN ;
 : told     ([ -- ]) 192 fr @ 1 and IF 15 fail THEN  192 fr @ 2 and IF 4 fail THEN ;
-: finish   ([ -- ]) told keeps?  fp @ 1 = IF summary 4 state ! ELSE back THEN ;
+( the word's end: the laws' verdicts, then its exits joined and its summary
+  written, unless it is a part run alone )
+0 VARIABLE vr-word
+: word-end ([ -- ]) se-end dp-end te-end  vr-word @ nd-vr !
+   vr-word @ IF 60 fr @ n-out dup 9 u< IF 8 fr ! joins told keeps? summary ELSE drop 8 sfail THEN THEN  4 state ! ;
+: finish   ([ -- ]) fp @ 1 = IF word-end ELSE told keeps? back THEN ;
 
 ( ---- one item of the log, at pc ---- )
-: item     ([ pay kind -- ]) CASE 3 OF rn-op ENDOF 4 OF drop cur-at @ 4 + -4 and @ rn-lit ENDOF
+: item     ([ pay kind -- ]) CASE 3 OF rn-op ENDOF 4 OF drop nd-cur @ 4 + -4 and @ rn-lit ENDOF
    5 OF do-call ENDOF 6 OF do-tj ENDOF 7 OF do-tjz ENDOF 8 OF drop 1 state ! ENDOF
    9 OF drop 0 -1 131 opaque push ENDOF 1 OF drop ENDOF 2 OF drop ENDOF >r drop 1 fail r> ENDCASE ;
-: run1     ([ -- ]) pc @ -4 and dup cur-at ! lg-next >r >r pc ! r> r> item ;
+( the laws see the word's own items, in order, before the run runs them )
+: hooks    ([ pay kind -- pay kind ]) fp @ 1 = IF over over se-item over over dp-item over over te-item THEN ;
+: run1     ([ -- ]) pc @ -4 and dup nd-cur ! lg-next >r >r pc ! r> r> hooks item ;
 : one      ([ -- ]) state @ CASE 0 OF run1 ENDOF 1 OF exit! 2 state ! ENDOF 2 OF next ENDOF 3 OF finish ENDOF
    ENDCASE ;
-: going?   ([ -- f ]) state @ 4 = 0 = rn-err @ 0 = and ;
-( run word k, its inputs pushed and A set; its summary is written. A run
-  that needs more than 2**20 steps is error 7 )
-: rn-run   ([ k -- ]) 0 fp ! 0 sv-top ! 0 state ! 0 frame!
-   $100000 FOR going? WHILE one NEXT  going? IF 7 fail THEN ; export
+: going?   ([ -- f ]) state @ 4 = 0 = nd-err @ 0 = and ;
 : rn-sum   ([ k -- a ]) sum@ ; export
-( a new program: no summaries yet )
-: rn-program ([ -- ]) 0 s-top ! ; export
 
-( ---- a new word: the arena released, the table and stack emptied ---- )
-( A at the word's start: a node of its own, with this interval )
-: rn-a!    ([ lo hi tz rd -- ]) iv-z! 130 count @ 0 0 key! z-node areg ! ; export
-: rn-a     ([ -- lo hi tz rd ]) areg @ ival ; export
-: rn-start ([ -- ]) 0 top ! 0 count ! 0 sp ! 0 rsp ! 0 rn-err ! 0 rn-at ! 0 cur-at !
-   rn-hash @ -4 and 1 rn-hbits @ 31 and lshift FOR ([ x1:cell -- y1 ]) 0 over ! 4 + NEXT drop
-   0 -1 0 0 rn-a! ; export
-( output k from the top: its interval )
-: rn-out   ([ k -- lo hi tz rd ]) pick-n ival ; export
-( output k from the top: its node, so equal expressions can be seen to be one )
-: rn-node  ([ k -- n ]) pick-n ; export
-( check word k from its declaration: each input as its rule gives it, A as
-  its A rule does, then the run )
-: e-one    ([ j -- ]) has? IF dup formula? IF 16 fail THEN dup ruled? IF dup c-item iv-entry ELSE 0 -1 0 0 iv-z! THEN
-   ELSE 0 -1 0 0 iv-z! THEN 129 swap 0 0 key! z-node push ;
-( for the formula reader [formula.fs]: A's node, and the step alone -- an
-  operation by its row, with no precondition: a formula is read, not run )
-: rn-areg  ([ -- ]) areg @ push ; export
-: rn-step  ([ op -- ]) 63 and op-row rw !  step ; export
-: rn-check ([ k -- ]) rn-start dup cr-set  dup n-in dup FOR dup r@ - e-one NEXT drop
-   dup a-rule? IF ar-lo @ ar-hi @ ar-tz @ 0 iv-entry iv-z@ rn-a! THEN rn-run ; export
+( ---- a word's start: the arena released, sized from the word's group;
+  its 64 inputs, the declared rules on the top ones; A from its A rule ---- )
+: rn-a!    ([ lo hi tz rd -- ]) iv-z! 130 nd-count 0 0 key! z-node areg! ; export
+: in-k1    ([ k -- ]) has? IF dup c-in u< IF c-in 1 - over - dup formula? IF 16 fail THEN
+   dup ruled? IF c-item iv-entry ELSE drop 0 -1 0 0 iv-z! THEN ELSE 0 -1 0 0 iv-z! THEN ELSE 0 -1 0 0 iv-z! THEN
+   129 swap 0 0 key! z-node push ;
+: inputs   ([ -- ]) 64 FOR r@ 1 - in-k1 NEXT ;
+: a-start  ([ k -- ]) a-rule? IF ar-lo @ ar-hi @ ar-tz @ 0 iv-entry iv-z@ ELSE 0 -1 0 0 THEN rn-a! ;
+: top!     ([ k -- ]) 1 fp !  0 16 fr !  dup 60 fr !  cr-set  0 0 fr !  64 4 fr !  0 8 fr !  0 12 fr !  0 20 fr !
+   0 24 fr !  0 192 fr !  0 28 fr !  0 nex !  60 fr @ lg-def@ pc ! ;
+( does word k call or jump to itself )
+0 VARIABLE wk   0 VARIABLE sr-p   0 VARIABLE sr-e   0 VARIABLE sr-f
+: sr1      ([ pay kind -- ]) >r r@ 5 = r@ 6 = or r> 7 = or IF wk @ = IF 1 sr-f ! THEN ELSE drop THEN ;
+: self-ref? ([ k -- f ]) wk !  0 sr-f !  wk @ lg-def@ sr-p !  wk @ 1 + lg-def@ sr-e !
+   sr-e @ sr-p @ - 2 rshift FOR sr-p @ sr-e @ u< WHILE sr-p @ -4 and lg-next >r >r sr-p ! r> r> sr1 NEXT sr-f @ ;
+( a part run inline: tagged part, and never referring to itself )
+: inline-part? ([ k -- f ]) dup record 5 find-tag nip IF self-ref? 0 = ELSE drop 0 THEN ;
+0 VARIABLE grp
+: cells    ([ k -- n ]) 1 + lg-def@ grp @ lg-def@ - 2 rshift ;
+( run word k, and every law on it. More than 2**20 steps is error 7 )
+: run-word ([ k -- ]) dup cells nd-start  dup se-begin  dup dp-begin  dup te-begin
+   dup inline-part? 0 = dup vr-word ! nd-vr !
+   0 sv-top ! 0 state !  dup top!  inputs  a-start  areg@ 56 fr !  1 52 fr !
+   $100000 FOR going? WHILE one NEXT  going? IF 7 sfail THEN ;
 
-( ---- F4d: the program-wide part of Value ranges, in range_check's order:
-  a where tag in any word, a rule given by a formula in any word, starting
-  values for the memory rules, and each bounded recursion's limit, which
-  must be in its measure's own input rule. Needs decl-table, rn-regions, and
-  Termination's table ---- )
+( ---- the program-wide part of Value ranges, before any word is run: a
+  where tag in any word, a rule given by a formula in any word, starting
+  values for the memory rules, and starting values against the image.
+  Needs decl-table and rn-regions. Each bounded recursion's limit, which
+  must be in its measure's own input rule, is checked at its word, after
+  Termination ---- )
 : has-tag? ([ k key -- f ]) swap record swap find-tag nip ;
 : p-where  ([ -- ]) ndef @ dup FOR dup r@ - 10 has-tag? IF 21 fail THEN NEXT drop ;
 : f-word   ([ k -- ]) cr-set has? IF c-in cr @ 4 + @ + dup FOR dup r@ - formula? IF 16 fail THEN NEXT drop THEN ;
@@ -506,13 +443,41 @@ IMPORT term
 : cover    ([ i -- ]) ri !  ri @ 0 reg @ cv-c !  0 cv-done !  0 cv-stop !  64 FOR 0 r@ 1 - u@ c! NEXT
    64 FOR cv-done @ cv-stop @ or 0 = WHILE s-step NEXT  cv-done @ 0 = IF 23 fail THEN ;
 : p-memory ([ -- ]) starts  nregs @ dup FOR dup r@ - cover NEXT drop ;
-( a bounded recursion: its measure's input rule must allow at most the limit )
-0 VARIABLE nk
-: n-ok     ([ idx -- ]) dup ruled? IF c-item iv-entry iv-z@ iv-x! iv-u@ nip nk @ 8 te@ swap u< IF 25 fail THEN
-   ELSE drop 25 fail THEN ;
+( every starting value must be what the image holds, when the program
+  begins: rn-img, where the image is; rn-img-at, the program address of its
+  first byte; rn-img-n, its length. A cell outside it is a claim the image
+  can't back. No image, no check )
+0 VARIABLE rn-img export   0 VARIABLE rn-img-at export   0 VARIABLE rn-img-n export
+0 VARIABLE ic   0 VARIABLE i-v   0 VARIABLE i-l   0 VARIABLE i-go
+: in-img?  ([ c -- f ]) rn-img-at @ - rn-img-n @ 3 - u< ;
+: img@     ([ c -- v ]) rn-img-at @ - rn-img @ + -4 and @ ;
+: img-c    ([ -- ]) i-l @ ic @ u< IF 0 i-go ! ELSE ic @ in-img? IF ic @ img@ i-v @ = IF ic @ 4 + dup ic ! 0 = IF 0 i-go ! THEN
+   ELSE 26 fail 0 i-go ! THEN ELSE 26 fail 0 i-go ! THEN THEN ;
+: img1     ([ j -- ]) dup 0 st@ @ ic !  dup 4 st@ @ i-l !  8 st@ @ i-v !  1 i-go !
+   rn-img-n @ 2 rshift 2 + FOR i-go @ WHILE img-c NEXT ;
+: p-image  ([ -- ]) rn-img-n @ 4 u< 0 = IF nsts @ dup FOR dup r@ - img1 NEXT drop THEN ;
+( the program-wide checks, stage 2 )
+: rn-prog  ([ -- ]) 0 rn-err ! 0 rn-at ! 1 nd-vr !  p-where  rn-err @ 0 = IF p-formula THEN
+   rn-err @ 0 = IF p-memory THEN  rn-err @ 0 = IF p-image THEN ; export
+( a bounded recursion: its measure's input rule must allow at most the
+  limit. Stage 6, at the word, after Termination )
+0 VARIABLE nk   0 VARIABLE pn-err
+: n-ok     ([ idx -- ]) dup ruled? IF c-item iv-entry iv-z@ iv-x! iv-u@ nip nk @ 8 te@ swap u< IF 25 pn-err ! THEN
+   ELSE drop 25 pn-err ! THEN ;
 : p-need   ([ k -- ]) dup nk !  4 te@ dup -1 = IF drop ELSE nk @ cr-set has? IF c-in 1 - swap - n-ok
-   ELSE drop 25 fail THEN THEN ;
-: p-needs  ([ -- ]) ndef @ dup FOR dup r@ - p-need NEXT drop ;
-: rn-prog  ([ -- ]) 0 rn-err ! 0 rn-at !  p-where  rn-err @ 0 = IF p-formula THEN  rn-err @ 0 = IF p-memory THEN
-   rn-err @ 0 = IF p-needs THEN ; export
+   ELSE drop 25 pn-err ! THEN THEN ;
+
+( ---- every word, in log order, until the first refusal. Within a word:
+  Stack effects, Max stack depth, Termination, the rec N bound, Value
+  ranges; more than 64 inputs counts as Termination's error 2 ---- )
+0 VARIABLE rn-stage export   0 VARIABLE rn-word export   0 VARIABLE rn-code export
+: stage    ([ -- code st ]) se-err @ IF se-err @ 3 ELSE dp-err @ IF dp-err @ 4 ELSE te-err @ IF te-err @ 5 ELSE
+   nd-err @ 2 = IF 2 5 ELSE pn-err @ IF pn-err @ 6 ELSE rn-err @ IF rn-err @ 7 ELSE nd-err @ IF nd-err @ 7 ELSE 0 0
+   THEN THEN THEN THEN THEN THEN THEN ;
+: w-verdict ([ k -- ]) rn-word ! stage rn-stage ! rn-code ! ;
+: part1?   ([ k -- f ]) record 5 find-tag nip ;
+: rn-all   ([ -- ]) 0 rn-stage ! 0 rn-word ! 0 rn-code ! 0 grp ! 0 s-top !
+   0 rn-err ! 0 nd-err ! 0 pn-err ! 0 se-err ! 0 dp-err ! 0 te-err !
+   0 ndef @ FOR rn-stage @ 0 = WHILE dup run-word  nd-err @ 0 = IF dup p-need THEN  dup w-verdict
+   dup part1? 0 = IF dup 1 + grp ! THEN 1 + NEXT drop ; export
 END-MODULE

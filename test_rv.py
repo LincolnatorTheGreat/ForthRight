@@ -136,8 +136,7 @@ hs = [run(s_) for s_ in samples]
 raws = native.run_batch(g, entry, [RH.native_case(h) for h in hs])
 for s_, h, raw in zip(samples, hs, raws):
     nat, mod = RH.native_result(raw, h), RH.model(h)
-    stages = lambda r: (r.d, r.s, r.p, r.t, r.q, r.k, r.e)
-    assert stages(nat) == stages(mod), (s_, stages(nat), stages(mod))
+    assert nat.refusal() == mod.refusal(), (s_, nat.refusal(), mod.refusal())
     for k in range(nat.n):
         assert nat.effect(k) == mod.effect(k) and nat.term(k) == mod.term(k), (s_, k)
     RH.judge(s_, h, nat)

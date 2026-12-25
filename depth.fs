@@ -1,7 +1,8 @@
-( depth.fs -- Max stack depth, Law 2: a law module of the run, stage F4.
+( depth.fs -- Max stack depth, Law 2: a law module of the run.
 
-  One pass over each word's operations, in order, as depth_check.py does,
-  after Stack effects has filled its table. Two peaks per word: P, how far
+  The run calls dp-begin, dp-item for each item of the word being checked,
+  before running it, and dp-end, after Stack effects' se-end, as
+  depth_check.py reads the items once each, in order. Two peaks per word: P, how far
   the data stack rises above its height at entry, and Rp, the return stack,
   not counting the caller's return address, which the caller counts. d and
   r are the heights now, signed. An operation moves them by its row; P and
@@ -45,16 +46,11 @@ IMPORT effects
 : item     ([ pay kind -- ]) CASE 3 OF op1 ENDOF 4 OF drop 1 dd +! up ENDOF 9 OF drop 1 dd +! up ENDOF
    8 OF drop 1 done ! ENDOF 5 OF 5 ref ENDOF 6 OF 6 ref ENDOF 7 OF -1 dd +! 7 ref ENDOF
    >r drop r> ENDCASE ;
-0 VARIABLE p   0 VARIABLE pend
-: walk     ([ -- ]) sk @ lg-def@ p !  sk @ 1 + lg-def@ pend !
-   pend @ p @ - 2 rshift FOR done @ 0 = p @ pend @ u< and WHILE p @ -4 and lg-next >r >r p ! r> r> item NEXT ;
-
 ( ---- true recursion: the bound rec N, tag key 1 ---- )
 : rec-n    ([ -- n f ]) sk @ record 1 find-tag ;
 : bounded  ([ -- ]) rec-n IF dup 1 < IF drop 2 fail ELSE 1 - dup ss @ 0 max * pp +!  sr @ 1 + * rp +! THEN
    ELSE drop 1 fail THEN ;
-: dp-word  ([ k -- ]) sk !  0 dd ! 0 rr ! 0 pp ! 0 rp ! 0 done ! 0 ss ! 0 sr ! 0 selfc !
-   walk  selfc @ IF bounded THEN  pp @ sk @ 0 peak!  rp @ sk @ 4 peak! ; export
-( every definition, 0 to n-1, in order, until one is refused )
-: dp-all   ([ n -- ]) 0 dp-err ! 0 dp-at !  0 swap FOR dp-err @ 0 = WHILE dup dp-word 1 + NEXT drop ; export
+: dp-begin ([ k -- ]) sk !  0 dd ! 0 rr ! 0 pp ! 0 rp ! 0 done ! 0 ss ! 0 sr ! 0 selfc ! ; export
+: dp-item  ([ pay kind -- ]) done @ IF drop drop ELSE item THEN ; export
+: dp-end   ([ -- ]) selfc @ IF bounded THEN  pp @ sk @ 0 peak!  rp @ sk @ 4 peak! ; export
 END-MODULE

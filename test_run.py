@@ -1,4 +1,4 @@
-"""run.fs, the run, in the one-run checker (run_harness.py): random
+"""run.fs, the run, with every law in it (run_harness.py): random
 straight-line HAL words, with typed and tagged input rules, and groups of
 parts and their parents, each judged against the Python oracles (Stack
 effects, Max stack depth, Termination, Value ranges: every output's interval
@@ -15,8 +15,9 @@ from test_ivals import cells
 
 
 def compare(src, tally):
-    try: h = run(src)
-    except TranslateError: tally['not HAL'] = tally.get('not HAL', 0) + 1; return
+    from crosscheck_run import prepared
+    h = prepared(src)
+    if h is None: tally['not HAL'] = tally.get('not HAL', 0) + 1; return
     k = RH.judge(src, h, RH.model(h)); tally[k] = tally.get(k, 0) + 1
 
 
@@ -170,10 +171,10 @@ if __name__ == '__main__':
     # equal expressions are one node: x0 3 + computed twice
     h = run(':wz ([ x0:0..9 -- y0 y1 ]) " #03 + % #03 + ;')
     s = system(); log = RH.log_of(h); s.mem[LOG:LOG + len(log)] = log
-    s.inp += ' halforth %d one-run 0 rn-check rn-err @ rn-sp 0 rn-node 1 rn-node' % (len(log) // 4)
+    s.inp += ' halforth %d one-run rn-sp 0 rn-node 1 rn-node' % (len(log) // 4)
     s.translate_all()
-    n1, n0, d, e = s.pop(), s.pop(), s.pop(), s.pop()
-    assert e == 0 and d == 2 and n0 == n1, ('interning', e, d, hex(n0), hex(n1))
+    n1, n0, d, c, w, st = [s.pop() for _ in range(6)]
+    assert st == 0 and d == 65 and n0 == n1, ('interning', st, c, d, hex(n0), hex(n1))   # 64 inputs, x0 taken, 2 outputs
 
     # narrowing matters: past x < 10 on the jump side, x - 10 can't wrap, so
     # ww gives 0..90; without narrowing it would be every value
@@ -188,7 +189,7 @@ if __name__ == '__main__':
     from forth_harness import dictionary_names
     g = system(); prog = from_log(g); names = dictionary_names(g)
     by = {w['key']: w for w in prog}
-    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith(('rn-', 'se-', 'dp-', 'te-', 'fo-'))}; todo = list(need)
+    need = {w['key'] for w in prog if (names.get(w['num']) or '').startswith(('rn-', 'nd-', 'se-', 'dp-', 'te-', 'fo-'))}; todo = list(need)
     while todo:
         for op_ in by[todo.pop()]['ops']:
             if op_[0] in ('call', 'tj', 'tjz', 'addr') and op_[1] not in need: need.add(op_[1]); todo.append(op_[1])
