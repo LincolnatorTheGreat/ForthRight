@@ -1161,3 +1161,11 @@ These were given in the Memory safety discussion before the decision audit and w
 - **Footprints (user):** inferred by default, from each word's loads and stores, with optional declarations (`writes R`, abstract-machine-study §18) that are checked against what is inferred.
 - **Variables and buffers in a module's arena (user):** a module's variables and buffers are cells of its own data arena, accessed at a fixed offset from the base; the checker proves at compile time that each offset lies within the arena. This is the constant-offset access decided 2026-12-12, and module ownership of regions (2026-12-20).
 - **What the first version proves about structures (user):** capacity bounds and index-typed cells (§16, `@nodes: -> nodes`). "An index stays below a stored count" and "a tag decides the payload's layout" are left to user laws and Functional correctness.
+
+## 2026-12-24: Memory safety: one copy per load; unplaced accesses refused
+
+- **Decided (user):** a module's ordinary variables have one copy per load. Per-thread state uses `TVARIABLE`; per-object state goes in records in an arena, addressed by index, as a library. Every variable's address is a constant after loading.
+- **Decided (user):** a load or store must provably land in one region. One that might fall in either of two regions is refused, even if both are allowed, so footprints stay exact.
+- **Settled from the record:** a module's fixed data area is automatic (study §19.3); a stack arena exists only where the code writes `ARENA:` ("what is written is what is compiled"). `main`'s variables are `main`'s, since the top level is an implicit module (2026-12-20).
+- **Noted:** error 32 (2026-12-24) refuses every store to a descriptor cell, copied from range_check. The 2026-12-19 memory model allows a store while the arena is inactive, with a value meeting its pointer rule; Memory safety relaxes it to that.
+- memory-safety-design.md gathers the design, proposed for approval.
