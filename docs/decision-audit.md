@@ -1,5 +1,7 @@
 # Decision audit (2026-12-24)
 
+Status: items 1a–1e fixed and built 2026-12-24 (see design-decisions.md, "The audit's fixes built").
+
 Why this exists: in the Memory safety discussion on 2026-12-24 I told you that reading an arena means loading its top pointer first, and I asked you questions the record had already answered. Both came from answering from my working summary of the project instead of from the decision log. This audit checks every entry in design-decisions.md, and the studies they point to, against what the code does now. Each item names the decision by its date in design-decisions.md.
 
 It has five parts:

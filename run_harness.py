@@ -161,7 +161,8 @@ def native_result(raw, h):
 
 
 # ---- the oracles ----------------------------------------------------------------------
-L1ERR = {'paths leave different': 1, 'loop changes': 2, 'self-call needs': 3, 'but body does': 4,
+L1ERR = {'switch it out first': 9, 'calls itself while the arena': 9, "descriptor cell as a literal": 10,
+         'already switched in': 11, 'paths leave different': 1, 'loop changes': 2, 'self-call needs': 3, 'but body does': 4,
          'but body needs': 5, "'X'": 6, 'unchecked': 7}
 TERR = [('excuse loops', 6), ('formula', 1), ('more than 64', 2),
         ('does not get provably smaller', 3), ('needs a witness', 4), ('is too small', 8),
@@ -169,7 +170,9 @@ TERR = [('excuse loops', 6), ('formula', 1), ('more than 64', 2),
         ("'X'", 12), ('allows at most', 13)]
 PREP = {'but the image does not hold it': 26, 'a part with no parent after it': 1, 'which is a part of': 2, 'takes the address of': 3, 'where [': 21, 'declared by a formula': 16, 'two starting values': 22, 'but no starting value': 23,
         'outside its rule': 24, 'holds only if': 25}
-ERR = {'is tagged a:keep': 20, 'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
+ERR = {'needs a memory rule giving the range': 27, 'must be one range of cell-aligned': 28,
+       'may overflow the arena': 29, 'may underflow the arena': 30, 'that is switched in': 31, 'only Sx may': 32,
+       'is tagged a:keep': 20, 'at the jump back': 13, 'with argument': 12, 'but it needs A:': 14, 'the contract says': 15,
        'formula': 16, 'into memory at': 18, 'no value in common': 19, 'multiple of 4': 3, 'shift amount': 3, 'divisor': 3,
        'select flag': 3, 'must be even': 3, 'exact': 4, 'wrap': 4, 'reading': 4, 'read as': 4, 'where paths meet': 4}
 
@@ -197,6 +200,9 @@ def expected(h):
     eff, arenas, known, info, obls = t['eff'], {}, t['peaks'], t['info'], []
     try:
         c = rc.Checker(prog, eff, info, tab, known, arenas)
+        c.arenas = arenas                  # filled word by word below
+        c.descs = {w['ops'][j - 1][1] & 0xFFFFFFFF for w in prog for j, op in enumerate(w['ops'])
+                   if op[0] == 'xchg' and j and w['ops'][j - 1][0] == 'lit'}
         machine = Window(h)
         bad = None
         for st, en, v, _ in c.starts:
@@ -250,7 +256,8 @@ def judge(src, h, res):
         e = t['eff'][k]
         il = int(k in t['inline'])
         want_e = (e.need, 0, 2 | il) if e == DIVERGES else (e[0], e[1], il)
-        assert res.effect(num) == want_e, (src, num, 'effects', res.effect(num), want_e)
+        got_e = res.effect(num)
+        assert got_e[:2] + (got_e[2] & 0xFF,) == want_e, (src, num, 'effects', got_e, want_e)
         assert res.peaks(num) == t['peaks'][k], (src, num, 'peaks', res.peaks(num), t['peaks'][k])
         i = t['info'][k]; nd = i.get('needs')
         want_t = (int(i['finishes']), nd[0] if nd else 0xFFFFFFFF, nd[1] if nd else 0)

@@ -41,6 +41,12 @@
               18 a store breaks a memory rule
               19 memory rules with no value in common
               20 tagged a:keep, but it may leave A changed
+              27 Sx on a descriptor cell with no memory rule
+              28 a descriptor cell's rule is not one range of cell-aligned
+                 addresses     29 an arena may overflow
+              30 an arena may give items it never had
+              31 reads the descriptor cell of an arena switched in
+              32 a store to a descriptor cell: only Sx writes it
   The program-wide part, rn-prog:
               21 a where tag: Law 8     22 two starting values for one cell
               23 a memory rule with no starting value for some cell
@@ -106,9 +112,17 @@ IMPORT term
   keeps A  +56 A at entry  +60 the definition  +64 the outputs, joined
   +192 what went wrong at an exit, told when the frame is done, as
   range_check does after all its paths: 1 an output broke its rule, 2 a
-  join failed ---- )
-0 13312 BUFFER: frames   0 VARIABLE fp   0 VARIABLE pc   0 VARIABLE state
-: fr       ([ off -- a:cell ]) fp @ 1 - 63 and 208 * + frames + -4 and ;
+  join failed  +208 the caller's descriptor values, 8 cells  +240 which
+  descriptor cells every exit so far knows, a bit each  +244 their values,
+  joined over the exits, 16 bytes each ---- )
+0 24576 BUFFER: frames   0 VARIABLE fp   0 VARIABLE pc   0 VARIABLE state
+: fr       ([ off -- a:cell ]) fp @ 1 - 63 and 384 * + frames + -4 and ;
+( what this path knows of each descriptor cell, numbered by se-scan, at
+  most 8: a node, or 0 for nothing yet )
+0 32 BUFFER: dv
+: dv@      ([ i -- n ]) 7 and 4 * dv + -4 and @ ;
+: dv!      ([ n i -- ]) 7 and 4 * dv + -4 and ! ;
+: ndv      ([ -- n ]) se-nd @ dup 8 u< 0 = IF drop 8 THEN ;
 : acc      ([ j -- a:cell ]) 7 and 16 * 64 + fr ;
 
 ( ---- saved paths: each U test's fall-through, until the jump side is done.
@@ -118,10 +132,10 @@ IMPORT term
 : sv!      ([ v -- ]) sv-top @ 16380 u< IF sv-top @ saves + -4 and ! 4 sv-top +! ELSE drop 9 sfail THEN ;
 : sv@      ([ -- v ]) sv-top @ IF -4 sv-top +! sv-top @ saves + -4 and @ ELSE 9 sfail 0 THEN ;
 : save     ([ f -- ]) sv-f !  rn-sp dup FOR dup r@ - stk@ sv! NEXT drop
-   rsp@ dup FOR dup r@ - rstk@ sv! NEXT drop
+   rsp@ dup FOR dup r@ - rstk@ sv! NEXT drop  ndv dup FOR dup r@ - dv@ sv! NEXT drop
    rsp@ sv! rn-sp sv! areg@ sv! pc @ sv! nd-vr @ sv! sv-f @ sv! ;
 : restore  ([ -- f ]) sv@ sv-f ! sv@ nd-vr ! sv@ pc ! sv@ areg! sv@ sp! sv@ rsp!
-   rsp@ FOR sv@ r@ 1 - rstk! NEXT  rn-sp FOR sv@ r@ 1 - stk! NEXT  sv-f @ ;
+   ndv FOR sv@ r@ 1 - dv! NEXT  rsp@ FOR sv@ r@ 1 - rstk! NEXT  rn-sp FOR sv@ r@ 1 - stk! NEXT  sv-f @ ;
 
 ( ---- narrowing at a U test: what f = 0, or f <> 0, shows, as range_check's
   facts: from = against a constant, and from an unsigned < . Each fact
@@ -151,6 +165,23 @@ IMPORT term
    ELSE fa @ fb @ ulo -1 fact!  fb @ 0 fa @ uhi fact! THEN ;
 : read-f   ([ n pol -- ]) rf-p ! dup rf-n ! base-f  dup 4 nf @ fa ! dup 8 nf @ fb !
    why CASE 1 OF eq-facts ENDOF 2 OF lt-facts ENDOF ENDCASE ;
+( narrowing back, P5: a value made by x + c, x - c, c - x or invert,
+  where the operation can't have wrapped, narrows x as well; as
+  range_check's back )
+0 VARIABLE bk-n   0 VARIABLE bk-c
+: bk-add   ([ x c -- ]) bk-c !  dup uhi bk-c @ + bk-c @ u< bk-n @ ulo bk-c @ u< or IF drop
+   ELSE bk-n @ uv bk-c @ - swap bk-c @ - swap fact! THEN ;
+: bk-sub   ([ x c -- ]) bk-c !  dup ulo bk-c @ u< bk-n @ uhi bk-c @ + bk-c @ u< or IF drop
+   ELSE bk-n @ uv bk-c @ + swap bk-c @ + swap fact! THEN ;
+: bk-rsub  ([ x c -- ]) bk-c !  bk-c @ over uhi u< bk-c @ bk-n @ uhi u< or IF drop
+   ELSE bk-c @ bk-n @ uhi - bk-c @ bk-n @ ulo - fact! THEN ;
+: bk-inv   ([ x -- ]) bk-n @ uv invert swap invert fact! ;
+: back-add ([ r -- ]) dup 8 nf @ const? IF dup 4 nf @ swap 8 nf @ ulo bk-add
+   ELSE dup 4 nf @ const? IF dup 8 nf @ swap 4 nf @ ulo bk-add ELSE drop THEN THEN ;
+: back-sub ([ r -- ]) dup 8 nf @ const? IF dup 4 nf @ swap 8 nf @ ulo bk-sub
+   ELSE dup 4 nf @ const? IF dup 8 nf @ swap 4 nf @ ulo bk-rsub ELSE drop THEN THEN ;
+: nback    ([ n r -- ]) swap bk-n !  dup 0 nf @ CASE 8 OF back-add ENDOF 9 OF back-sub ENDOF
+   17 OF 4 nf @ bk-inv ENDOF >r drop r> ENDCASE ;
 ( the narrowed node for an identity, if this test made one )
 : nw1      ([ a:cell -- ]) dup @ want @ = IF 4 + @ hitn ! ELSE drop THEN ;
 : new-of   ([ r -- n ]) want ! 0 hitn ! nnew @ dup FOR dup r@ - 31 and 8 * news + -4 and nw1 NEXT drop hitn @ ;
@@ -164,21 +195,26 @@ IMPORT term
 : d-slot   ([ j -- j2 ]) 0 fr @ + 255 and ;
 : r-slot   ([ j -- j2 ]) 20 fr @ + 255 and ;
 : seen-of  ([ r -- n ]) want ! 0 hitn !  d-span dup FOR dup r@ - d-slot stk@ sn1 NEXT drop
-   r-span dup FOR dup r@ - r-slot rstk@ sn1 NEXT drop  areg@ sn1 hitn @ ;
+   r-span dup FOR dup r@ - r-slot rstk@ sn1 NEXT drop  ndv dup FOR dup r@ - dv@ dup IF sn1 ELSE drop THEN NEXT drop
+   areg@ sn1 hitn @ ;
 0 VARIABLE ap-a   0 VARIABLE ap-r   0 VARIABLE ap-c
 : cur-of   ([ -- n ]) ap-r @ new-of dup IF ELSE drop ap-r @ seen-of dup IF ELSE drop ap-a @ -4 and @ THEN THEN ;
 : fa@      ([ off -- v ]) ap-a @ + -4 and @ ;
 : apply    ([ i -- ]) 31 and 16 * facts + ap-a !  0 fa@ root ap-r !  cur-of >x
    4 fa@ 8 fa@ iv-narrow  133 ap-r @ nd-count 0 key! z-node
-   dup empty? IF 1 dead ! THEN  ap-r @ swap new! ;
+   dup empty? IF 1 dead ! ELSE dup ap-r @ nback THEN  ap-r @ swap new! ;
 : subst-d  ([ j -- ]) dup stk@ root new-of dup IF swap stk! ELSE drop drop THEN ;
 : subst-r  ([ j -- ]) dup rstk@ root new-of dup IF swap rstk! ELSE drop drop THEN ;
+: subst-v  ([ i -- ]) dup dv@ dup IF root new-of dup IF swap dv! ELSE drop drop THEN ELSE drop drop THEN ;
 : substitute ([ -- ]) d-span dup FOR dup r@ - d-slot subst-d NEXT drop
-   r-span dup FOR dup r@ - r-slot subst-r NEXT drop  areg@ root new-of dup IF areg! ELSE drop THEN ;
-( narrow the path by f, as it is 0 or not: whether that path can't happen )
+   r-span dup FOR dup r@ - r-slot subst-r NEXT drop  ndv dup FOR dup r@ - subst-v NEXT drop
+   areg@ root new-of dup IF areg! ELSE drop THEN ;
+( narrow the path by f, as it is 0 or not: whether that path can't happen;
+  facts made by narrowing back are applied in turn, 32 at most )
+0 VARIABLE ai
 : refine   ([ f pol -- dead ]) 0 nfacts ! 0 nwl ! 0 nnew ! 0 dead !  wl!
    16 FOR nwl @ WHILE -1 nwl +! nwl @ 15 and 8 * wl + -4 and dup @ swap 4 + @ read-f NEXT
-   nfacts @ dup FOR dup r@ - apply NEXT drop  substitute  dead @ ;
+   0 ai !  32 FOR ai @ nfacts @ u< WHILE ai @ apply 1 ai +! NEXT  substitute  dead @ ;
 
 ( ---- F3c: contracts, from the declaration table: decl.fs, with
   decl-table run on the same log. A record: +0 inputs, -1 with no --,
@@ -263,11 +299,60 @@ IMPORT term
 : touches? ([ i -- f ]) dup 0 reg @ s-last @ swap u< 0 = swap 4 reg @ fl @ u< 0 = and ;
 : s-reg    ([ i -- ]) dup touches? IF dup s-ok? IF drop ELSE lands? IF 18 fail ELSE 1 rn-obl +! THEN THEN
    ELSE drop THEN ;
+: s-desc1  ([ i -- ]) dsc@ dup 3 + fl @ u< IF drop ELSE s-last @ swap u< IF ELSE fl @ fh @ = IF 32 fail
+   ELSE 1 rn-obl +! THEN THEN THEN ;
+( a store must keep every rule it could touch; only Sx writes a descriptor
+  cell: one at a known address is error 32, one that might reach it an
+  obligation for Law 5 )
 : store    ([ a n size -- ]) s-size ! s-n ! uv fh ! fl !  fh @ s-size @ + 1 - s-last !
-   nregs @ dup FOR dup r@ - s-reg NEXT drop ;
+   se-nd @ dup FOR dup r@ - s-desc1 NEXT drop  nregs @ dup FOR dup r@ - s-reg NEXT drop ;
+( ---- arenas, as range_check: lit D Sx switches the arena with descriptor
+  cell D in, the next switches it out. Its pointer rule is the memory rule
+  on D's cell, one range of cell-aligned addresses. While it is in, the
+  stack is the arena: items pushed are known, items already on it are any
+  value, 16 placeholders below its base; how deep it went, and how many
+  items it took that were already there, are checked at the switch out
+  against the rule, from what the path knows of the pointer. Reading D
+  gives that value, so a test on it narrows the next switch ---- )
+: any      ([ -- n ]) 0 -1 0 0 fresh ;
+0 256 BUFFER: afs   0 VARIABLE naf
+: af       ([ off -- a:cell ]) naf @ 1 - 7 and 32 * + afs + -4 and ;
+( the pointer's value: as the path knows it, else what D's rule allows )
+: desc-v   ([ i -- n ]) dup dv@ dup IF nip ELSE drop dup dsc@ lit-node fetched swap over swap dv! THEN ;
+0 VARIABLE ad   0 VARIABLE af-f
+: act1     ([ j -- ]) 7 and 32 * afs + -4 and @ ad @ = IF 1 af-f ! THEN ;
+: active?  ([ i -- f ]) dsc@ ad ! 0 af-f ! naf @ dup FOR dup r@ - act1 NEXT drop af-f @ ;
+( the rule on D's cell: every region holding it, met; one range, aligned )
+0 VARIABLE dcnt   0 VARIABLE xlo   0 VARIABLE xhi   0 VARIABLE xd
+: d-rule   ([ D -- ]) dup fl ! fh !  0 pa ! -1 pa 4 + ! 1 npa ! 0 ptz !  0 dcnt !  0 xlo ! -1 xhi !
+   nregs @ dup FOR dup r@ - dup covers? IF 1 dcnt +! meet-r ELSE drop THEN NEXT drop
+   dcnt @ 0 = IF 27 fail ELSE npa @ 1 = ptz @ 2 u< 0 = and IF pa @ xlo ! pa 4 + @ xhi ! ELSE 28 fail THEN THEN ;
+: x-in-vr  ([ D i -- ]) naf @ 8 u< IF 1 naf +!  desc-v 4 af !  0 af !  rn-sp 8 af !  16 FOR any push NEXT
+   rn-sp 12 af !  0 16 af !  0 20 af !  fp @ 24 af ! ELSE drop drop 8 sfail THEN ;
+: adepth   ([ -- n ]) rn-sp 12 af @ - ;
+( out: no deeper than the rule allows, nothing taken past its empty end )
+: x-chk    ([ -- ]) 4 af @ uv qh ! ql !  20 af @ 4 * dup ql @ swap u< IF drop 29 fail ELSE ql @ swap - xlo @ u< IF 29 fail THEN THEN
+   0 16 af @ - 4 * qh @ um+ swap IF drop 30 fail ELSE xhi @ swap u< IF 30 fail THEN THEN ;
+: x-out-vr ([ -- ]) x-chk  adepth 4 *  dup ql @ swap - swap qh @ swap -  4 af @ 24 nf @ 0 iv-z! iv-z@ fresh
+   0 af @ d-idx dv!  8 af @ sp!  -1 naf +! ;
+: sx-vr    ([ -- ]) pop1 ulo dup xd ! d-rule  naf @ IF 0 af @ xd @ = ELSE 0 THEN
+   IF x-out-vr ELSE xd @ dup d-idx x-in-vr THEN ;
+( a fetch: from a descriptor cell, the pointer as the path knows it; it
+  holds the way back while its arena is in, error 31 )
+: fetch-vr ([ -- ]) pop1 dup const? IF dup ulo d-idx dup 0 < IF drop fetched push ELSE nip dup active? IF 31 fail THEN
+   desc-v push THEN ELSE fetched push THEN ;
+( while an arena is in, in the frame that switched it: before each item,
+  the deepest it reaches; after, how deep it is )
+: amin     ([ n -- ]) 16 af @ over over < IF drop ELSE nip THEN 16 af ! ;
+: amax     ([ n -- ]) 20 af @ over over < IF nip ELSE drop THEN 20 af ! ;
+: mine?    ([ -- f ]) naf @ IF 24 af @ fp @ = ELSE 0 THEN ;
+: a-pre    ([ pay kind -- ]) mine? IF CASE 3 OF 63 and op-row 4 + @ adepth swap - amin ENDOF
+   5 OF dup n-in adepth swap - amin  8 * dp-peak @ + -4 and @ adepth + amax ENDOF >r drop r> ENDCASE ELSE drop drop THEN ;
+: a-post   ([ -- ]) mine? IF adepth amax  adepth -16 < IF 8 sfail THEN THEN ;
+
 ( A must be a multiple of 4 for a cell through A )
 : a-cell   ([ -- ]) areg@ 24 nf @ 2 u< IF 3 fail THEN ;
-: mem      ([ op -- ]) CASE 25 OF pop1 fetched push ENDOF 26 OF pop1 pop1 4 store ENDOF
+: mem      ([ op -- ]) CASE 25 OF fetch-vr ENDOF 26 OF pop1 pop1 4 store ENDOF
    28 OF pop1 pop1 1 store ENDOF 49 OF pop1 pop1 2 store ENDOF
    31 OF a-cell areg@ fetched push 4 lit-node a+ ENDOF 52 OF a-cell areg@ fetched push ENDOF
    32 OF a-cell areg@ pop1 4 store 4 lit-node a+ ENDOF 53 OF a-cell areg@ pop1 4 store ENDOF
@@ -277,7 +362,7 @@ IMPORT term
    over 32 = or over 53 = or swap 51 = or ;
 ( ---- one operation: by its row, or one of the run's special cases ---- )
 : rn-op    ([ op -- ]) row!  pre-ok? 0 = IF 3 fail THEN
-   rf 255 and IF step ELSE op# mem-op? IF op# mem ELSE special THEN THEN ; export
+   rf 255 and IF step ELSE op# 55 = IF sx-vr ELSE op# mem-op? IF op# mem ELSE special THEN THEN THEN ; export
 
 ( ---- calls ---- )
 ( by summary: the callee's inputs replaced by fresh outputs; A as it was if
@@ -286,16 +371,20 @@ IMPORT term
 : sm-out   ([ j -- ]) 7 and 16 * 24 + sm @ + -4 and acc@ fresh push ;
 : sm-go    ([ t -- ]) n-in pops  sm @ @ 15 and dup FOR dup r@ - sm-out NEXT drop
    sm @ 4 + @ 0 = IF sm @ 8 + acc@ fresh areg! THEN ;
+( the descriptor cells a callee's arenas may have moved: forgotten )
+0 VARIABLE dm
+: dvc1     ([ i -- ]) 1 over 31 and lshift dm @ and IF 0 swap dv! ELSE drop THEN ;
+: dv-clear ([ t -- ]) 8 eff@ 8 rshift dm !  ndv dup FOR dup r@ - dvc1 NEXT drop ;
 ( by the table alone: the callee's inputs replaced by its outputs, any
   value, and A any value. For a callee with no summary, after error 10, and
   on a path where Value ranges is off )
-: any      ([ -- n ]) 0 -1 0 0 fresh ;
-: by-table ([ t -- ]) dup n-in pops  n-out 15 and FOR any push NEXT  any areg! ;
-: by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! sm-go ELSE drop 10 fail by-table THEN ;
+: by-table ([ t -- ]) dup dv-clear  dup n-in pops  n-out 15 and FOR any push NEXT  any areg! ;
+: by-sum   ([ t -- ]) dup sum@ -4 and dup IF sm ! dup dv-clear sm-go ELSE drop 10 fail by-table THEN ;
 ( a part, inline: a frame in the caller's stack )
 : frame!   ([ t mode -- ]) 1 fp +!  16 fr !  dup 60 fr !  dup n-in rn-sp swap - 0 fr !  dup n-in 4 fr !
    n-out dup 9 u< 0 = IF drop 8 8 sfail THEN 8 fr !
    pc @ 12 fr !  rsp@ 20 fr !  0 24 fr !  0 192 fr !  sv-top @ 28 fr !  areg@ 56 fr !  1 52 fr !
+   ndv dup FOR dup r@ - dup dv@ swap 4 * 208 + fr ! NEXT drop  0 240 fr !
    60 fr @ lg-def@ pc !  rn-sp 0 fr @ u< IF 2 sfail THEN ;
 : enter    ([ t mode -- ]) fp @ 63 u< IF frame! ELSE drop drop 8 sfail THEN ;
 : self?    ([ t -- f ]) 60 fr @ = ;
@@ -333,7 +422,15 @@ IMPORT term
    8 fr @ 15 and dup FOR dup r@ - dup x-out swap acc take NEXT drop
    dup 32 fr take  24 fr @ 0 = IF dup 48 fr ! THEN
    root 56 fr @ root = 52 fr @ and 52 fr !  1 24 fr +! ;
-: exit!    ([ -- ]) fp @ 1 = IF nd-vr @ IF keep THEN ELSE rn-sp 8 fr @ u< IF 2 sfail ELSE areg@ join THEN THEN ;
+: dacc     ([ i -- a:cell ]) 7 and 16 * 244 + fr ;
+: dvf1     ([ i -- ]) dup dv@ IF dup 31 and 1 swap lshift dm @ or dm !  dup >r dv@ ival r> dacc acc! ELSE drop THEN ;
+0 VARIABLE di2
+: dvl1     ([ i -- ]) di2 !  1 di2 @ 31 and lshift dm @ and IF di2 @ dv@ IF di2 @ dacc acc@ iv-x!  di2 @ dv@ >y  iv-join
+   iv-z@ di2 @ dacc acc! ELSE dm @ 1 di2 @ 31 and lshift invert and dm ! THEN THEN ;
+( which descriptor cells every exit of a part knows, and their values joined )
+: dv-join  ([ -- ]) 240 fr @ dm !  24 fr @ 1 = IF 0 dm ! ndv dup FOR dup r@ - dvf1 NEXT drop ELSE
+   ndv dup FOR dup r@ - dvl1 NEXT drop THEN  dm @ 240 fr ! ;
+: exit!    ([ -- ]) fp @ 1 = IF nd-vr @ IF keep THEN ELSE rn-sp 8 fr @ u< IF 2 sfail ELSE areg@ join dv-join THEN THEN ;
 : joins    ([ -- ]) 0 24 fr !  1 52 fr !  nex @ dup FOR dup r@ - dup ex-c ! 0 ex@ join NEXT drop ;
 ( the next path of this frame, or the frame is done. A path found
   impossible is dropped in a part; in the word's own frame it goes on with
@@ -351,7 +448,13 @@ IMPORT term
    8 fr @ s,  52 fr @ s,  32 fr s4  8 fr @ 15 and dup FOR dup r@ - res@ s4v NEXT drop ;
 : f-res    ([ j -- ]) res@ fresh push ;
 ( a part done: its inputs replaced by its outputs, A by its A, and on in the caller )
-: back     ([ -- ]) 24 fr @ 0 = IF none THEN  60 fr @ cr-set  0 fr @ sp!  20 fr @ rsp!
+: dv-b1    ([ i -- ]) 1 over 31 and lshift dm @ and IF 1 over 31 and lshift 240 fr @ and IF dup dacc acc@ fresh swap dv!
+   ELSE 0 swap dv! THEN ELSE drop THEN ;
+( a part done: the caller's descriptor values, but those of the arenas the
+  part enters as every exit left them, or nothing )
+: dv-back  ([ -- ]) ndv dup FOR dup r@ - dup 4 * 208 + fr @ swap dv! NEXT drop
+   60 fr @ 8 eff@ 8 rshift dm !  ndv dup FOR dup r@ - dv-b1 NEXT drop ;
+: back     ([ -- ]) 24 fr @ 0 = IF none THEN  dv-back  60 fr @ cr-set  0 fr @ sp!  20 fr @ rsp!
    8 fr @ 15 and dup FOR dup r@ - f-res NEXT drop
    24 fr @ 1 = IF 48 fr @ ELSE 32 fr acc@ fresh THEN areg!
    12 fr @ pc !  16 fr @ -1 fp +!  2 = IF 1 ELSE 0 THEN state ! ;
@@ -370,7 +473,7 @@ IMPORT term
    9 OF drop 0 -1 131 opaque push ENDOF 1 OF drop ENDOF 2 OF drop ENDOF >r drop 1 fail r> ENDCASE ;
 ( the laws see the word's own items, in order, before the run runs them )
 : hooks    ([ pay kind -- pay kind ]) fp @ 1 = IF over over se-item over over dp-item over over te-item THEN ;
-: run1     ([ -- ]) pc @ -4 and dup nd-cur ! lg-next >r >r pc ! r> r> hooks item ;
+: run1     ([ -- ]) pc @ -4 and dup nd-cur ! lg-next >r >r pc ! r> r> hooks over over a-pre item a-post ;
 : one      ([ -- ]) state @ CASE 0 OF run1 ENDOF 1 OF exit! 2 state ! ENDOF 2 OF next ENDOF 3 OF finish ENDOF
    ENDCASE ;
 : going?   ([ -- f ]) state @ 4 = 0 = nd-err @ 0 = and ;
@@ -384,7 +487,8 @@ IMPORT term
    129 swap 0 0 key! z-node push ;
 : inputs   ([ -- ]) 64 FOR r@ 1 - in-k1 NEXT ;
 : a-start  ([ k -- ]) a-rule? IF ar-lo @ ar-hi @ ar-tz @ 0 iv-entry iv-z@ ELSE 0 -1 0 0 THEN rn-a! ;
-: top!     ([ k -- ]) 1 fp !  0 16 fr !  dup 60 fr !  cr-set  0 0 fr !  64 4 fr !  0 8 fr !  0 12 fr !  0 20 fr !
+: dv0      ([ -- ]) 8 FOR 0 r@ 1 - dv! NEXT  0 naf ! ;
+: top!     ([ k -- ]) dv0  1 fp !  0 16 fr !  dup 60 fr !  cr-set  0 0 fr !  64 4 fr !  0 8 fr !  0 12 fr !  0 20 fr !
    0 24 fr !  0 192 fr !  0 28 fr !  0 nex !  60 fr @ lg-def@ pc ! ;
 ( does word k call or jump to itself )
 0 VARIABLE wk   0 VARIABLE sr-p   0 VARIABLE sr-e   0 VARIABLE sr-f
@@ -477,7 +581,8 @@ IMPORT term
 : w-verdict ([ k -- ]) rn-word ! stage rn-stage ! rn-code ! ;
 : part1?   ([ k -- f ]) record 5 find-tag nip ;
 : rn-all   ([ -- ]) 0 rn-stage ! 0 rn-word ! 0 rn-code ! 0 grp ! 0 s-top !
-   0 rn-err ! 0 nd-err ! 0 pn-err ! 0 se-err ! 0 dp-err ! 0 te-err !
+   0 rn-err ! 0 nd-err ! 0 pn-err ! 0 se-err ! 0 dp-err ! 0 te-err !  se-scan
+   se-err @ IF se-err @ rn-code ! 3 rn-stage ! THEN
    0 ndef @ FOR rn-stage @ 0 = WHILE dup run-word  nd-err @ 0 = IF dup p-need THEN  dup w-verdict
    dup part1? 0 = IF dup 1 + grp ! THEN 1 + NEXT drop ; export
 END-MODULE

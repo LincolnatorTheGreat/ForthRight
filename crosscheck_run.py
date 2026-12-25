@@ -15,7 +15,7 @@ import run_harness as RH
 
 def generators():
     import test_run as t, gen_programs as ce
-    return [('word', lambda r: t.word(r)[0], 0), ('group', t.group, 500009), ('program', ce.program_src, 900007)]
+    return [('word', lambda r: t.word(r)[0], 0), ('group', t.group, 500009), ('program', ce.program_src, 900007), ('arena', ce.arena_src, 700001)]
 
 
 def prepared(src):

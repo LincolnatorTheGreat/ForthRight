@@ -71,3 +71,61 @@ def program_src(r):
             decl = decl[:-3] + r.choice(TAG) + ' ]) ' if decl.endswith(']) ') and '|' not in decl else decl
         words.append(':%s %s%s ;' % (names(k), decl, body(r, k)))
     return '  '.join(words)
+
+
+# ---- arenas: two arenas, with descriptor cells at 0x3000 and 0x3004, and
+# programs that switch them in and out under guards on the pointers --------
+ARENA_HDR = ('$00002040 $00003000 ! ([ range xp $2000..$2040 cell ]) ([ @$3000:xp @$3000:=$2040 ])  '
+             '$00002140 $00003004 ! ([ range yp $2100..$2140 cell ]) ([ @$3004:yp @$3004:=$2140 ])  ')
+
+
+def arena_body(r, d=None, depth=0):
+    """Items for a part: mostly a well-formed switch in, work, switch out,
+    with now and then a mistake; work moves items between the stacks,
+    pushes and drops, calls a word that uses three items, reads a pointer,
+    or nests the other arena."""
+    if d is None:
+        d = r.choice(['$00003000', '$00003004'])
+    other = '$00003004' if d == '$00003000' else '$00003000'
+    out = [d + ' Sx']
+    for _ in range(r.randint(0, 4)):
+        c = r.randrange(9)
+        if c < 2:
+            k = r.randint(1, 3)
+            out.append(' '.join(['{'] * k + [r.choice([d, other]) + ' Sx'] * r.randint(1, 2) + ['}'] * k))
+        elif c < 4: out.append('{ ' + d + ' Sx } ' + d + ' Sx' if r.randrange(2) else d + ' Sx { ' + d + ' Sx }')
+        elif c == 4: out.append(lit(r.randrange(4)) + ' _')
+        elif c == 5: out.append('t3')
+        elif c == 6: out.append(r.choice([d, other]) + ' @ _')
+        elif c == 7 and depth == 0: out.append(arena_body(r, other, 1))
+        else: out.append(lit(r.randrange(4)) + ' ' + d + ' Sx _ ' + d + ' Sx')
+    if r.randrange(8): out.append(d + ' Sx')
+    return ' '.join(out)
+
+
+def balance(src):
+    """A body's effect on the stack outside the arenas, as stack_check
+    infers it, or none if it has none."""
+    from stack_check import check_source, Diverges
+    try:
+        h, eff = check_source(src); e = eff[h.table['qq']]
+        return (0, 0) if isinstance(e, Diverges) else (min(e[0], 6), min(e[1], 6))
+    except Exception:
+        return (0, 0)
+
+
+def arena_src(r):
+    """A program of a helper and one to three guarded parts."""
+    src = [ARENA_HDR, ':t3 ([ -- ]) $00000001 $00000002 $00000003 _ _ _ ;']
+    for i in range(r.randint(1, 3)):
+        d = r.choice([0x3000, 0x3004]); base = 0x2000 if d == 0x3000 else 0x2100
+        cmp = r.choice(['<', '='])
+        bound = base + 4 * r.randrange(17)
+        body = arena_body(r, lit(d))
+        n_in, n_out = balance(src[0] + src[1] + f'  :qq {body} ;') if r.randrange(4) else (0, 0)
+        ins, outs = ' '.join(['x'] * n_in), ' '.join(['y'] * n_out)
+        zb = ' '.join(['_'] * n_in + [lit(0)] * n_out)
+        pre = ' '.join([lit(1)] * n_in); post = ' '.join(['_'] * n_out)
+        src.append(f':p{i} ([ {ins} -- {outs} | part ]) {body} ;  :z{i} ([ {ins} -- {outs} | part ]) {zb} ;'
+                   f'  :w{i} ([ -- ]) {pre} {lit(d)} @ {lit(bound)} {cmp} Up{i} Jz{i} {post} ;')
+    return '  '.join(src)

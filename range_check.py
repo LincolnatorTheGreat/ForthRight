@@ -70,10 +70,10 @@ class V:
     `t`: its tag's reading, None untagged, 'u' or 's'. `s`: for an s32, its
     signed interval; lo and hi stay its unsigned view, which everything else
     reads."""
-    __slots__ = ('lo', 'hi', 'tz', 'why', 'id', 's', 't')
+    __slots__ = ('lo', 'hi', 'tz', 'why', 'id', 's', 't', 'src')
 
     def __init__(self, lo, hi, tz=0, why=None, id=None):
-        self.s = None; self.t = None
+        self.s = None; self.t = None; self.src = None
         tz = min(tz, 32)
         if tz:                                   # tighten bounds to the alignment
             m = (1 << tz) - 1
@@ -119,7 +119,7 @@ def fresh(v, id=None): return retag(v, v.t, id)
 def keep(v):
     """A copy that keeps v's identity, how its flag was made, and its tag."""
     n = V(v.lo, v.hi, v.tz, v.why, v.id)
-    n.t, n.s = v.t, v.s
+    n.t, n.s, n.src = v.t, v.s, v.src
     return n
 
 
@@ -285,7 +285,7 @@ def narrow(v, lo=None, hi=None):
     of its signed interval the narrowed unsigned view still allows."""
     n = V(max(v.lo, lo if lo is not None else 0),
           min(v.hi, hi if hi is not None else M32), v.tz, v.why, v.id)
-    n.t = v.t
+    n.t, n.src = v.t, v.src
     if v.t == 's' and n.lo <= n.hi:
         a, b = sview(n)                             # n has no interval of its own yet
         n.s = (max(v.s[0], a), min(v.s[1], b)) if v.s is not None else (a, b)
@@ -320,14 +320,44 @@ def facts(f, nonzero):
     return out
 
 
+def made(k, a, b, r):
+    """r, with how it was made when that can be read back (P5): x + c,
+    x - c, c - x, or invert; not when it was folded to a constant."""
+    if r.const(): return r
+    if k == 'add' and b.const(): r.src = ('add', a, b.lo)
+    elif k == 'add' and a.const(): r.src = ('add', b, a.lo)
+    elif k == 'sub' and b.const(): r.src = ('subc', a, b.lo)
+    elif k == 'sub' and a.const(): r.src = ('rsub', b, a.lo)
+    elif k == 'inv': r.src = ('inv', a, 0)
+    return r
+
+
+def back(src, n):
+    """What a narrowed n = x + c, x - c, c - x or invert shows of x, when
+    the operation can't have wrapped: [(x, lo, hi)] (P5, revised 2026-12-22)."""
+    if src is None or n.empty(): return []
+    k, x, c = src
+    if k == 'add' and x.hi + c <= M32 and n.lo >= c: return [(x, n.lo - c, n.hi - c)]
+    if k == 'subc' and x.lo >= c and n.hi + c <= M32: return [(x, n.lo + c, n.hi + c)]
+    if k == 'rsub' and x.hi <= c and n.hi <= c: return [(x, c - n.hi, c - n.lo)]
+    if k == 'inv': return [(x, M32 - n.hi, M32 - n.lo)]
+    return []
+
+
 def refine(state, f, nonzero):
-    """Apply what a test established to every slot sharing an identity."""
+    """Apply what a test established to every slot sharing an identity; a
+    fact on a value made by +c, -c, c- or invert narrows its operand too.
+    At most 32 facts, as the one run keeps."""
     st, rs, A = state
     now = {x.id: x for x in st + rs + [A]}       # current (maybe already narrowed) values
     new = {}
-    for v, lo, hi in facts(f, nonzero):
+    todo = facts(f, nonzero)[:32]
+    i = 0
+    while i < len(todo):
+        v, lo, hi = todo[i]; i += 1
         cur = new.get(v.id, now.get(v.id, v))
         new[v.id] = narrow(cur, lo, hi)
+        todo += back(v.src, new[v.id])[:32 - len(todo)]
     sub = lambda x: new.get(x.id, x) if x is not None else None
     st2, rs2, A2 = [sub(x) for x in st], [sub(x) for x in rs], sub(A)
     dead = any(x.empty() for x in new.values())
@@ -758,7 +788,7 @@ class Checker:
             elif k == 'fromr': st.append(rs.pop())
             elif k == 'rfetch': st.append(rs[-1])
             elif k in ('add', 'sub', 'mul'):                # exact on a tagged number, else wrapping
-                b = pop(); a = pop(); st.append(exact(k, a, b, fail) if a.t or b.t else binop(k, a, b))
+                b = pop(); a = pop(); st.append(made(k, a, b, exact(k, a, b, fail) if a.t or b.t else binop(k, a, b)))
             elif k in ('and', 'or', 'xor'):
                 b = pop(); a = pop(); st.append(binop(k, a, b))
             elif k in ('eq', 'ult', 'slt'):
@@ -768,7 +798,7 @@ class Checker:
                 need(u, u.hi <= 31, 'shift amount must be <= 31')
                 st.append(shift(k, a, u))
             elif k == 'inv':
-                a = pop(); st.append(inv(a))
+                a = pop(); st.append(made('inv', a, a, inv(a)))
             elif k in ('rotl', 'rotr'):                     # any amount: taken mod 32
                 u = pop(); a = pop(); st.append(rot(k, a, u))
             elif k == 'select':

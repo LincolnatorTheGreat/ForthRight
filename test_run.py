@@ -183,6 +183,17 @@ if __name__ == '__main__':
     assert RH.judge(src, h, res) == 'agree'
     assert res.summary(1) == ([(0, 90, 0, 0)], (0, 0xFFFFFFFF, 0, 0)), res.summary(1)
 
+    # narrowing back (P5): past x + 10 < 50 on the jump side, x is at least
+    # 40, so x - 40 can't wrap and ww gives 0..60; the same read back
+    # through 200 - x (past 160 < 200 - x) and invert (past ~40 < ~x)
+    for body, want in (('" %s + %s < Uez %s +' % (L(10), L(50), L(0)), 60),
+                       ('" %s %% - %s %% < Uez %s +' % (L(200), L(160), L(0)), 60),
+                       ('" L~ %s %% < Uez %s +' % (L(0xFFFFFFD7), L(0)), 60)):
+        src = ':ez ([ | part ]) %s - ;  :ww ([ x:0..100 -- y ]) %s ;' % (L(40), body)
+        h = run(src); res = RH.model(h)
+        assert RH.judge(src, h, res) == 'agree', src
+        assert res.summary(1)[0] == [(0, want, 0, 0)], (src, res.summary(1))
+
     # run.fs's own words pass Laws 1-4
     from program import from_log
     from merkle import check_incremental, Store

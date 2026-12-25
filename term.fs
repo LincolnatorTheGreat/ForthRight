@@ -29,7 +29,7 @@
     6 a recursion with no dec N        8 rec N below 33 for a shifting measure
     9 calls a word that may not finish, without may-end or forever
     10 may never finish                11 forever, but it can return
-    12 X or Sx, not checked yet         13 passes a constant above a rec limit )
+    12 X, not checked yet              13 passes a constant above a rec limit )
 
 MODULE term
 IMPORT logs
@@ -108,7 +108,7 @@ IMPORT nodes
 : to-self  ([ t kind -- ]) CASE 5 OF drop 1 pass ENDOF 6 OF drop 0 pass 1 done ! ENDOF
    7 OF drop ng @ >r ff @ 0 guard! 0 pass r> ng !  ff @ 1 guard! ENDOF >r drop r> ENDCASE ;
 : ref      ([ t kind -- ]) over sk @ = IF to-self ELSE to-other THEN ;
-: op1      ([ op -- ]) 63 and dup 35 = swap 55 = or IF 12 fail 1 done ! THEN ;
+: op1      ([ op -- ]) 63 and 35 = IF 12 fail 1 done ! THEN ;
 ( for a U the flag is on top, so the callee's arguments start one below )
 : item     ([ pay kind -- ]) CASE 3 OF op1 ENDOF 8 OF drop 1 done ! ENDOF 5 OF 0 slot+ ! 5 ref ENDOF
    6 OF 0 slot+ ! 6 ref ENDOF 7 OF 0 pick-n ff ! 1 slot+ ! 7 ref ENDOF >r drop r> ENDCASE ;
