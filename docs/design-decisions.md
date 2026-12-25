@@ -1153,3 +1153,11 @@ A read-only review of the repo (Gemini, in Antigravity) listed bugs; each was ch
 - **Tests:** gen_programs.arena_src makes programs with two arenas, guarded parts, nested switches, calls and pointer reads; crosscheck_run and native_run include them. test_run has three hand cases for narrowing back (0..60 through +c, through 200 − x and through invert). The run's 1612 words pass Laws 1–4, with 938 stores left for Law 5.
 - **Still from the audit's §3 backlog:** the Memory safety design itself.
 
+
+## 2026-12-24: Memory safety, the first answers (recorded late)
+
+These were given in the Memory safety discussion before the decision audit and weren't written down then.
+- **Allow-list by default (user):** every load and store must lie inside a region the word is allowed to use; anything else is refused. This is Law 5 as law-roadmap.md states it.
+- **Footprints (user):** inferred by default, from each word's loads and stores, with optional declarations (`writes R`, abstract-machine-study §18) that are checked against what is inferred.
+- **Variables and buffers in a module's arena (user):** a module's variables and buffers are cells of its own data arena, accessed at a fixed offset from the base; the checker proves at compile time that each offset lies within the arena. This is the constant-offset access decided 2026-12-12, and module ownership of regions (2026-12-20).
+- **What the first version proves about structures (user):** capacity bounds and index-typed cells (§16, `@nodes: -> nodes`). "An index stays below a stored count" and "a tag decides the payload's layout" are left to user laws and Functional correctness.
