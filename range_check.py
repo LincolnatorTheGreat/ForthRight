@@ -759,7 +759,11 @@ class Checker:
                 stack += [con.get(('out', j), ANY).entry() for j in range(o - 1, -1, -1)]
                 return FULL()
             r = self.use(tgt, args, A, path + [self.label[tgt]], d)
-            fp[0].update(r['fp'][0]); fp[1].update(r['fp'][1]); fp[2] |= r['fp'][2]
+            rf = r.get('fp')                      # a summary restored from a certificate
+            if rf is None:                         # (merkle.py) has none until M5
+                if self.mem is not None: fail('calls %s, whose summary has no footprint' % self.label[tgt])
+                rf = (frozenset(), frozenset(), 0)
+            fp[0].update(rf[0]); fp[1].update(rf[1]); fp[2] |= rf[2]
             stack += [fresh(v) for v in reversed(r['outs'])]
             for D in self.arenas.get(tgt, self.no_arenas).enters:
                 if tgt in self.inline and D in r.get('desc', {}): d[D] = r['desc'][D]
