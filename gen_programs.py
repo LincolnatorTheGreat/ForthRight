@@ -157,7 +157,7 @@ def access(r, regs):
 def memory_src(r):
     """Words between program-wide declarations: modules opened and ended
     (now and then one end too many), regions of each kind, imports and
-    exports."""
+    exports, and words with in R/S pointer inputs."""
     out, depth, mods, w, ended = [], 0, 0, 0, 0
     regs = [(4 * r.randrange(0x800, 0x900), r.randint(1, 8)) for _ in range(r.randint(1, 4))]
     todo = list(regs)
@@ -176,6 +176,13 @@ def memory_src(r):
         else:                         # a word: an access, maybe a call to the word before, maybe tagged
             tag = r.choice(['', '', ' | pure', ' | writes $%x' % (r.choice(regs)[0] if regs else 0x2000)])
             call = ' w' + 'abcdefghijklmnop'[(w - 1) % 16] if w and r.randrange(3) == 0 else ''
-            out.append(':w%s ([ --%s ]) %s%s ;' % ('abcdefghijklmnop'[w % 16], tag, access(r, regs), call)); w += 1
+            if r.randrange(4) == 0:       # in R/S (M5): a pointer input, an access at an offset
+                ra = r.choice(regs)[0] + 4 * r.randrange(2) if regs else 0x2000
+                sz = r.choice(['', '/8', '/16'])
+                off = r.choice([0, 4, 12, 16])
+                body = '%s + @ _' % lit(off) if off else '@ _'
+                out.append(':w%s ([ p:in $%x%s --%s ]) %s ;' % ('abcdefghijklmnop'[w % 16], ra, sz, tag, body))
+            else: out.append(':w%s ([ --%s ]) %s%s ;' % ('abcdefghijklmnop'[w % 16], tag, access(r, regs), call))
+            w += 1
     out += ['([ @$%x..$%x:%s ])' % (a, a + 4 * n - 1, r.choice(KINDS)) for a, n in todo]
     return '  '.join(out + [':zz ([ -- ]) ;'])

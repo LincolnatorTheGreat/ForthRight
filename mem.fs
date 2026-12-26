@@ -137,11 +137,16 @@ IMPORT logs
   smallest, the first of equal ones, if every region holding the bytes
   holds it too; -1 if none holds them, or regions overlap without nesting )
 0 VARIABLE in-i   0 VARIABLE in-sz   0 VARIABLE nest-bad
+( which regions count: the live ones; or, with in-d set [not -1], those of
+  definitions up to in-d, live or not: an in R/S rule's, resolved
+  program-wide [ms-ins]. Definition numbers compare signed: a region
+  before any definition has -1 )
+-1 VARIABLE in-d
+: rcand?    ([ i -- f ]) in-d @ -1 = IF dup 8 reg@ @ 0 = 0 = ELSE dup 16 reg@ @ in-d @ 1 + < THEN swap held? and ;
 : r-span   ([ i -- n ]) dup r-last swap 0 reg@ @ - ;
-: in-cand  ([ i -- ]) dup 8 reg@ @ IF dup held? IF in-i @ -1 = over r-span in-sz @ u< or IF dup in-i ! dup r-span in-sz ! THEN
-   THEN THEN drop ;
-: nest1    ([ i -- ]) dup 8 reg@ @ IF dup held? IF dup 0 reg@ @ in-i @ 0 reg@ @ swap u< over r-last in-i @ r-last u< or
-   IF 1 nest-bad ! THEN THEN THEN drop ;
+: in-cand  ([ i -- ]) dup rcand? IF in-i @ -1 = over r-span in-sz @ u< or IF dup in-i ! dup r-span in-sz ! THEN THEN drop ;
+: nest1    ([ i -- ]) dup rcand? IF dup 0 reg@ @ in-i @ 0 reg@ @ swap u< over r-last in-i @ r-last u< or
+   IF 1 nest-bad ! THEN THEN drop ;
 : inner    ([ -- i ]) -1 in-i ! 0 in-sz !  ms-nregs @ dup FOR dup r@ - in-cand NEXT drop
    in-i @ -1 = IF -1 ELSE 0 nest-bad !  ms-nregs @ dup FOR dup r@ - nest1 NEXT drop  nest-bad @ IF -1 ELSE in-i @ THEN THEN ;
 : tch1     ([ i -- ]) dup 8 reg@ @ IF dup touch? IF 1 ntouch +! THEN THEN drop ;
@@ -193,8 +198,27 @@ IMPORT logs
    dup record -4 and dup IF tags FOR ([ x1:cell -- y1 ]) dup wr-tag 24 + NEXT drop ELSE drop THEN
    wr-has @ IF outside? IF 44 ck! THEN THEN  record 19 find-tag nip IF any? IF 45 ck! THEN THEN  ck @ ; export
 
+( ---- M5: in R/S rules, resolved once the regions are known. The
+  innermost region holding R's cell, among those of definitions up to the
+  rule's own [all, program-wide]: start .. end-S, tz 2. 51 when none holds
+  it, or the region is smaller than S. Rewritten in the table in place: a S
+  -2 becomes start end-S 2 ---- )
+0 VARIABLE if-a ([ cell ])   0 VARIABLE if-i
+: in-bad?  ([ -- f ]) if-a @ 4 + @ 1 - if-i @ r-last if-i @ 0 reg@ @ - swap u< ;
+: in-set   ([ -- ]) if-i @ 0 reg@ @ if-a @ !  if-i @ r-last 1 + if-a @ 4 + @ - if-a @ 4 + !  2 if-a @ 8 + ! ;
+: in-fix   ([ lo:cell -- ]) dup if-a ! @ dup p-lo ! 3 + p-last !  inner dup if-i ! -1 = IF 51 fail ELSE
+   in-bad? IF 51 fail ELSE in-set THEN THEN ;
+: in-item  ([ it:cell -- ]) dup 8 + @ -2 = IF in-fix ELSE drop THEN ;
+: in-tag   ([ t:cell -- ]) dup @ 6 = over 20 + @ -2 = and IF 12 + in-fix ELSE drop THEN ;
+: in-its   ([ r:cell -- ]) dup @ -1 = IF drop ELSE dup @ over 4 + @ + swap 12 + swap
+   FOR ([ x1:cell -- y1 ]) dup in-item 16 + NEXT drop THEN ;
+: in-rec   ([ r d -- ]) in-d ! -4 and dup IF dup in-its tags FOR ([ x1:cell -- y1 ]) dup in-tag 24 + NEXT drop
+   ELSE drop THEN ;
+: ms-ins   ([ -- ]) ndef @ dup FOR dup r@ - dup record swap in-rec NEXT drop
+   dt-pw @ -4 and dup @ FOR dup r@ 4 * + -4 and @ $7ffffff0 in-rec NEXT drop  -1 in-d ! ;
+
 : ms-gather ([ -- ]) 0 ms-err ! 0 ms-at ! 0 ms-nregs ! 0 ms-nimps ! 0 ms-nmods ! 0 nopen ! 0 pwk ! 0 nends !
    -1 cur ! -1 last ! -1 pm-m !  0 0 up@ !  64 FOR 0 r@ 1 - 4 * gone + -4 and ! NEXT  lg-start
    dt-log @ dt-n @ FOR ([ x1:cell -- y1 ]) dup dt-log @ - 2 rshift at !  dup dup lg-item item 4 + NEXT drop
-   ms-err @ 0 = IF ms-rules THEN ; export
+   ms-err @ 0 = IF ms-ins THEN  ms-err @ 0 = IF ms-rules THEN ; export
 END-MODULE

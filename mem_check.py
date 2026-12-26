@@ -35,7 +35,8 @@ ERRORS = {33: 'more regions than the table holds', 34: 'more modules than the ta
           42: 'a memory rule not inside one region', 43: 'unload with no module to unload',
           44: "writes a region its declaration's writes doesn't name",
           45: 'is tagged pure, but touches memory or does I/O',
-          46: 'writes names an address in no region'}
+          46: 'writes names an address in no region',
+          51: 'in R/S names an address in no region, or one smaller than S'}
 # operations a pure word may not use: their rows' effect bits 16 input, 32
 # output, 64 translator, 128 X, 256 Sx (decided 2026-12-25)
 IMPURE = {'key', 'emitc', 'exec', 'comma', 'sysvars', 'defn', 'complit', 'compref', 'compchar', 'note',
@@ -154,17 +155,52 @@ def place(L, m, lo, hi, size, write, pm=None):
     return None
 
 
-def inner(L, lo, last):
+def inner(L, lo, last, d=None):
     """The innermost live region holding lo..last, by its place in the table:
     the smallest (the first of equal ones), if every other region holding it
     holds it too; None if there is none, or regions overlap without nesting."""
-    held = [i for i, r in enumerate(L.regions) if r[2] and r[0] <= lo and last <= (r[1] - 1) & M32]
+    ok = (lambda r: r[2]) if d is None else (lambda r: r[4] <= d)     # d: definitions up to d, live or not
+    held = [i for i, r in enumerate(L.regions) if ok(r) and r[0] <= lo and last <= (r[1] - 1) & M32]
     if not held: return None
     span = lambda i: ((L.regions[i][1] - 1) & M32) - L.regions[i][0]
     s = min(held, key=span)
     st, sl = L.regions[s][0], (L.regions[s][1] - 1) & M32
     if any(L.regions[i][0] > st or (L.regions[i][1] - 1) & M32 < sl for i in held): return None
     return s
+
+
+def resolve_ins(L, t, recs=None):
+    """Memory safety M5: each in R/S rule, a S INREG, becomes start, end-S, 2:
+    the innermost region holding R's cell among those of definitions up to the
+    rule's own (all of them, program-wide), live or not. In place, in the
+    table; 51 for the first that can't be, in definition order, then
+    program-wide; None when all are. recs: [(record, definition number)]
+    in that order, for another kind of table (range_check's Decls)."""
+    from decl_table import INREG
+    def fix(a, n, d):
+        i = inner(L, a, (a + 3) & M32, d)
+        if i is None: return None
+        st, last = L.regions[i][0], (L.regions[i][1] - 1) & M32
+        if last - st < n - 1: return None
+        return st, (last + 1 - n) & M32, 2
+    for rec, d in in_recs(t) if recs is None else recs:
+        items, tags = rec[2], rec[3]
+        for j, it in enumerate(items):
+            if it[2] == INREG:
+                f = fix(it[0], it[1], d)
+                if f is None: return 51
+                items[j] = f + (it[3],)
+        for j, tg in enumerate(tags):
+            if tg[0] == MEM_RULE and tg[5] == INREG:
+                f = fix(tg[3], tg[4], d)
+                if f is None: return 51
+                tags[j] = tg[:3] + f
+    return None
+
+
+def in_recs(t):
+    """A Table's records with their definition numbers, in order; program-wide last, counting every region."""
+    return [(t.words[k], k) for k in sorted(t.words)] + [(r, 1 << 40) for r in t.pw]
 
 
 def rules(L, t):

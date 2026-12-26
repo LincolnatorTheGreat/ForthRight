@@ -58,7 +58,9 @@ def item(r):
     if k < .35: return r.choice(['a', 'b', 'x', 'n', 'cell', 'y2'])
     if k < .7: return r.choice(['a', 'n', 'p']) + ':' + rule(r)
     if k < .8: return r.choice([rng_tok(r), 'u8', 'sh', 'i8'])
-    if k < .9: return tagged(r)
+    if k < .87: return tagged(r)
+    if k < .93: return r.choice(['p', 'q', 'u32']) + ':in ' + pick(r, ['$2000', '$2000/16', '8192/4', '$3000/$40'],
+                                                                     ['$2000/6', '$2000/0', 'x', '$2000/', '-4', '[ 1 ]'])
     return pick(r, ['z'], ['a--b', '--x', 'q:'])
 # built-in tags (stage D): tag, name:tag, name:tag:rule, tag:rule, and a non-tag middle
 TAGS_ = ['u32', 's32', 'addr', 'flag', 'char']
@@ -78,7 +80,8 @@ def tag(r):
     if k < .25: return 'dec ' + pick(r, ['a', 'n', 'p', 'x', 'cell', '1', 's32', fml(r)], ['zz', '[n'])
     if k < .3: return 'where ' + pick(r, [fml(r)], ['n', ''])
     if k < .3: return r.choice(['import', 'reexport', 'writes']) + ' ' + pick(r, ['3', '$1'], ['x', '-1'])
-    if k < .35: return pick(r, ['@$2000:index $3000', 'pure'], ['@$2000:index', '@$2000:index x'])
+    if k < .35: return pick(r, ['@$2000:index $3000', 'pure', '@$2000..$2007:in $3000/8'],
+                            ['@$2000:index', '@$2000:index x', '@$2000:in $3000/3', '@$2000:in', '@$2000:in [ 1 ]'])
     if k < .5: return r.choice(['forever', 'a:keep', 'part', 'may-end'])
     if k < .6: return 'A:' + pick(r, ['cell', rule(r), 'u8'], ['', 'zz'])
     if k < .9: return mem(r)
@@ -138,15 +141,18 @@ if __name__ == '__main__':
             14: ':aa ([ a--b ]) ;', 15: ':aa ([ a -- b -- c ]) ;', 16: '([ range r 0..3 ]) ([ range r 0..4 ])',
             17: '([ range r ])', 18: ':aa ([ a -- @$2000:..9 ]) ;', 19: '([ @$2000+4:=0 ])',
             21: ':aa ([ n -- f:[ n 0 = ]) ;',
-            24: ':aa ([ x:[ 1 ] -- ]) ;', 26: ':aa ([ x:nope:..3 -- ]) ;', 29: '([ range buffer 0..3 ])'}
+            24: ':aa ([ x:[ 1 ] -- ]) ;', 26: ':aa ([ x:nope:..3 -- ]) ;', 29: '([ range buffer 0..3 ])',
+            30: ':aa ([ p:in $2000/6 -- ]) ;'}
     # a formula is only marked by the table; formula.fs reads it (test_formula.py)
     for src in (':aa ([ n -- | dec [ n 1 - ] ]) ;', ':aa ([ n -- f:[ m ] ]) ;', '([ module ]) ([ export ]) ([ end-module ]) ([ unload ])',
                 '([ @$2000..$203f:buffer ]) ([ @$3000:var ]) ([ import 2 ]) ([ reexport $1 ])',
                 '([ @$2000..$203f:index $3000 ]) :aa ([ -- | pure writes $2000 writes $3000 ]) ;',
-                ':aa ([ x:s32:..100 c:char -- f:flag ]) ;', ':aa ([ s32 n:u32:1.. -- p:addr:cell ]) ;'):
+                ':aa ([ x:s32:..100 c:char -- f:flag ]) ;', ':aa ([ p:in $2000/16 n -- q:in $3000 ]) ;',
+                ':aa ([ -- | @$2000..$2007:in $3000/8 ]) ;', ':aa ([ s32 n:u32:1.. -- p:addr:cell ]) ;'):
         assert compare(run(src), src) == 'ok', src
     for code, src in EACH.items():
         assert compare(run(src), src) == 'error %d' % code, (code, src)
+    assert compare(run('([ range in 0..3 ])'), 'range in') == 'error 29'
     print('every error code agrees: %s' % sorted(EACH))
     if '--quick' not in sys.argv:
         from forth_harness import forth_on

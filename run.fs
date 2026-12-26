@@ -48,6 +48,7 @@
               31 reads the descriptor cell of an arena switched in
               32 a store to a descriptor cell: only Sx writes it
               50 an index rule whose R is in no region
+              51 an in R/S rule naming an address in no region, or one smaller than S [mem.fs ms-ins]
               47 a starting value outside the image the checker was given
                  [rn-img-at, rn-img-n]: not checkable, so refused
   Memory safety, M2 [mem.fs], in the same pass and reported as stage 8:

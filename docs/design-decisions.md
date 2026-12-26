@@ -1257,3 +1257,22 @@ Measured first: with Memory safety on, 291 of the checker's 1021 words are refus
 - That region alone decides write (40) and read (41) permission and is the one added to the footprint. `writes $a` names it, and index rules count its cells.
 - An Sx adds the descriptor's innermost region plus every region touching the pointer range, as before.
 - No deviation from the approved decision.
+
+## 2026-12-25: M5 (b) decided: the address-in-region rule (user)
+
+- Written `name:in R/S` on stack items (inputs and outputs) and `@a..b:in R/S` on variables. `in` takes the next token as the region; `/S` is the item size in bytes, default 4. Not in RANGE definitions yet.
+- ForthRight rewrites R to the address its name gives: `in $a/16`.
+- Meaning: take the innermost region holding a, among the regions declared before the word. The values are start..end−S, cell-aligned (tz 2).
+- S must be a multiple of 4; otherwise it's a declaration error. No such region, or a region smaller than S, gives code 51 (program-wide).
+
+## 2026-12-25: M5 (b) built: address-in-region rules
+
+Built as decided, in both readers (decl.fs and decl_table.py), both checkers (mem.fs `ms-ins` and mem_check `resolve_ins`, with range_check reading the result), and ForthRight (`fix-writes` for `q:in name/S`, `in-rule` for VARIABLE and BUFFER: rules).
+
+Choices made inside the decision:
+- **Unresolved in the table.** The rule is stored as `a S -2` (tz −2, like a formula's −1) and rewritten in place once the regions are gathered. This happens in the program-wide stage, before the memory-rule check (42).
+- **"Declared before the word"** means regions of definitions up to the word's own. A region belongs to the definition before it, so a VARIABLE's own region counts. Program-wide declarations see every region.
+- **Unloaded regions count.** The resolution is static, and the words of an unloaded module go with it.
+- **Overlap.** Regions holding R that overlap without nesting give 51, the same way placement gives 39.
+- **Names only.** As with `writes`, ForthRight requires a constant's name. A raw `$a` in ForthRight source is an error. The log form `in $a/S` is only what ForthRight writes.
+- **Reserved names.** `in` joins the names a RANGE may not take (29). A token ending in `:in` is always an in-rule item.

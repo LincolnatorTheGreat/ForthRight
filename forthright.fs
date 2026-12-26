@@ -532,7 +532,15 @@ entry >r $71074 !  entry r> $71078 !  entry r@ $7107c !
 : idx-addr ([ en -- a ]) dup flags 64 and IF 4 + @ execute ELSE drop 0 error THEN ;
 : idx-rule ([ a n -- ]) word find dup IF idx-addr ELSE error THEN
    >r inv-start 105 n-c 110 n-c 100 n-c 101 n-c 120 n-c 32 n-c r> n-hex inv-end ;
-: rl-one   ([ a n -- ]) idx? IF idx-rule ELSE tok holds THEN ;
+( in name/S among the rules [Memory safety M5]: the cells hold addresses of
+  S-byte items inside the region of the constant named, @$first..$last:in $a/S )
+: in?      ([ -- f ]) tok 2 = IF dup c@ 105 = swap 1 + c@ 110 = and ELSE drop 0 THEN ;
+: sl1      ([ k j -- k2 ]) dup $70100 + c@ 47 = IF nip ELSE drop THEN ;
+: slash    ([ n -- n k ]) dup dup FOR r@ 1 - sl1 NEXT ;
+: ir-tail  ([ n k -- ]) over over - FOR over r@ - $70100 + c@ n-c NEXT drop drop ;
+: in-rule  ([ a n -- ]) word $70008 @ slash dup $70008 !  find dup IF idx-addr ELSE error THEN
+   >r >r >r inv-start 105 n-c 110 n-c 32 n-c r> r> r> n-hex ir-tail inv-end ;
+: rl-one   ([ a n -- ]) idx? IF idx-rule ELSE in? IF in-rule ELSE tok holds THEN THEN ;
 : rule-list  ([ a n -- | may-end ]) BEGIN word eof? 0 = WHILE close? 0 = WHILE over over rl-one AGAIN
    drop drop  eof? IF eof-err THEN ;
 : rules    ([ a n -- | may-end ]) word eof? IF drop drop ELSE decl? IF rule-list ELSE drop drop unread THEN THEN ;
@@ -954,10 +962,22 @@ END-MODULE
 : wr-hex   ([ n -- ]) 36 wr-c 8 FOR dup r@ 1 - 4 * rshift 15 and hexch wr-c NEXT drop ;
 ( the name as the token, looked up: the address a constant gives, or 0 after an error )
 : wr-const ([ en -- a ]) dup flags 64 and IF 4 + @ execute ELSE drop 0 error THEN ;
-: wr-name  ([ -- ]) wr-i @ wr-s @ - dup $70008 !  FOR wr-i @ r@ - nt@ $70100 wr-i @ wr-s @ - + r@ - c! NEXT
-   find dup IF wr-const ELSE error THEN wr-hex ;
+: wr-look  ([ n -- a ]) dup $70008 !  FOR wr-s @ $70008 @ + r@ - nt@ $70100 $70008 @ + r@ - c! NEXT
+   find dup IF wr-const ELSE error THEN ;
+: wr-name  ([ -- ]) wr-i @ wr-s @ - wr-look wr-hex ;
+( in name/S [Memory safety M5]: after  in  or a token ending  :in  the name
+  before any / is replaced the same way, and /S kept: in $a/S )
+0 VARIABLE wr-k
+: wr-sl1   ([ j -- ]) dup wr-s @ + nt@ 47 = wr-k @ wr-i @ wr-s @ - = and IF wr-k ! ELSE drop THEN ;
+: wr-slash ([ -- ]) wr-i @ wr-s @ - dup wr-k !  dup FOR dup r@ - wr-sl1 NEXT drop ;
+: wr-in    ([ -- ]) wr-slash  wr-k @ wr-look wr-hex  wr-i @ wr-s @ - wr-k @ - FOR wr-i @ r@ - nt@ wr-c NEXT ;
+: in-w2    ([ -- f ]) wr-i @ 2 - nt@ 105 = wr-i @ 1 - nt@ 110 = and ;
+: in-w3    ([ n -- f ]) 2 u< IF 0 ELSE wr-i @ 3 - nt@ 58 = in-w2 and THEN ;
+: in-w?    ([ -- f ]) wr-i @ wr-s @ - dup 2 = IF drop in-w2 ELSE in-w3 THEN ;
+: wr-do    ([ -- ]) wr-w @ 1 = IF wr-name ELSE wr-w @ 2 = IF wr-in ELSE wr-copy THEN THEN ;
+: wr-next  ([ -- s ]) writes? IF 1 ELSE in-w? IF 2 ELSE 0 THEN THEN ;
 : wr-tok   ([ -- ]) wr-i @ wr-s !  nt-len FOR in-tok? WHILE 1 wr-i +! NEXT
-   wr-w @ IF wr-name ELSE wr-copy THEN  writes? wr-w !  wr-w @ wr-any @ or wr-any ! ;
+   wr-do  wr-next wr-w !  wr-w @ wr-any @ or wr-any ! ;
 : wr-gap   ([ -- ]) nt-len FOR in-gap? WHILE wr-i @ nt@ wr-c 1 wr-i +! NEXT ;
 : wr-back  ([ -- ]) wr-n @ 1023 and dup $70020 !  FOR wr-n @ r@ - wr-buf + c@ $70200 wr-n @ + r@ - c! NEXT ;
 : fix-writes ([ -- | may-end ]) 0 wr-n ! 0 wr-i ! 0 wr-w ! 0 wr-any !

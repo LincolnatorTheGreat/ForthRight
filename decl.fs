@@ -152,6 +152,9 @@ ROW: var 1 ,   ROW: buffer 2 ,   ROW: arena 3 ,   ROW: ring 4 ,   ROW: memory 5 
 ( and index, M4: @first..last:index R, each cell an index into the region
   holding address R; R follows as the next token. Key 21: start, end, R )
 ROW: index 6 ,
+( and in, M5: @first..last:in R/S, each cell an address of an S-byte item
+  inside the region holding address R; R/S follows as the next token )
+ROW: in 7 ,
 END-MODULE
 region-kinds 4 + @ CONSTANT kind-root
 : kind-find ([ a n -- en ]) kind-root rd-look ;
@@ -220,9 +223,19 @@ tag-names 4 + @ CONSTANT tagn-root
 : nm-find   ([ a n -- k f ]) nm-tn ! nm-ta ! -1 nhit !  n-names FOR n-names r@ - nm-step NEXT
    nhit @ dup -1 = 0 = ;
 : dec-name  ([ a n -- ]) over over nm-find IF nip nip nin @ swap - r, ELSE drop 8 unsigned-as r, THEN ;
-: tag-num   ([ a n -- ]) pkey @ 21 = IF 8 unsigned-as r, 2 zeros, ELSE
+: tag-num0  ([ a n -- ]) pkey @ 21 = IF 8 unsigned-as r, 2 zeros, ELSE
    pkey @ 2 = IF dec-name ELSE pkey @ 10 = IF drop drop 24 fail 0 r, ELSE 8 unsigned-as r, THEN THEN
    4 zeros, THEN 0 pend ! ;
+( R/S after in, Memory safety M5: R, and S, 4 when not written; S must be a
+  positive multiple of 4, error 30. Written a S -2: mem.fs resolves it once
+  the regions are known, to start end-S 2 ---- )
+0 VARIABLE is-a   0 VARIABLE is-n   0 VARIABLE is-k   0 VARIABLE in-pend
+: in-s      ([ -- s ]) is-k @ is-n @ u< IF is-a @ is-n @ is-k @ after 8 unsigned-as ELSE 4 THEN ;
+: in-rs     ([ a n -- R S ]) over over 47 index is-k ! is-n ! is-a !  is-a @ is-k @ 8 unsigned-as  in-s
+   dup 0 = over 3 and or IF 30 fail THEN ;
+: in-rule,  ([ a n -- ]) in-rs >r r, r> r, -2 r, ;
+: tag-in    ([ a n -- ]) in-rule, 0 pend ! ;
+: tag-num   ([ a n -- ]) pkey @ 22 = IF tag-in ELSE tag-num0 THEN ;
 
 ( ---- formulas: [ ... ] is read later, by formula.fs [module formula], into
   the run's nodes. Here only where it is: the first byte after its [ , the
@@ -259,7 +272,9 @@ tag-names 4 + @ CONSTANT tagn-root
 : m-start   ([ -- ]) 7 r, ma @ r, mend @ r, sa @ 1 + sn @ 1 - read-number 2 = IF 0 swap - THEN r, 0 r, 0 r, ;
 : m-rule    ([ -- ]) 6 r, ma @ r, mend @ r, sa @ sn @ rule-t read-rule rule-t rule, ;
 : m-index   ([ -- ]) 21 r, ma @ r, mend @ r,  21 pkey !  1 pend ! ;
-: m-region  ([ en -- ]) >row @ dup 6 = IF drop m-index ELSE 16 r, ma @ r, mend @ r, r, 0 r, 0 r, THEN ;
+: m-in      ([ -- ]) 6 r, ma @ r, mend @ r,  22 pkey !  1 pend ! ;
+: m-kind    ([ k -- ]) dup 7 = IF drop m-in ELSE 16 r, ma @ r, mend @ r, r, 0 r, 0 r, THEN ;
+: m-region  ([ en -- ]) >row @ dup 6 = IF drop m-index ELSE m-kind THEN ;
 : m-ruled   ([ -- ]) sa @ sn @ kind-find dup IF m-region ELSE drop m-rule THEN ;
 : m-body    ([ -- ]) m-where m-bad? IF 10 fail ELSE m-head sa @ c@ 61 = IF m-start ELSE m-ruled THEN
    1 ntg +! THEN ;
@@ -293,7 +308,13 @@ tag-names 4 + @ CONSTANT tagn-root
    ELSE drop drop THEN THEN ;
 ( mode 5: a declaration: items before and after --, then tags after the bar;
   with no --, every token but the first lone bar is a tag )
-: t-item    ([ a n -- ]) rule-t read-item rule-t rule, it-tag @ r, ;
+( name:in R/S, M5: the rule is the next token, in-tok )
+: in-tail?  ([ a n -- f ]) + 2 - dup c@ 105 = swap 1 + c@ 110 = and ;
+: in-item2  ([ a n -- f ]) over over in-tail? >r dup >r 58 index r> 3 - = r> and ;
+: in-item?  ([ a n -- f ]) dup 3 u< IF drop drop 0 ELSE in-item2 THEN ;
+: t-item0   ([ a n -- ]) rule-t read-item rule-t rule, it-tag @ r, ;
+: t-item    ([ a n -- ]) over over in-item? IF drop drop 1 in-pend ! ELSE t-item0 THEN ;
+: in-tok    ([ a n -- ]) 0 in-pend !  in-rule, 0 r, ;
 : t-out1    ([ a n -- ]) over over opens? IF fm-item ELSE t-item THEN ;
 : t-outs    ([ a n -- ]) over bar-at @ u< IF t-out1 1 nout +! ELSE over bar-at @ = IF drop drop
    ELSE read-tag THEN THEN ;
@@ -301,7 +322,8 @@ tag-names 4 + @ CONSTANT tagn-root
 : t-typed   ([ a n -- ]) over dash-at @ u< IF t-in1 ELSE over dash-at @ = IF drop drop
    ELSE t-outs THEN THEN ;
 : t-untyped ([ a n -- ]) over bar-at @ = IF drop drop ELSE read-tag THEN ;
-: t-decl    ([ a n -- ]) fm-on @ IF fm-token ELSE ndash @ IF t-typed ELSE t-untyped THEN THEN ;
+: t-decl2   ([ a n -- ]) fm-on @ IF fm-token ELSE ndash @ IF t-typed ELSE t-untyped THEN THEN ;
+: t-decl    ([ a n -- ]) in-pend @ IF in-tok ELSE t-decl2 THEN ;
 : on-token  ([ a n -- ]) tk-mode @ CASE 1 OF t-first ENDOF 2 OF drop drop ENDOF 3 OF pre-tok ENDOF
    4 OF t-range ENDOF 5 OF t-decl ENDOF >r drop drop r> ENDCASE  1 tk-i +! ;
 
@@ -325,9 +347,9 @@ tag-names 4 + @ CONSTANT tagn-root
 : reg       ([ r0 -- ]) owned? IF slot ! ELSE pw-add THEN ;
 : decl      ([ -- ]) owned? IF slot @ IF 13 fail THEN THEN
    dt-here @ dup hd ! reg  12 dt-here +!
-   0 ntg ! 0 seen ! 0 pend ! 0 nin ! 0 nout !  0 p3-f ! 0 fm-on !
+   0 ntg ! 0 seen ! 0 pend ! 0 nin ! 0 nout ! 0 in-pend !  0 p3-f ! 0 fm-on !
    te @ bar-at ! te @ bar-end ! 0 ndash !  3 scan  p3-f @ IF 21 fail THEN  1 ndash @ u< IF 15 fail THEN
-   5 scan  pend @ IF pkey @ 10 = IF 24 ELSE 8 THEN fail 4 zeros, THEN
+   5 scan  pend @ IF pkey @ 10 = IF 24 ELSE 8 THEN fail 4 zeros, THEN  in-pend @ IF 8 fail THEN
    ndash @ IF nin @ nout @ ELSE -1 0 THEN hd @ 4 + ! hd @ !  ntg @ hd @ 8 + ! ;
 
 ( ---- the log, one cell at a time ---- )

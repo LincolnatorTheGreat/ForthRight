@@ -202,3 +202,38 @@ for c, want in cases5:
     got = judged(c)
     assert (got[:3] if got else None) == want, (c, got, want)
 print('mem: M5 nested regions, the innermost deciding, agree with the oracles on %d hand cases' % len(cases5))
+
+# ---- M5: in R/S, an address-in-region rule ------------------------------------
+BUF = '([ @$2000..$203f:buffer ]) '
+cases6 = [
+    (BUF + ':ww ([ p:in $2000/16 -- ]) @ _ ;', None),                                 # p .. p+3 inside
+    (BUF + ':ww ([ p:in $2000/16 -- ]) %s + @ _ ;' % L(12), None),                    # the item's last cell
+    (BUF + ':ww ([ p:in $2000/16 -- ]) %s + @ _ ;' % L(16), (8, 0, 39)),              # past the last item
+    (BUF + ':ww ([ p:in $2004 -- ]) @ _ ;', None),                                    # any address in it names it
+    ('([ @$3000:var ]) :ww ([ p:in $2000 -- ]) _ ;', (2, 0, 51)),                     # in no region
+    ('([ @$2000..$2007:buffer ]) :ww ([ p:in $2000/16 -- ]) _ ;', (2, 0, 51)),        # smaller than S
+    (':ww ([ p:in $2000 -- ]) _ ; :vv ([ -- ]) ; ([ @$2000..$203f:buffer ])', (2, 0, 51)),   # declared later
+    (BUF + ':ww ([ p:in $2000/16 -- ]) @ _ ; :cc ([ -- ]) %s ww ;' % L(0x2030), None),  # a caller keeps it
+    (BUF + ':ww ([ p:in $2000/16 -- ]) @ _ ; :cc ([ -- ]) %s ww ;' % L(0x2034), (7, 1, 12)),
+    (BUF + ':ww ([ -- q:in $2000 ]) %s ;' % L(0x2010), None),                         # an output
+    (BUF + ':ww ([ -- q:in $2000 ]) %s ;' % L(0x2040), (7, 0, 15)),
+    ('([ @$0..$3f:buffer @$3000:var @$3000:in $0/16 @$3000:=0 ]) :ww ([ -- ]) %s @ %s + @ _ ;' % (L(0x3000), L(12)),
+     None),                                                                          # a pointer variable
+    ('([ @$0..$3f:buffer @$3000:var @$3000:in $0/16 @$3000:=0 ]) :ww ([ -- ]) %s @ %s + @ _ ;' % (L(0x3000), L(16)),
+     (8, 0, 39)),
+]
+for c, want in cases6:
+    got = judged(c)
+    assert (got[:3] if got else None) == want, (c, got, want)
+print('mem: M5 in R/S rules on items and variables agree with the oracles on %d hand cases' % len(cases6))
+
+# ForthRight writes in name/S as the address the constant gives, on items and variables
+h = forth_on(B, '0 32 BUFFER: nodes  nodes VARIABLE p ([ in nodes/16 ])  : f ([ q:in nodes/16 r:in nodes -- ]) drop drop ;')
+assert ''.join(h.out).strip() == '', ''.join(h.out)
+Tb = DT.Table(log_cells(h))
+f = Tb.words[max(Tb.words)]
+vr = [tg for r in list(Tb.words.values()) + Tb.pw for tg in r[3] if tg[0] == 6 and tg[5] == DT.INREG]
+a = vr[-1][3]
+assert vr[-1][4] == 16 and f[2] == [(a, 16, DT.INREG, 0), (a, 4, DT.INREG, 0)], (vr, f)
+assert 'nosuch' in ''.join(forth_on(B, ': bad ([ q:in nosuch -- ]) drop ;').out)
+print('mem: ForthRight writes in name/S as the address the name gives, on stack items and variables')

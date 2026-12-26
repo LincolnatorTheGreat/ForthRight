@@ -233,7 +233,7 @@ def expected(h):
     try:                                   # Memory safety's tables first: index rules need them (M4)
         cells = log_cells(h); T = Table(cells)
         t['mem'] = layout = mem_check.gather(cells, T, caps=mem_check.CAPS)
-        code = mem_check.rules(layout, T)
+        code = mem_check.resolve_ins(layout, T) or mem_check.rules(layout, T)
         if code: return (2, 0, code, mem_check.ERRORS[code]), t
     except mem_check.MemError as e: return (2, 0, e.code, str(e)), t
     try:

@@ -493,6 +493,12 @@ class Checker:
             self.wr[w['key']] = tab.writes(w['key']) if hasattr(tab, 'writes') else None
             if WHERE in tab.tags(w['key']):
                 raise RangeLawError('%s: where [ ... ]: using a formula needs Law 8 (the proof kernel)' % label(w))
+        from decl_table import INREG
+        if mem is not None:                # in R/S rules (M5): resolved against the regions
+            import mem_check
+            recs = sorted((self.words[k]['num'], r) for k, r in tab.words.items() if r is not None)
+            if mem_check.resolve_ins(mem, tab, [(r, d) for d, r in recs] + [(r, 1 << 40) for _, r in tab.pw]):
+                raise RangeLawError('in R/S names an address in no region, or one smaller than S')
         for w in prog:                     # contracts: the rules on the stack items
             con, r = {}, tab.words.get(w['key'])
             if r is not None and r[0] is not None:
@@ -500,6 +506,7 @@ class Checker:
                 texts = item_texts(w['comment'])
                 for k, it in enumerate(items):
                     if it[:3] == ANY_ARC and not it[3]: continue       # a plain name, untagged: any value
+                    if it[2] == INREG: continue                        # in R/S with no layout: any value
                     if it[2] == FORMULA:
                         raise RangeLawError('%s: item %d is declared by a formula: using a formula needs '
                                             'Law 8 (the proof kernel)' % (label(w), k + 1))
@@ -535,8 +542,8 @@ class Checker:
                             raise RangeLawError('%s: memory at %#x is given two starting values, %d and %d'
                                                 % (where, c, o_x, x))
                     starts.append((st, en, x, where))
-                elif key == MEM_RULE:
-                    self.regions.append((a, b or 1 << 32, arc_rule((x, y, z)), where))
+                elif key == MEM_RULE:              # in R/S with no layout: any value
+                    self.regions.append((a, b or 1 << 32, arc_rule((0, M32, 0) if z == INREG else (x, y, z)), where))
                 elif key == INDEX:                 # an index into R's region; any value with no layout
                     hi = icount[x] - 1 if x in icount else M32
                     self.regions.append((a, b or 1 << 32, arc_rule((0, hi, 0)), where))
